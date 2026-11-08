@@ -16,6 +16,7 @@
   var Regras = raiz.DocRegras;
   var Pdf = raiz.DocPdf;
   var Nav = raiz.DocNavegador;
+  var Ferr = raiz.DocFerramentas;
 
   var TELAS = ['inicio', 'tabela', 'compradores', 'documentos', 'resumo', 'baixar', 'ferramentas'];
   var SEQUENCIA = ['inicio', 'tabela', 'compradores', 'documentos', 'resumo', 'baixar'];
@@ -65,6 +66,7 @@
     if (tela === 'documentos') return Ui.telaDocumentos(p, opcoesDocumentos());
     if (tela === 'resumo') return Ui.telaResumo(p);
     if (tela === 'baixar') return Ui.telaBaixar(p, opcoesBaixar());
+    if (tela === 'ferramentas') return Ui.telaFerramentas(uiFerr());
     return Ui.telaEmBreve(tela);
   }
 
@@ -128,6 +130,7 @@
     if (!telaValida(tela)) return;
     if (App.conferindo) fecharConferir(true);
     if (App.gerando) return;
+    if (App.estado.tela === 'ferramentas' && tela !== 'ferramentas') limparFerr();
     App.gerado = null; App.erroBaixar = null; App.avisoInicio = null; App.mostrouSucesso = false;
     App.estado.tela = tela;
     render({ foco: true, suave: true });
@@ -634,7 +637,7 @@
     if (!temArquivos(ev)) return;
     ev.preventDefault();
     var drop = elMain.querySelector('#dc-drop');
-    if (drop && App.estado.tela === 'documentos') drop.classList.toggle('arrastando', ev.type === 'dragover');
+    if (drop && (App.estado.tela === 'documentos' || App.estado.tela === 'ferramentas')) drop.classList.toggle('arrastando', ev.type === 'dragover');
   }
   function aoSoltar(ev) {
     if (!temArquivos(ev)) return;
@@ -642,7 +645,231 @@
     var drop = elMain.querySelector('#dc-drop');
     if (drop) drop.classList.remove('arrastando');
     if (App.estado.tela === 'documentos' && !App.conferindo) anexar(ev.dataTransfer.files);
+    else if (App.estado.tela === 'ferramentas') ferrAnexar(ev.dataTransfer.files);
   }
+
+  // ---------- ferramentas avulsas ----------
+  // os arquivos vivem so em `ferr`, em memoria; saem dali ao baixar, ao trocar de ferramenta e ao sair da tela
+
+  var cadeiaFerr = Promise.resolve();
+  var ferr = novaFerr('juntar');
+
+  function novaFerr(ferramenta) {
+    return { ferramenta: ferramenta, itens: [], cortes: [], nivel: 1, resultado: null, calculando: false, ocupado: false, avisos: [], sucesso: null, tk: 0 };
+  }
+
+  function limparFerr(ferramenta) {
+    ferr = novaFerr(ferramenta || ferr.ferramenta);
+    cadeiaFerr = Promise.resolve();
+  }
+
+  function uiFerr() {
+    var item = ferr.itens[0];
+    var r = ferr.resultado;
+    return {
+      ferramenta: ferr.ferramenta,
+      arquivos: ferr.itens.map(function (i) { return { nome: i.nome, detalhe: i.detalhe, estado: i.estado }; }),
+      total: item && ferr.ferramenta === 'dividir' ? item.paginas : 0,
+      cortes: ferr.cortes, nivel: ferr.nivel,
+      antes: item && item.bytes && ferr.ferramenta === 'comprimir' ? item.bytes.length : 0,
+      depois: r ? r.depois : null, paginasImagem: r ? r.paginasImagem : 0, paginasTexto: r ? r.paginasTexto : 0,
+      calculando: ferr.calculando, ocupado: ferr.ocupado, avisos: ferr.avisos, sucesso: ferr.sucesso
+    };
+  }
+
+  function erroFerr(codigo) { var e = new Error(codigo); e.codigo = codigo; return e; }
+
+  // PDF protegido: o pdf-lib nao abre; pedimos a senha e viramos as paginas em imagem (como na pasta)
+  function abrirProtegido(file, bytes, senha) {
+    return Nav.abrirPdf(bytes, senha).then(function (pdf) {
+      if (pdf.paginas > Arquivos.LIMITES.paginasPorPasta) throw erroFerr('paginas');
+      var jpgs = [], seq = Promise.resolve();
+      for (var i = 0; i < pdf.paginas; i++) (function (k) {
+        seq = seq.then(function () { return pdf.renderizar(k, 2000, 0.85); }).then(function (j) { jpgs.push({ bytes: j, formato: 'jpg' }); });
+      })(i);
+      return seq.then(function () { return Ferr.juntar(raiz.PDFLib, jpgs); }).then(function (b) { return { bytes: b, formato: 'pdf', paginas: jpgs.length }; });
+    }, function (e) {
+      if (e && e.codigo === 'senha') {
+        if (!Fin.miniPopup) throw erroFerr('senha');
+        return pedirSenha(file, !!senha).then(function (nova) {
+          if (!nova) throw erroFerr('senha');
+          return abrirProtegido(file, bytes, nova);
+        });
+      }
+      throw e && e.codigo ? e : erroFerr('corrompido');
+    });
+  }
+
+  function abrirPdfFerr(file, bytes) {
+    return raiz.PDFLib.PDFDocument.load(bytes).then(function (d) {
+      return { bytes: bytes, formato: 'pdf', paginas: d.getPageCount() };
+    }, function () { return abrirProtegido(file, bytes, undefined); });
+  }
+
+  var NOME_OFFICE = { docx: 'Word para PDF', xlsx: 'Excel para PDF', pptx: 'PowerPoint para PDF' };
+
+  // arquivo -> {bytes, formato:'pdf'|'jpg', paginas, detalhe}; erros saem com `codigo`
+  function lerFerr(file, ferramenta) {
+    return file.arrayBuffer().then(function (buf) {
+      var bytes = new Uint8Array(buf);
+      var tipo = Arquivos.detectarTipo(file.name, bytes);
+      var soPdf = ferramenta === 'dividir' || ferramenta === 'comprimir';
+      if (tipo === 'vazio' || tipo === 'antigo' || tipo === 'desconhecido') throw erroFerr(tipo);
+      if (bytes.length > Arquivos.LIMITES.arquivoBytes) throw erroFerr('grande');
+      if (tipo === 'pdf') {
+        if (ferramenta === 'converter') throw erroFerr('jaepdf');
+        return abrirPdfFerr(file, bytes).then(function (r) { r.detalhe = r.paginas + (r.paginas === 1 ? ' página' : ' páginas'); return r; });
+      }
+      if (soPdf) throw erroFerr('sopdf');
+      if (tipo === 'docx' || tipo === 'xlsx' || tipo === 'pptx') {
+        return Nav.converter(tipo, bytes).then(function (pdf) {
+          return raiz.PDFLib.PDFDocument.load(pdf).then(function (d) { return { bytes: pdf, formato: 'pdf', paginas: d.getPageCount(), detalhe: NOME_OFFICE[tipo] }; });
+        }, function () { throw erroFerr('corrompido'); });
+      }
+      // jpg, png, webp, heic: sempre passa por normalizarImagem (orientacao do EXIF e tamanho)
+      return Nav.normalizarImagem(bytes).then(function (img) {
+        return { bytes: img.bytes, formato: 'jpg', paginas: 1, detalhe: 'Foto, 1 página' };
+      }, function () { throw erroFerr(tipo === 'heic' ? 'heic' : 'corrompido'); });
+    });
+  }
+
+  function avisoFerr(nome, codigo) {
+    var m = Ui.mensagemErro(codigo, nome);
+    ferr.avisos.push({ titulo: m.titulo + ': ' + nome, texto: m.texto });
+  }
+
+  function ferrAnexar(files) {
+    var lista = Array.prototype.slice.call(files || []);
+    if (!lista.length) return;
+    var meu = ferr;
+    meu.sucesso = null;
+    if (meu.ferramenta !== 'juntar') {
+      lista = lista.slice(0, 1);
+      meu.itens = []; meu.cortes = []; meu.resultado = null; meu.tk++; meu.calculando = false;
+    }
+    lista.forEach(function (file) {
+      var item = { id: 'f' + (++seqArq), nome: file.name, bytes: null, formato: null, paginas: 0, detalhe: 'Lendo...', estado: 'lendo' };
+      meu.itens.push(item);
+      cadeiaFerr = cadeiaFerr.then(function () {
+        if (meu !== ferr) return;
+        return lerFerr(file, meu.ferramenta).then(function (r) {
+          if (meu !== ferr) return;
+          item.bytes = r.bytes; item.formato = r.formato; item.paginas = r.paginas; item.detalhe = r.detalhe; item.estado = 'ok';
+        }, function (e) {
+          if (meu !== ferr) return;
+          meu.itens.splice(meu.itens.indexOf(item), 1);
+          avisoFerr(file.name, e && e.codigo ? e.codigo : 'corrompido');
+        }).then(function () {
+          if (meu !== ferr) return;
+          render();
+          if (meu.ferramenta === 'comprimir' && item.estado === 'ok') calcularCompressao();
+        });
+      });
+    });
+    render();
+  }
+
+  function calcularCompressao() {
+    var meu = ferr, item = meu.itens[0];
+    if (!item || item.estado !== 'ok') return;
+    var tk = ++meu.tk;
+    meu.calculando = true; meu.resultado = null;
+    render();
+    var bytes = item.bytes;
+    Ferr.comprimir(raiz.PDFLib, bytes, meu.nivel, function (i, n) {
+      return Nav.recomprimir({ arquivo: 'o', formato: 'pdf', indice: i }, n, { o: bytes });
+    }).then(function (r) {
+      if (meu !== ferr || tk !== meu.tk) return;
+      meu.resultado = r; meu.calculando = false; render();
+    }, function () {
+      if (meu !== ferr || tk !== meu.tk) return;
+      meu.calculando = false;
+      avisoFerr(item.nome, 'corrompido');
+      meu.itens = [];
+      render();
+    });
+  }
+
+  function gerarFerr() {
+    var meu = ferr;
+    if (meu.ocupado || !meu.itens.length) return;
+    var itens = meu.itens, f = meu.ferramenta;
+    meu.ocupado = true; meu.avisos = []; meu.sucesso = null;
+    render();
+    var feito;
+    if (f === 'juntar') {
+      feito = Ferr.juntar(raiz.PDFLib, itens.map(function (i) { return { bytes: i.bytes, formato: i.formato }; })).then(function (b) {
+        Nav.baixar(b, 'documentos-juntados.pdf');
+      });
+    } else if (f === 'dividir') {
+      feito = Ferr.dividir(raiz.PDFLib, itens[0].bytes, meu.cortes).then(function (partes) {
+        var seq = Promise.resolve();
+        partes.forEach(function (b, i) {
+          seq = seq.then(function () { Nav.baixar(b, 'pdf-dividido-parte-' + (i + 1) + '.pdf'); }).then(function () {
+            return new Promise(function (ok) { setTimeout(ok, 300); });
+          });
+        });
+        return seq;
+      });
+    } else if (f === 'comprimir') {
+      feito = Promise.resolve().then(function () {
+        Nav.baixar(meu.resultado ? meu.resultado.bytes : itens[0].bytes, 'pdf-comprimido.pdf');
+      });
+    } else {
+      feito = (itens[0].formato === 'pdf' ? Promise.resolve(itens[0].bytes) : Ferr.juntar(raiz.PDFLib, [{ bytes: itens[0].bytes, formato: 'jpg' }])).then(function (b) {
+        Nav.baixar(b, 'documento-convertido.pdf');
+      });
+    }
+    feito.then(function () {
+      if (meu !== ferr) return;
+      limparFerr(f);
+      ferr.sucesso = 'Download feito.';
+      render();
+    }, function () {
+      if (meu !== ferr) return;
+      meu.ocupado = false;
+      meu.avisos.push({ titulo: 'Não foi possível concluir', texto: 'O arquivo não pôde ser processado. Confira se ele abre normalmente e tente de novo.' });
+      render();
+    });
+  }
+
+  function moverFerr(i, delta) {
+    var j = i + delta;
+    if (j < 0 || j >= ferr.itens.length) return;
+    var t = ferr.itens[i]; ferr.itens[i] = ferr.itens[j]; ferr.itens[j] = t;
+    render();
+  }
+
+  var ACOES_FERR = {
+    'ferr-pick': function (el) {
+      var v = el.getAttribute('data-v');
+      if (v === ferr.ferramenta) return;
+      limparFerr(v);
+      render();
+    },
+    'ferr-anexar': function () { var i = elMain.querySelector('#dc-ferr-arquivo'); if (i) i.click(); },
+    'ferr-tira': function (el) {
+      var i = indice(el);
+      ferr.itens.splice(i, 1);
+      ferr.cortes = []; ferr.resultado = null; ferr.calculando = false; ferr.tk++;
+      render();
+    },
+    'ferr-sobe': function (el) { moverFerr(indice(el), -1); },
+    'ferr-desce': function (el) { moverFerr(indice(el), 1); },
+    'ferr-corte': function (el) {
+      var n = parseInt(el.getAttribute('data-v'), 10), p = ferr.cortes.indexOf(n);
+      if (p >= 0) ferr.cortes.splice(p, 1); else ferr.cortes.push(n);
+      render();
+    },
+    'ferr-nivel': function (el) {
+      var n = parseInt(el.getAttribute('data-v'), 10);
+      if (n === ferr.nivel) return;
+      ferr.nivel = n;
+      calcularCompressao();
+    },
+    'ferr-aviso': function (el) { ferr.avisos.splice(indice(el), 1); render(); },
+    'ferr-ir': gerarFerr
+  };
 
   var ACOES = {
     comecar: function () { ir('tabela'); },
@@ -659,7 +886,11 @@
       render();
     },
     baixar: function () { ir('baixar'); },
-    ferramentas: function () { ir('ferramentas'); },
+    ferramentas: function (el) {
+      var v = el && el.getAttribute && el.getAttribute('data-v');
+      if (v) limparFerr(v);
+      ir('ferramentas');
+    },
     voltar: function () { ir(anterior(App.estado.tela)); },
     sair: function () { ir('inicio'); },
     avancar: function () { ir(proxima(App.estado.tela)); },
@@ -691,7 +922,8 @@
   function aoClicar(ev) {
     var el = ev.target.closest && ev.target.closest('[data-a]');
     if (!el || el.tagName === 'SELECT') return;
-    var f = ACOES[el.getAttribute('data-a')];
+    var nome = el.getAttribute('data-a');
+    var f = ACOES[nome] || ACOES_FERR[nome];
     if (!f) return;
     if (el.tagName === 'A') ev.preventDefault();
     f(el);
@@ -699,6 +931,7 @@
 
   function aoMudar(ev) {
     var el = ev.target;
+    if (el && el.id === 'dc-ferr-arquivo') { var lf = el.files; ferrAnexar(lf); el.value = ''; return; }
     if (el && el.id === 'dc-arquivo') { var lista = el.files; anexar(lista); el.value = ''; return; }
     if (!el || el.tagName !== 'SELECT' || !el.getAttribute('data-a')) return;
     var f = ACOES[el.getAttribute('data-a')];
@@ -744,9 +977,15 @@
       ev.returnValue = '';
     });
 
+    if (/^#ferramentas/.test(raiz.location.hash || '')) App.estado.tela = 'ferramentas';
+    raiz.addEventListener('hashchange', function () {
+      if (/^#ferramentas/.test(raiz.location.hash || '') && App.estado.tela !== 'ferramentas') ir('ferramentas');
+    });
+
     render();
   }
 
+  App.ferr = function () { return ferr; };
   App.decidirRetomada = Ui.decidirRetomada;
   App.ir = ir;
   App.render = render;

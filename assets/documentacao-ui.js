@@ -14,6 +14,7 @@
   var Pasta = noNode ? require('./documentacao-pasta.js') : raiz.DocPasta;
   var Leitura = noNode ? require('./documentacao-leitura.js') : raiz.DocLeitura;
   var Pdf = noNode ? require('./documentacao-pdf.js') : raiz.DocPdf;
+  var Ferr = noNode ? require('./documentacao-ferramentas.js') : raiz.DocFerramentas;
 
   var PASTA_ICONES = 'assets/img/icones-3d/';
 
@@ -282,6 +283,8 @@
     corrompido: ['Não foi possível abrir', 'O arquivo está danificado ou não é um documento válido. Envie de novo ou salve outra cópia.'],
     desconhecido: ['Tipo de arquivo não aceito', 'Envie PDF, foto (JPG ou PNG), Word, Excel ou PowerPoint.'],
     grande: ['Arquivo grande demais', 'O limite é 40 MB por arquivo. Envie uma versão menor ou separada em partes.'],
+    jaepdf: ['Este arquivo já é PDF', 'Use Juntar, Dividir ou Comprimir para trabalhar com ele.'],
+    sopdf: ['Esta ferramenta usa PDF', 'Escolha um arquivo PDF. Para foto, Word, Excel ou PowerPoint, use primeiro a ferramenta Converter.'],
     paginas: ['Limite de páginas da pasta', 'A pasta aceita até 150 páginas. Este arquivo passaria disso e ficou de fora.']
   };
 
@@ -763,6 +766,137 @@
   }
 
 
+  // ---------- ferramentas avulsas ----------
+
+  var FERRAMENTAS = [
+    ['juntar', 'Juntar', 'Adicione os arquivos que vão virar um só', 'PDF ou fotos', 'Juntar e baixar'],
+    ['dividir', 'Dividir', 'Escolha o PDF que vai dividir', 'Um arquivo por vez', 'Dividir e baixar'],
+    ['comprimir', 'Comprimir', 'Escolha o PDF que vai comprimir', 'Um arquivo por vez', 'Comprimir e baixar'],
+    ['converter', 'Converter', 'Escolha o arquivo para converter', 'Foto, Word, Excel ou PowerPoint', 'Converter e baixar']
+  ];
+  var NIVEIS_NOMES = ['Máxima', 'Equilibrada', 'Menor arquivo'];
+
+  function textoGrupo(g) {
+    var ini = g[0] + 1, fim = g[1];
+    if (ini === fim) return 'página ' + ini;
+    return 'páginas ' + ini + (fim - ini === 1 ? ' e ' : ' a ') + fim;
+  }
+
+  function ferrLista(ui) {
+    var arqs = ui.arquivos || [];
+    if (!arqs.length) return '';
+    var juntar = ui.ferramenta === 'juntar';
+    var itens = arqs.map(function (a, i) {
+      var tagHtml = a.estado === 'lendo' ? '<span class="tag t-duv">Lendo</span>' : (a.estado === 'ok' && ui.ferramenta === 'converter' ? '<span class="tag t-ok">Pronto</span>' : '');
+      var ordem = juntar && arqs.length > 1
+        ? '<button type="button" class="ico-btn" data-a="ferr-sobe" data-i="' + i + '" aria-label="Subir ' + esc(a.nome) + '"' + (i === 0 ? ' disabled' : '') + '><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"></path></svg></button>' +
+          '<button type="button" class="ico-btn" data-a="ferr-desce" data-i="' + i + '" aria-label="Descer ' + esc(a.nome) + '"' + (i === arqs.length - 1 ? ' disabled' : '') + '><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>'
+        : '';
+      return '<div class="item">' +
+        (juntar ? '<span class="num dc-ferr-n">' + (i + 1) + '</span>' : '') +
+        ico('documento', 36) +
+        '<div class="item-c"><span class="item-t">' + esc(a.nome) + '</span><span class="item-d">' + esc(a.detalhe) + '</span></div>' +
+        '<span class="item-a">' + tagHtml + ordem +
+        '<button type="button" class="ico-btn" data-a="ferr-tira" data-i="' + i + '" aria-label="Remover ' + esc(a.nome) + '"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></span>' +
+      '</div>';
+    }).join('');
+    return '<div class="dc-ferr-sec"><p class="rot" style="margin-bottom:8px">' + (juntar && arqs.length > 1 ? 'Use as setas para mudar a ordem' : 'Arquivo') + '</p>' + itens + '</div>';
+  }
+
+  function ferrDividir(ui) {
+    var total = ui.total || 0;
+    if (!total) return '';
+    var cortes = ui.cortes || [];
+    var grupos = Ferr.gruposDeCorte(total, cortes);
+    var set = {};
+    grupos.forEach(function (g, i) { if (i > 0) set[g[0]] = 1; });
+    var fios = '';
+    for (var p = 1; p <= total; p++) {
+      fios += '<div class="folha dc-ferr-folha"><i style="width:70%"></i><i></i><i style="width:55%"></i><span class="num">' + p + '</span></div>';
+      if (p < total) {
+        fios += '<button type="button" class="dc-ferr-corte' + (set[p] ? ' on' : '') + '" data-a="ferr-corte" data-v="' + p + '" aria-pressed="' + (set[p] ? 'true' : 'false') + '" aria-label="Cortar depois da página ' + p + '"><span></span></button>';
+      }
+    }
+    var resumo = grupos.length > 1
+      ? 'Vai gerar ' + grupos.length + ' arquivos: ' + grupos.map(textoGrupo).join(', ') + '.'
+      : 'Nenhum corte ainda: toque entre as páginas para dividir.';
+    return '<div class="dc-ferr-sec"><p class="rot" style="margin-bottom:8px">Toque entre as páginas para cortar</p>' +
+      '<div class="dc-ferr-paginas">' + fios + '</div>' +
+      '<p class="sub" style="margin-top:10px" aria-live="polite">' + esc(resumo) + '</p></div>';
+  }
+
+  function ferrComprimir(ui) {
+    if (!(ui.arquivos || []).length) return '';
+    var antes = ui.antes ? Pdf.formatarMB(ui.antes) : '-';
+    var depois = ui.calculando ? 'Calculando' : (ui.depois ? Pdf.formatarMB(ui.depois) : '-');
+    var menor = !ui.calculando && ui.depois && ui.antes && ui.depois < ui.antes;
+    var nivel = ui.nivel == null ? 1 : ui.nivel;
+    var chips = NIVEIS_NOMES.map(function (n, i) {
+      return '<button type="button" class="chip' + (i === nivel ? ' on' : '') + '" data-a="ferr-nivel" data-v="' + i + '" aria-pressed="' + (i === nivel ? 'true' : 'false') + '">' + n + '</button>';
+    }).join('');
+    var nota = '';
+    if (!ui.calculando && ui.depois != null) {
+      if (!ui.paginasImagem) nota = 'Este PDF só tem páginas com texto, que não são recomprimidas. Vamos baixar o original.';
+      else if (ui.depois >= ui.antes) nota = 'Não deu para reduzir sem perder leitura. Vamos baixar o original.';
+      else if (ui.paginasTexto) nota = 'Páginas com texto continuam como estão: só as páginas de imagem ficam menores.';
+    }
+    return '<div class="dc-ferr-sec dc-ferr-comp">' +
+      '<div><p class="rot">Antes</p><p class="num dc-ferr-mb">' + antes + '</p></div>' +
+      '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#727A7D" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>' +
+      '<div><p class="rot">Depois</p><p class="num dc-ferr-mb' + (menor ? ' ok' : '') + '" aria-live="polite">' + depois + '</p></div>' +
+      '<div class="dc-ferr-niveis"><p class="rot" style="margin-bottom:8px">Qualidade</p><div class="chips">' + chips + '</div></div>' +
+      (nota ? '<p class="sub dc-ferr-nota" style="flex-basis:100%">' + esc(nota) + '</p>' : '') +
+    '</div>';
+  }
+
+  function ferrConverter() {
+    return '<div class="dc-ferr-sec"><div class="aviso">' + ico('alerta', 36) +
+      '<div><b>O layout pode ficar mais simples</b><span>O conteúdo é mantido, mas a formatação pode mudar. Se a aparência importar, salve como PDF no programa de origem.</span></div></div></div>';
+  }
+
+  function telaFerramentas(ui) {
+    ui = ui || {};
+    var atual = ui.ferramenta || 'juntar';
+    var def = FERRAMENTAS.filter(function (f) { return f[0] === atual; })[0] || FERRAMENTAS[0];
+    var tiles = FERRAMENTAS.map(function (f) {
+      var on = f[0] === atual;
+      return '<button type="button" class="tile' + (on ? ' on' : '') + '" data-a="ferr-pick" data-v="' + f[0] + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+        ico(f[0], 48) + '<span class="tile-t">' + f[1] + '</span></button>';
+    }).join('');
+    var multi = atual === 'juntar';
+    var aceita = atual === 'dividir' || atual === 'comprimir' ? '.pdf,application/pdf' : '.pdf,image/*,.docx,.xlsx,.pptx,.doc,.xls,.ppt';
+    var arqs = ui.arquivos || [];
+    var pronto = arqs.length > 0 && arqs.every(function (a) { return a.estado === 'ok'; }) && !ui.ocupado;
+    if (atual === 'dividir') pronto = pronto && (ui.cortes || []).length > 0 && Ferr.gruposDeCorte(ui.total || 0, ui.cortes).length > 1;
+    if (atual === 'comprimir') pronto = pronto && !ui.calculando;
+    var avisos = (ui.avisos || []).map(function (a, i) {
+      return '<div class="aviso aviso-e" role="alert">' + ico('alerta', 36) + '<div><b>' + esc(a.titulo) + '</b><span>' + esc(a.texto) + '</span></div>' +
+        '<button type="button" class="gho" data-a="ferr-aviso" data-i="' + i + '">Entendi</button></div>';
+    }).join('');
+    var ok = ui.sucesso ? '<div class="aviso dc-ferr-ok" role="status">' + ico('escudo', 36) + '<div><b>' + esc(ui.sucesso) + '</b><span>Os arquivos já foram descartados desta tela.</span></div></div>' : '';
+    var corpo = atual === 'juntar' ? ferrLista(ui)
+      : atual === 'dividir' ? ferrLista(ui) + ferrDividir(ui)
+      : atual === 'comprimir' ? ferrLista(ui) + ferrComprimir(ui)
+      : ferrLista(ui) + ferrConverter();
+
+    return '<section class="dc-tela dc-fundo-cel dc-ferr"><div class="dc-corpo dc-pag">' +
+      '<p class="olho">Ferramentas de PDF</p>' +
+      '<h1 class="h1" id="dc-titulo" tabindex="-1" style="margin-top:8px">O que você precisa fazer?</h1>' +
+      '<div class="grade g4 dc-ferr-tiles" style="margin-top:20px">' + tiles + '</div>' +
+      '<section class="card" style="margin-top:16px" aria-label="' + esc(def[1]) + '">' +
+        '<button type="button" class="drop" data-a="ferr-anexar" id="dc-drop" style="justify-content:center">' + ico('anexar', 48) +
+          '<span><span class="tile-t">' + esc(def[2]) + '</span><span class="tile-d">' + esc(def[3]) + '</span></span></button>' +
+        '<input type="file" id="dc-ferr-arquivo" ' + (multi ? 'multiple ' : '') + 'accept="' + aceita + '" hidden>' +
+        '<div class="dc-ferr-msgs" aria-live="polite">' + avisos + ok + '</div>' +
+        corpo +
+        '<div class="dc-ferr-pe">' +
+          '<div class="dc-ferr-priv">' + ico('cadeado', 28) + '<span class="mini">Os arquivos não saem do seu aparelho.</span></div>' +
+          '<button type="button" class="pri" data-a="ferr-ir"' + (pronto ? '' : ' disabled') + '>' + (ui.ocupado ? 'Preparando...' : def[4]) + '</button>' +
+        '</div>' +
+      '</section>' +
+    '</div></section>';
+  }
+
   // ---------- telas ainda sem conteudo ----------
 
   function telaEmBreve(tela) {
@@ -802,6 +936,7 @@
     pastaEmAndamento: pastaEmAndamento,
     decidirRetomada: decidirRetomada,
     mensagemErro: mensagemErro,
+    telaFerramentas: telaFerramentas,
     telaEmBreve: telaEmBreve
   };
 

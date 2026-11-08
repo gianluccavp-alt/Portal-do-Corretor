@@ -31,7 +31,7 @@ test('scripts so locais', () => {
   for (const m of ler('documentacao-cliente.html').matchAll(/<script[^>]+src="([^"]+)"/g)) assert.ok(m[1].startsWith('assets/'), m[1]);
 });
 test('nada persiste nem sai', () => {
-  for (const f of ['regras', 'leitura', 'pasta', 'pdf', 'conversao', 'arquivos', 'navegador', 'ui', 'app']) {
+  for (const f of ['regras', 'leitura', 'pasta', 'pdf', 'conversao', 'arquivos', 'navegador', 'ferramentas', 'ui', 'app']) {
     const s = ler(`assets/documentacao-${f}.js`);
     assert.equal(/localStorage|sessionStorage|indexedDB|caches\.open|sendBeacon|XMLHttpRequest/.test(s), false, f);
     assert.equal(/fetch\(\s*['"`]http/.test(s), false, f);
