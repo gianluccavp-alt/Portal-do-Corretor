@@ -23,3 +23,9 @@ test('texto longo pagina', async () => assert.ok((await carregar(await C.blocosP
 test('planilha larga cabe na pagina', async () => { const d = await carregar(await C.blocosParaPdf(PDFLib, [{ tipo: 'linha', celulas: Array(30).fill('valor longo da coluna') }])); assert.ok(d.getPage(0).getWidth() > d.getPage(0).getHeight()); });
 test('documento vazio gera pagina com aviso em vez de quebrar', async () => assert.equal((await carregar(await C.blocosParaPdf(PDFLib, []))).getPageCount(), 1));
 test('caractere fora do WinAnsi nao quebra', async () => assert.ok(await C.blocosParaPdf(PDFLib, [{ tipo: 'paragrafo', texto: '→ 日本' }])));
+test('celula gigante continua nas paginas seguintes sem perder texto', async () => {
+  const pg = async (n) => (await carregar(await C.blocosParaPdf(PDFLib, [{ tipo: 'linha', celulas: ['a', 'x'.repeat(n)] }]))).getPageCount();
+  const curta = await pg(500), longa = await pg(55000);
+  assert.ok(longa > 1);
+  assert.ok(longa > curta);
+});

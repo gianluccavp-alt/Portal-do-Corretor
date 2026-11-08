@@ -153,8 +153,13 @@
       if (atual) { linhas.push(atual); atual = ''; }
       // palavra maior que a linha: parte por caracteres
       while (p.length > 1 && fonte.widthOfTextAtSize(p, tam) > max) {
-        var n = p.length - 1;
-        while (n > 1 && fonte.widthOfTextAtSize(p.slice(0, n), tam) > max) n--;
+        // busca binaria do maior trecho que cabe (palavras gigantes)
+        var lo = 1, hi = Math.min(p.length - 1, Math.ceil(max / (tam * 0.2)) + 1);
+        while (lo < hi) {
+          var meio = Math.ceil((lo + hi) / 2);
+          if (fonte.widthOfTextAtSize(p.slice(0, meio), tam) <= max) lo = meio; else hi = meio - 1;
+        }
+        var n = lo;
         linhas.push(p.slice(0, n));
         p = p.slice(n);
       }
@@ -221,16 +226,30 @@
             quebras.push(q);
             maxLinhas = Math.max(maxLinhas, q.length);
           }
-          garantir(maxLinhas * alt + 4);
-          var topo = y;
-          for (var c2 = 0; c2 < n; c2++) {
-            quebras[c2].forEach(function (l, idx) {
-              pagina.drawText(l, { x: MARGEM + c2 * larg + 2, y: topo - (idx + 1) * alt + tam * 0.25, size: tam, font: normal, color: preto });
-            });
+          // linha mais alta que a pagina: desenha o que cabe e continua adiante
+          var deslocamento = 0;
+          while (deslocamento < maxLinhas) {
+            var cabem = Math.floor((y - MARGEM) / alt);
+            var tamPag = [pagina.getWidth(), pagina.getHeight()];
+            if (cabem < 1 && !vazia) { novaPagina(tamPag); continue; }
+            // linha curta que cabe numa pagina inteira nao se parte: vai para a proxima
+            if (deslocamento === 0 && cabem < maxLinhas && !vazia && maxLinhas * alt + 4 <= pagina.getHeight() - 2 * MARGEM) {
+              novaPagina(tamPag);
+              continue;
+            }
+            var levar = Math.min(maxLinhas - deslocamento, Math.max(1, cabem));
+            var topo = y;
+            for (var c2 = 0; c2 < n; c2++) {
+              quebras[c2].slice(deslocamento, deslocamento + levar).forEach(function (l, idx) {
+                pagina.drawText(l, { x: MARGEM + c2 * larg + 2, y: topo - (idx + 1) * alt + tam * 0.25, size: tam, font: normal, color: preto });
+              });
+            }
+            y = topo - levar * alt - 2;
+            pagina.drawLine({ start: { x: MARGEM, y: y + 1 }, end: { x: MARGEM + largUtil(), y: y + 1 }, thickness: 0.3, color: cinza });
+            vazia = false;
+            deslocamento += levar;
+            if (deslocamento < maxLinhas) novaPagina(tamPag);
           }
-          y = topo - maxLinhas * alt - 2;
-          pagina.drawLine({ start: { x: MARGEM, y: y + 1 }, end: { x: MARGEM + largUtil(), y: y + 1 }, thickness: 0.3, color: cinza });
-          vazia = false;
         }
 
         function desenharImagem(b) {
