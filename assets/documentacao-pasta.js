@@ -388,7 +388,7 @@
     // 2. comprador indefinido
     if (e.compradores.length > 1) {
       for (i = 0; i < docs.length; i++) {
-        if (!docs[i].compradores.length && !docs[i].confirmado) {
+        if (!docs[i].compradores.length) {
           return duvida('Confirme de qual comprador é este documento.',
             'confirmar de qual comprador é o documento de ' + tituloMin);
         }
