@@ -21,8 +21,6 @@
   var PASSOS = { tabela: 1, compradores: 2, documentos: 3, resumo: 4, baixar: 5 };
 
   var TITULOS_EM_BREVE = {
-    resumo: 'Resumo da pasta',
-    baixar: 'Baixar a pasta',
     ferramentas: 'Ferramentas de PDF'
   };
 
@@ -69,7 +67,8 @@
     }).join('');
   }
 
-  function telaInicio() {
+  function telaInicio(opcoes) {
+    var aviso = opcoes && opcoes.aviso ? '<p class="dc-erro dc-aviso-ini" role="alert">' + esc(opcoes.aviso) + '</p>' : '';
     var cel =
       '<section class="dc-tela v-cel dc-fundo-cel" aria-labelledby="dc-ab-t-cel">' +
         '<div class="dc-corpo">' +
@@ -88,6 +87,7 @@
           '</div>' +
           '<div class="entra entra3 dc-aviso-cel">' + ico('cadeado', 34) +
             '<p class="sub"><b>Os documentos não saem do seu aparelho.</b> Ao fechar a página, nada fica guardado.</p></div>' +
+          aviso +
         '</div>' +
         '<div class="dc-pe">' +
           '<button type="button" class="pri larga" data-a="comecar">Montar pasta do cliente</button>' +
@@ -108,6 +108,7 @@
               '<button type="button" class="sec" data-a="continuar">Continuar uma pasta baixada</button>' +
             '</div>' +
             '<div class="dc-hero-priv">' + ico('cadeado', 32) + '<p class="sub">' + privacidade() + '</p></div>' +
+            aviso +
           '</div>' +
           '<div class="comp dc-hero-comp" aria-hidden="true">' +
             '<span class="anel anel-1"></span><span class="anel anel-2"></span><span class="anel anel-3"></span>' +
@@ -561,6 +562,206 @@
   }
 
 
+  // ---------- resumo ----------
+
+  function rotulosPerfil(perfil) {
+    if (perfil === 'aut') return { atividade: 'Atividade', inicio: 'Início da atividade' };
+    if (perfil === 'emp' || perfil === 'pj') return { atividade: 'Empresa', inicio: 'Início' };
+    return { atividade: 'Empregador', inicio: 'Data de admissão' };
+  }
+
+  // numero vira reais e data ISO vira dd/mm/aaaa; texto digitado segue como esta
+  function textoDado(v) {
+    if (v == null || v === '') return '';
+    if (typeof v === 'number') return 'R$ ' + v.toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    return /^\d{4}-\d{2}-\d{2}/.test(String(v)) ? fmtDataBR(v) : String(v);
+  }
+
+  // linha pequena sob o campo: de onde veio o valor
+  function origemCampo(estado, i, campo) {
+    var c = estado.compradores[i] || {};
+    var valor = c.dados ? c.dados[campo] : null;
+    var o = c.origem ? c.origem[campo] : null;
+    if (valor == null || valor === '') return 'Digite';
+    if (o === 'manual') return 'Digitado por você';
+    if (!o) return '';
+    if (campo === 'rendaBruta') return '<i>' + esc(o) + '. Confira o valor.</i>';
+    return '<b>' + esc(o) + '</b>';
+  }
+
+  function campoTexto(id, rotuloTxt, valor, ph, dados, extra) {
+    return '<div class="campo"' + (extra && extra.cheio ? ' style="grid-column:1 / -1"' : '') + '><label for="' + id + '">' + esc(rotuloTxt) + '</label>' +
+      '<input id="' + id + '" ' + dados + ' value="' + esc(valor) + '" placeholder="' + esc(ph || 'Digite') + '" autocomplete="off"' +
+      (extra && extra.modo ? ' inputmode="' + extra.modo + '"' : '') + '>' + (extra && extra.origem != null ? '<span class="origem" data-origem>' + extra.origem + '</span>' : '') + '</div>';
+  }
+
+  function campoFixo(id, rotuloTxt, valor, nota, cheio) {
+    return '<div class="campo"' + (cheio ? ' style="grid-column:1 / -1"' : '') + '><label for="' + id + '">' + esc(rotuloTxt) + '</label>' +
+      '<input id="' + id + '" value="' + esc(valor) + '" readonly style="background:#FAFBFB;font-weight:600">' +
+      (nota ? '<span class="origem">' + esc(nota) + '</span>' : '') + '</div>';
+  }
+
+  function blocoCompradorResumo(estado, i) {
+    var cfg = estado.config.compradores[i] || {}, d = estado.compradores[i].dados || {};
+    var perfil = achar(Regras.PERFIS, cfg.perfil), civil = achar(Regras.CIVIS, cfg.civil);
+    var rot = rotulosPerfil(cfg.perfil);
+    function t(campo, nome, ph, extra) {
+      var e = { origem: origemCampo(estado, i, campo) };
+      if (extra) for (var k in extra) e[k] = extra[k];
+      return campoTexto('r-' + campo + '-' + i, nome, textoDado(d[campo]), ph, 'data-r="comp" data-i="' + i + '" data-campo="' + campo + '"', e);
+    }
+    var nomeTit = d.nome ? ' <span>· ' + esc(d.nome) + '</span>' : '';
+    return '<section class="card"><h2 class="h3" style="font-size:18px">Comprador ' + (i + 1) + '</h2>' +
+      '<div class="dc-res-grade">' +
+        t('nome', 'Nome completo', 'Digite o nome completo', { cheio: true }) +
+        t('cpf', 'CPF', '000.000.000-00', { modo: 'numeric' }) +
+        t('rg', 'RG', 'Digite') +
+        t('nascimento', 'Nascimento', 'dd/mm/aaaa', { modo: 'numeric' }) +
+        campoFixo('r-civil-' + i, 'Estado civil', civil ? civil.titulo : '', 'Informado por você') +
+        t('telefone', 'Telefone', '(00) 00000-0000', { modo: 'tel' }) +
+        t('email', 'E-mail', 'nome@email.com', { modo: 'email' }) +
+        t('endereco', 'Endereço', 'Digite ou anexe o comprovante', { cheio: true }) +
+        campoFixo('r-perfil-' + i, 'Perfil de renda', perfil ? perfil.titulo : '', '') +
+        t('empregador', rot.atividade, 'Digite') +
+        t('rendaBruta', 'Renda bruta', 'R$ 0,00', { modo: 'decimal' }) +
+        t('admissao', rot.inicio, 'dd/mm/aaaa', { modo: 'numeric' }) +
+      '</div></section>';
+  }
+
+  function campoVenda(id, rotuloTxt, campo, valor, ph) {
+    return campoTexto(id, rotuloTxt, valor, ph, 'data-r="venda" data-campo="' + campo + '"', {});
+  }
+
+  function telaResumo(estado) {
+    var m = achar(Regras.MODALIDADES, estado.config.modalidade);
+    var v = estado.venda || {};
+    var blocos = '';
+    for (var i = 0; i < estado.compradores.length; i++) blocos += blocoCompradorResumo(estado, i);
+    return '<section class="dc-tela dc-fundo-cel dc-resumo">' +
+      '<div class="dc-corpo dc-pag">' +
+        '<div><p class="olho">Resumo</p>' +
+        '<h1 class="h1 dc-res-t" id="dc-titulo" tabindex="-1" style="margin-top:8px">Confira os dados para o CCA</h1>' +
+        '<p class="sub" style="margin-top:8px;font-size:15px">Esta será a primeira página do PDF. O que veio dos documentos já está preenchido.</p></div>' +
+        '<section class="card"><h2 class="h3" style="font-size:18px">Dados da venda</h2>' +
+          '<div class="grade g4" style="margin-top:14px">' +
+            '<div class="campo"><label for="r-tabela">Tabela</label><input id="r-tabela" value="' + esc(m ? m.titulo : '') + '" readonly style="background:#FAFBFB;font-weight:700"></div>' +
+            campoVenda('r-empreendimento', 'Empreendimento', 'empreendimento', v.empreendimento, 'Ex.: Village Gaia') +
+            campoVenda('r-unidade', 'Unidade', 'unidade', v.unidade, 'Bloco e apartamento') +
+            campoVenda('r-corretor', 'Corretor', 'corretor', v.corretor, 'Seu nome') +
+          '</div></section>' +
+        '<div class="dc-res-comps">' + blocos + '</div>' +
+      '</div>' +
+      '<div class="dc-pe dc-pe-linha">' +
+        '<button type="button" class="pri" data-a="avancar">Gerar PDF da pasta</button>' +
+        '<button type="button" class="sec" data-a="ir-docs">Voltar para a pasta</button>' +
+      '</div>' +
+    '</section>';
+  }
+
+  // ---------- baixar ----------
+
+  var LIMITE_MB = 10;
+
+  function iconeDoItem(estado, itemId) {
+    var lista = Regras.listarItens(estado.config);
+    for (var i = 0; i < lista.length; i++) { if (lista[i].id === itemId) return lista[i].icone || 'documento'; }
+    return 'documento';
+  }
+
+  function chaveTag(tipo) { return tipo === 'vencido' ? 'vencido' : (tipo === 'duvida' ? 'duvida' : 'falta'); }
+
+  function linhasPendenciasTela(estado, hojeISO) {
+    var pend = Pasta.pendencias(estado, hojeISO);
+    var dois = estado.compradores.length > 1;
+    var faltas = pend.filter(function (p) { return p.tipo === 'falta'; });
+    var outras = pend.filter(function (p) { return p.tipo !== 'falta'; });
+    var html = outras.map(function (p) {
+      var d = (dois ? 'Comprador ' + (p.comprador + 1) + ' · ' : '') + (p.motivo || '');
+      return '<button type="button" class="item" data-a="ir-docs">' + ico(iconeDoItem(estado, p.itemId), 36) +
+        '<div class="item-c"><span class="item-t">' + esc(p.titulo) + '</span><span class="item-d">' + esc(d) + '</span></div>' + tag(chaveTag(p.tipo)) + '</button>';
+    }).join('');
+    if (faltas.length) {
+      var detalhe;
+      if (dois) {
+        var por = [];
+        estado.compradores.forEach(function (c, i) {
+          var n = faltas.filter(function (f) { return f.comprador === i; }).length;
+          if (n) por.push('Comprador ' + (i + 1) + ' (' + n + ')');
+        });
+        detalhe = por.join(' e ');
+      } else {
+        detalhe = faltas.map(function (f) { return f.titulo; }).join(', ');
+      }
+      html += '<button type="button" class="item" data-a="ir-docs">' + ico('documento', 36) +
+        '<div class="item-c"><span class="item-t">' + faltas.length + (faltas.length === 1 ? ' documento faltando' : ' documentos faltando') + '</span>' +
+        '<span class="item-d">' + esc(detalhe) + '</span></div>' + tag('falta') + '</button>';
+    }
+    return { html: html, total: pend.length };
+  }
+
+  function cartaoTamanhoBaixar(bytes, excedeu) {
+    var pct = Math.max(0, Math.min(100, Math.round(bytes / LIMITE_PDF_BYTES * 100)));
+    var nota = excedeu
+      ? 'O PDF não coube em ' + LIMITE_MB + ' MB, mesmo com as fotos comprimidas. Você ainda pode baixar, mas o CCA pode recusar o arquivo grande.'
+      : (bytes > LIMITE_PDF_BYTES ? 'Passa do limite: ao gerar o PDF, as fotos serão comprimidas para caber.' : 'Cabe no limite sem perder a leitura dos documentos.');
+    return '<div class="card dc-baixar-tam" style="padding:16px"><div style="display:flex;justify-content:space-between;gap:10px;margin-bottom:8px">' +
+      '<span class="h3" style="font-size:15px">Tamanho do PDF</span><span class="num" style="font-weight:700">' + Pdf.formatarMB(bytes) + ' de ' + LIMITE_MB + ' MB</span></div>' +
+      '<div class="medidor"><span style="width:' + pct + '%' + (excedeu ? ';background:#C4001C' : '') + '"></span></div>' +
+      '<p class="mini' + (excedeu ? ' dc-erro' : '') + '" style="margin-top:8px"' + (excedeu ? ' role="alert"' : '') + '>' + esc(nota) + '</p></div>';
+  }
+
+  function telaBaixar(estado, opcoes) {
+    var o = opcoes || {};
+    var hojeISO = o.hojeISO || hojeISOPadrao();
+    if (o.baixado) {
+      return '<section class="dc-tela dc-fundo-cel dc-baixar"><div class="dc-corpo dc-pag">' +
+        '<div class="dc-baixou">' + ico('pasta', 140, ' class="entra"') +
+        '<h1 class="pergunta entra entra2" id="dc-titulo" tabindex="-1" style="margin-top:18px">Pasta baixada</h1>' +
+        '<p class="sub entra entra3" style="margin-top:8px;font-size:16px">Envie o PDF ao CCA indicando a tabela do cliente. Ao fechar esta página, os documentos somem do aparelho.</p></div>' +
+      '</div><div class="dc-pe dc-pe-linha"><button type="button" class="pri" data-a="nova">Montar outra pasta</button></div></section>';
+    }
+    var lista = linhasPendenciasTela(estado, hojeISO);
+    var tem = lista.total > 0;
+    var excedeu = !!o.excedeu;
+    var rotuloBtn = o.gerando ? 'Gerando o PDF…' : (tem || excedeu ? 'Baixar mesmo assim' : 'Baixar PDF da pasta');
+    var cabeca = tem
+      ? '<div style="display:flex;align-items:center;gap:12px">' + ico('alerta', 56) +
+          '<h1 class="pergunta dc-baixar-t" id="dc-titulo" tabindex="-1">Esta pasta ainda tem pendências</h1></div>' +
+        '<p class="sub" style="margin-top:10px;font-size:15px">Você pode baixar assim mesmo. As pendências vão listadas na primeira página, para o CCA saber.</p>' +
+        '<div style="margin-top:16px">' + lista.html + '</div>'
+      : '<div style="display:flex;align-items:center;gap:12px">' + ico('pasta', 56) +
+          '<h1 class="pergunta dc-baixar-t" id="dc-titulo" tabindex="-1">Pasta pronta para baixar</h1></div>' +
+        '<p class="sub" style="margin-top:10px;font-size:15px">Todos os documentos foram conferidos. O PDF único leva o resumo na primeira página.</p>';
+    return '<section class="dc-tela dc-fundo-cel dc-baixar"><div class="dc-corpo dc-pag"><div class="dc-baixar-in">' +
+      '<div>' + cabeca + '</div>' +
+      cartaoTamanhoBaixar(o.tamanhoBytes || 0, excedeu) +
+      (o.erro ? '<p class="dc-erro" role="alert">' + esc(o.erro) + '</p>' : '') +
+    '</div></div>' +
+    '<div class="dc-pe dc-pe-linha dc-baixar-pe">' +
+      '<button type="button" class="pri" data-a="gerar"' + (o.gerando ? ' disabled aria-busy="true"' : '') + '>' + rotuloBtn + '</button>' +
+      (tem ? '<button type="button" class="sec" data-a="ir-docs"' + (o.gerando ? ' disabled' : '') + '>Voltar e resolver</button>'
+           : '<button type="button" class="sec" data-a="voltar"' + (o.gerando ? ' disabled' : '') + '>Voltar ao resumo</button>') +
+      '<p class="mini" style="text-align:center;flex:1 1 100%">Para continuar outro dia, é só reanexar este PDF. A pasta volta como estava.</p>' +
+    '</div></section>';
+  }
+
+  // ---------- retomada de pasta baixada ----------
+
+  // pasta em andamento: tem documento ou algum dado digitado/lido
+  function pastaEmAndamento(estado) {
+    if (!estado) return false;
+    if ((estado.documentos || []).length) return true;
+    var v = estado.venda || {};
+    if (v.empreendimento || v.unidade || v.corretor) return true;
+    return (estado.compradores || []).some(function (c) { return c && c.dados && Object.keys(c.dados).length > 0; });
+  }
+
+  function decidirRetomada(temPastaEmAndamento, pastaRestaurada) {
+    if (!pastaRestaurada) return 'documento-comum';
+    return temPastaEmAndamento ? 'confirmar' : 'restaurar';
+  }
+
+
   // ---------- telas ainda sem conteudo ----------
 
   function telaEmBreve(tela) {
@@ -594,6 +795,11 @@
     cartaoPedido: cartaoPedido,
     telaDocumentos: telaDocumentos,
     conferir: conferir,
+    telaResumo: telaResumo,
+    telaBaixar: telaBaixar,
+    origemCampo: origemCampo,
+    pastaEmAndamento: pastaEmAndamento,
+    decidirRetomada: decidirRetomada,
     mensagemErro: mensagemErro,
     telaEmBreve: telaEmBreve
   };

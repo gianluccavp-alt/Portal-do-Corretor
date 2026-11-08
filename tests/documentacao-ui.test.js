@@ -132,3 +132,56 @@ test('conferir mostra o aviso de divisao e escapa', () => {
   const h = U.conferir(e.documentos[0], e, { pagina: 0, info: 'Dividido <b>x</b>' });
   assert.match(h, /Dividido &lt;b&gt;x&lt;\/b&gt;/);
 });
+
+// ---------- resumo, baixar e retomada ----------
+const HOJE = '2026-11-08';
+const comDoc = (e, id, tipo, campos = {}) => P.aplicarLeitura(P.adicionarDocumento(e, { id, nome: id + '.jpg', paginas: pagJ, qualidade: [] }), id, { tipo, confianca: 0.9, campos }, HOJE);
+const pastaCompleta = (() => {
+  let e = P.novaPasta(CFG);
+  e = comDoc(e, 'a', 'cnh', { nome: 'Marina Exemplo', cpf: '529.982.247-25' });
+  e = comDoc(e, 'b', 'resid', { dataEmissao: '2026-10-10' });
+  e = comDoc(e, 'c', 'holerite', { competencias: ['2026-10'] });
+  e = comDoc(e, 'd2', 'holerite', { competencias: ['2026-09'] });
+  e = comDoc(e, 'x', 'extrato', { competencias: ['2026-05', '2026-10'] });
+  e = comDoc(e, 'n', 'cert_nascimento', {});
+  return P.confirmar(e, 'n', {});
+})();
+
+test('pasta completa do teste nao tem pendencia', () => assert.equal(P.pendencias(pastaCompleta, HOJE).length, 0));
+test('resumo mostra a origem de cada campo', () => assert.match(U.telaResumo(comLeitura({ nome: 'Marina Exemplo' })), /Lido da CNH/));
+test('resumo marca o campo digitado a mao', () => assert.match(U.telaResumo(P.editarCampo(P.novaPasta(CFG), 0, 'rg', '123')), /Digitado por você/));
+test('tabela no resumo e somente leitura', () => assert.match(U.telaResumo(P.novaPasta(CFG)), /id="r-tabela"[^>]*readonly/));
+test('valor com aspas nao quebra o campo', () => assert.equal(U.telaResumo(P.editarCampo(P.novaPasta(CFG), 0, 'nome', 'a" onfocus="x')).includes('onfocus="x"'), false));
+test('dados da venda escapam aspas', () => assert.equal(U.telaResumo(P.editarVenda(P.novaPasta(CFG), 'unidade', 'a" onfocus="x')).includes('onfocus="x"'), false));
+test('resumo com dois compradores tem dois blocos', () => assert.equal((U.telaResumo(P.novaPasta(DOIS)).match(/<h2[^>]*>Comprador \d/g) || []).length, 2));
+test('baixar lista pendencias e permite seguir', () => {
+  const h = U.telaBaixar(P.novaPasta(CFG), { hojeISO: HOJE, tamanhoBytes: 1 });
+  assert.match(h, /Baixar mesmo assim/); assert.match(h, /Voltar e resolver/);
+});
+test('pasta completa nao fala em pendencia', () => {
+  const h = U.telaBaixar(pastaCompleta, { hojeISO: HOJE, tamanhoBytes: 1 });
+  assert.equal(/pendência/.test(h), false);
+  assert.match(h, /Baixar PDF da pasta/);
+});
+test('acima do limite avisa e mostra o tamanho real', () => {
+  const h = U.telaBaixar(P.novaPasta(CFG), { hojeISO: HOJE, tamanhoBytes: 11e6, excedeu: true });
+  assert.match(h, /não coube em 10 MB/); assert.match(h, /10,5 MB/); assert.match(h, /Baixar mesmo assim/);
+});
+test('gerando mostra estado de espera', () => assert.match(U.telaBaixar(pastaCompleta, { hojeISO: HOJE, tamanhoBytes: 1, gerando: true }), /disabled[^>]*aria-busy="true"|aria-busy="true"[^>]*disabled/));
+test('erro ao gerar aparece', () => assert.match(U.telaBaixar(pastaCompleta, { hojeISO: HOJE, tamanhoBytes: 1, erro: 'Falhou <b>x</b>' }), /Falhou &lt;b&gt;x&lt;\/b&gt;/));
+test('sucesso avisa que os documentos somem', () => {
+  const h = U.telaBaixar(pastaCompleta, { hojeISO: HOJE, tamanhoBytes: 1, baixado: true });
+  assert.match(h, /Pasta baixada/); assert.match(h, /os documentos somem do aparelho/); assert.match(h, /Montar outra pasta/);
+});
+test('reanexar parcial nunca substitui sem perguntar', () => {
+  assert.equal(U.decidirRetomada(false, true), 'restaurar');
+  assert.equal(U.decidirRetomada(true, true), 'confirmar');
+  assert.equal(U.decidirRetomada(true, false), 'documento-comum');
+  assert.equal(U.decidirRetomada(false, false), 'documento-comum');
+});
+test('pasta em andamento: documento ou dado digitado', () => {
+  assert.equal(U.pastaEmAndamento(P.novaPasta(CFG)), false);
+  assert.equal(U.pastaEmAndamento(P.editarCampo(P.novaPasta(CFG), 0, 'rg', '1')), true);
+  assert.equal(U.pastaEmAndamento(P.editarVenda(P.novaPasta(CFG), 'corretor', 'Ana')), true);
+  assert.equal(U.pastaEmAndamento(pastaCompleta), true);
+});

@@ -28,16 +28,21 @@
   }
 
   var App = {
-    estado: { tela: 'inicio', pasta: Pasta.novaPasta(configPadrao()), baixado: false },
+    estado: { tela: 'inicio', pasta: Pasta.novaPasta(configPadrao()), baixado: false, assinatura: null },
     arquivos: {}, // id do arquivo -> bytes originais, so em memoria
     avisos: [],   // qualidade e erros por arquivo, ate o corretor dispensar
     lendo: null,  // {feitos, total} do lote em leitura
-    conferindo: null // {docId, pagina, previaUrl, previaErro, erro, data, info}
+    conferindo: null, // {docId, pagina, previaUrl, previaErro, erro, data, info}
+    gerando: false,   // PDF sendo montado
+    gerado: null,     // {bytes, excedeu} pronto, a espera do toque que baixa
+    erroBaixar: null,
+    avisoInicio: null
   };
 
   var fila = Arquivos.criarFila();
   var seqDoc = 0, seqArq = 0, emFila = 0, tokenPrevia = 0;
   var cadeiaSenha = Promise.resolve();
+  var cadeiaRetomada = Promise.resolve();
   var abridor = null;
 
   var elMain, elPasso, elBarra, elConf;
@@ -51,12 +56,14 @@
   // no desktop, tabela e compradores viram uma unica tela de configuracao
   function conteudo(tela) {
     var p = App.estado.pasta;
-    if (tela === 'inicio') return Ui.telaInicio();
+    if (tela === 'inicio') return Ui.telaInicio({ aviso: App.avisoInicio });
     if (tela === 'tabela' || tela === 'compradores') {
       if (desktop()) return Ui.telaConfigurar(p);
       return tela === 'tabela' ? Ui.telaTabela(p) : Ui.telaCompradores(p);
     }
     if (tela === 'documentos') return Ui.telaDocumentos(p, opcoesDocumentos());
+    if (tela === 'resumo') return Ui.telaResumo(p);
+    if (tela === 'baixar') return Ui.telaBaixar(p, opcoesBaixar());
     return Ui.telaEmBreve(tela);
   }
 
@@ -70,6 +77,20 @@
     return {
       hojeISO: hoje(), avisos: App.avisos, lendo: App.lendo,
       tamanhoBytes: Pdf.estimarBytes(App.estado.pasta, App.arquivos)
+    };
+  }
+
+  function assinar() { return JSON.stringify(App.estado.pasta); }
+
+  // o PDF baixado ainda reflete a pasta atual
+  function jaBaixado() { return !!App.estado.baixado && App.estado.assinatura === assinar(); }
+
+  function opcoesBaixar() {
+    return {
+      hojeISO: hoje(),
+      tamanhoBytes: App.gerado ? App.gerado.bytes.length : Pdf.estimarBytes(App.estado.pasta, App.arquivos),
+      excedeu: !!(App.gerado && App.gerado.excedeu),
+      gerando: App.gerando, erro: App.erroBaixar, baixado: jaBaixado()
     };
   }
 
@@ -105,6 +126,8 @@
   function ir(tela) {
     if (!telaValida(tela)) return;
     if (App.conferindo) fecharConferir(true);
+    if (App.gerando) return;
+    App.gerado = null; App.erroBaixar = null; App.avisoInicio = null;
     App.estado.tela = tela;
     render({ foco: true, suave: true });
   }
@@ -235,9 +258,163 @@
     });
   }
 
+  // ---------- retomada: PDF baixado por esta ferramenta ----------
+
+  function ehPdf(f) { return /\.pdf$/i.test(f.name || '') || f.type === 'application/pdf'; }
+
+  // so aceita o que parece uma pasta; o conteudo vem de um arquivo, entao nada e confiado
+  function estadoValido(e) {
+    return !!e && !!e.config && Array.isArray(e.config.compradores) && Array.isArray(e.compradores) &&
+      e.compradores.length === e.config.compradores.length && e.config.compradores.length > 0 &&
+      Array.isArray(e.documentos) && !!e.venda && typeof e.venda === 'object';
+  }
+
+  function tentarRestaurar(file) {
+    if (!ehPdf(file)) return Promise.resolve(null);
+    return file.arrayBuffer().then(function (buf) {
+      return Pdf.restaurar(raiz.PDFLib, new Uint8Array(buf));
+    }).then(function (r) { return r && estadoValido(r.estado) ? r : null; }, function () { return null; });
+  }
+
+  function aplicarRestauro(r) {
+    App.estado.pasta = r.estado;
+    Object.keys(r.arquivos || {}).forEach(function (k) { App.arquivos[k] = r.arquivos[k]; });
+    // ids novos nunca colidem com os da pasta restaurada
+    r.estado.documentos.forEach(function (d) {
+      var m = /^d(\d+)$/.exec(String(d.id));
+      if (m && +m[1] > seqDoc) seqDoc = +m[1];
+    });
+    App.avisos = []; App.lendo = null;
+    App.estado.baixado = true;
+    App.estado.assinatura = assinar();
+    limparArquivos();
+  }
+
+  // devolve 'substituir' ou 'manter'; fechar o aviso, por qualquer caminho, mantem a pasta atual
+  function perguntarSubstituir() {
+    return new Promise(function (resolve) {
+      var escolha = 'manter';
+      Fin.miniPopup({
+        titulo: 'Substituir a pasta atual?',
+        desc: 'Este PDF é uma pasta salva. Se substituir, os documentos e dados que estão na tela agora serão trocados pelos dele.',
+        corpo: '',
+        confirmar: 'Substituir',
+        extra: 'Manter a atual',
+        aoExtra: function () { escolha = 'manter'; },
+        aoConfirmar: function () { escolha = 'substituir'; }
+      });
+      var veu = document.body.lastElementChild;
+      var obs = new MutationObserver(function () {
+        if (document.body.contains(veu)) return;
+        obs.disconnect();
+        resolve(escolha);
+      });
+      obs.observe(document.body, { childList: true });
+    });
+  }
+
+  // origem: 'documentos' (anexo) ou 'continuar' (botao do inicio)
+  function tratarPdf(file, origem) {
+    return tentarRestaurar(file).then(function (r) {
+      var decisao = Ui.decidirRetomada(Ui.pastaEmAndamento(App.estado.pasta), !!r);
+      if (decisao === 'documento-comum') {
+        if (origem === 'continuar') {
+          App.avisoInicio = 'Este PDF não tem os dados de uma pasta salva. Anexe-o dentro de uma pasta.';
+          render();
+        } else entrar(file);
+        return;
+      }
+      var depois = decisao === 'restaurar' ? Promise.resolve('substituir') : perguntarSubstituir();
+      return depois.then(function (c) {
+        if (c === 'substituir') {
+          aplicarRestauro(r);
+          App.avisoInicio = null;
+          if (App.estado.tela === 'documentos') render({ foco: true }); else ir('documentos');
+        } else {
+          // manter: o PDF entra como documento comum
+          if (App.estado.tela !== 'documentos') ir('documentos');
+          entrar(file);
+        }
+      });
+    });
+  }
+
   function anexar(lista) {
     var arquivos = Array.prototype.slice.call(lista || []);
-    arquivos.forEach(function (f) { entrar(f); });
+    arquivos.forEach(function (f) {
+      if (!ehPdf(f)) { entrar(f); return; }
+      cadeiaRetomada = cadeiaRetomada.then(function () { return tratarPdf(f, 'documentos'); }).catch(function () { entrar(f); });
+    });
+  }
+
+  function escolherPastaBaixada() {
+    var inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = '.pdf,application/pdf';
+    inp.addEventListener('change', function () {
+      var f = inp.files && inp.files[0];
+      if (!f) return;
+      cadeiaRetomada = cadeiaRetomada.then(function () { return tratarPdf(f, 'continuar'); }).catch(function () {
+        App.avisoInicio = 'Este PDF não tem os dados de uma pasta salva. Anexe-o dentro de uma pasta.';
+        render();
+      });
+    });
+    inp.click();
+  }
+
+  // ---------- baixar ----------
+
+  function terminarDownload(r) {
+    try {
+      Nav.baixar(r.bytes, Pdf.nomeArquivo(App.estado.pasta));
+    } catch (e) {
+      App.erroBaixar = 'Não foi possível baixar o arquivo. Sua pasta continua aqui; tente de novo.';
+      render(); return;
+    }
+    App.gerado = null; App.erroBaixar = null;
+    App.estado.baixado = true;
+    App.estado.assinatura = assinar();
+    render({ foco: true });
+  }
+
+  function gerar() {
+    if (App.gerando) return;
+    if (App.gerado) { terminarDownload(App.gerado); return; }
+    var pasta = App.estado.pasta;
+    var entrada = { estado: pasta, arquivos: App.arquivos, hojeISO: hoje(), incluirMapa: Pasta.pendencias(pasta, hoje()).length > 0 };
+    App.gerando = true; App.erroBaixar = null;
+    render();
+    Pdf.comprimirAteCaber(raiz.PDFLib, entrada, function (pagina, nivel) {
+      return Nav.recomprimir(pagina, nivel, App.arquivos);
+    }).then(function (r) {
+      App.gerando = false;
+      if (r.excedeu) { App.gerado = r; render(); return; }
+      terminarDownload(r);
+    }, function () {
+      App.gerando = false;
+      App.erroBaixar = 'Não foi possível gerar o PDF. Sua pasta continua aqui; tente de novo.';
+      render();
+    });
+  }
+
+  function novaPasta() {
+    App.estado = { tela: 'inicio', pasta: Pasta.novaPasta(configPadrao()), baixado: false, assinatura: null };
+    App.arquivos = {}; App.avisos = []; App.lendo = null; App.gerado = null; App.erroBaixar = null; App.avisoInicio = null;
+    render({ foco: true });
+  }
+
+  // digitar no resumo atualiza o estado sem redesenhar a tela
+  function aoDigitarResumo(ev) {
+    var el = ev.target, r = el && el.getAttribute && el.getAttribute('data-r');
+    if (!r) return;
+    var campo = el.getAttribute('data-campo');
+    if (r === 'venda') App.estado.pasta = Pasta.editarVenda(App.estado.pasta, campo, el.value);
+    else {
+      var i = indice(el);
+      App.estado.pasta = Pasta.editarCampo(App.estado.pasta, i, campo, el.value);
+      var o = el.parentNode.querySelector('[data-origem]');
+      if (o) o.innerHTML = Ui.origemCampo(App.estado.pasta, i, campo);
+    }
   }
 
   // ---------- conferir documento ----------
@@ -466,7 +643,10 @@
 
   var ACOES = {
     comecar: function () { ir('tabela'); },
-    continuar: function () { ir('documentos'); },
+    continuar: escolherPastaBaixada,
+    'ir-docs': function () { ir('documentos'); },
+    gerar: gerar,
+    nova: novaPasta,
     anexar: function () { var i = elMain.querySelector('#dc-arquivo'); if (i) i.click(); },
     abrir: function (el) { abrirConferir(el.getAttribute('data-d'), el); },
     'usar-assim': function (el) {
@@ -523,7 +703,7 @@
 
   // ha trabalho a perder quando existe documento e ele ainda nao foi baixado
   function haTrabalho() {
-    return App.estado.pasta.documentos.length > 0 && !App.estado.baixado;
+    return Ui.pastaEmAndamento(App.estado.pasta) && !jaBaixado();
   }
 
   function iniciar() {
@@ -535,6 +715,7 @@
 
     elMain.addEventListener('click', aoClicar);
     elMain.addEventListener('change', aoMudar);
+    elMain.addEventListener('input', aoDigitarResumo);
     document.getElementById('dc-top').addEventListener('click', aoClicar);
     if (elConf) {
       elConf.addEventListener('click', aoClicarConferir);

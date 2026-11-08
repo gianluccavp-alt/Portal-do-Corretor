@@ -296,3 +296,24 @@ body.dc .dc-info{background:#F5F6F7;padding:8px 12px;border-radius:12px}
   body.dc .dc-modal-dir{flex:1 1 400px;padding:28px;overflow-y:auto}
 }
 @media (prefers-reduced-motion:reduce){body.dc .dc-modal-fundo,body.dc .dc-fila .aviso{animation:none}}
+
+/* ============================================================
+   Resumo e baixar
+   ============================================================ */
+body.dc .dc-resumo .dc-corpo{width:100%;max-width:1280px;margin:0 auto}
+body.dc .dc-res-grade{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px;margin-top:14px}
+body.dc .dc-res-comps{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+body.dc .dc-pe-linha{flex-direction:column}
+body.dc .dc-baixar .dc-corpo{width:100%}
+body.dc .dc-baixar-in{display:flex;flex-direction:column;gap:16px;width:100%;max-width:620px;margin:0 auto}
+body.dc .dc-baixar-t{font-size:26px}
+body.dc .dc-baixou{display:flex;flex-direction:column;align-items:center;text-align:center;padding-top:40px;max-width:520px;margin:0 auto}
+body.dc .dc-aviso-ini{margin-top:12px}
+body.dc .dc-baixar-pe button[disabled][aria-busy="true"]{opacity:.7;cursor:progress}
+@media (min-width:900px){
+  body.dc .dc-res-comps{grid-template-columns:repeat(auto-fit,minmax(420px,1fr))}
+  body.dc .dc-pe-linha{flex-direction:row-reverse;flex-wrap:wrap;justify-content:flex-start;max-width:1280px;margin:0 auto;width:100%;padding-left:32px;padding-right:32px}
+  body.dc .dc-baixar-pe{max-width:652px;padding-left:0;padding-right:0}
+  body.dc .dc-baixar-pe .pri{flex:1 1 220px}
+  body.dc .dc-baixar-pe .sec{flex:1 1 180px}
+}
