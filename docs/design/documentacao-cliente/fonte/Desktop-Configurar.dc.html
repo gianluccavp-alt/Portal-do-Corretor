@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Configurar a venda</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/a5c3bd608b2eff06a2729947a527c4c3">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div class="app">
+  <header class="top"><div class="top-in"><a class="marca" href="Desktop-Inicio.dc.html">Portal do Corretor</a><nav class="nav" aria-label="Ferramentas"><a href="Desktop-Inicio.dc.html">Documentação do Cliente</a></nav></div></header>
+  <div class="barra"><span style="width: 25%"></span></div>
+  <main class="pag">
+    <p class="olho">Nova pasta</p>
+    <h1 class="h1" style="margin-top: 8px">Como é esta venda?</h1>
+    <div class="colunas" style="margin-top: 24px">
+      <div class="col-pri" style="display: flex; flex-direction: column; gap: 20px">
+        <section class="card">
+          <h2 class="h3" style="font-size: 18px">Em qual tabela o cliente será analisado?</h2>
+          <div class="grade g4" style="margin-top: 14px">
+            <button type="button" class="tile tile-v"><img src="/_blob/affe5e0c988804da46ce4030ce377147" width="52" height="52" alt=""><span><span class="tile-t">Associativo</span><span class="tile-d">Financiamento CAIXA</span></span></button>
+            <button type="button" class="tile tile-v on" aria-pressed="true"><img src="/_blob/5d4f4f6521a27a78ea145cda8b260652" width="52" height="52" alt=""><span><span class="tile-t">Tabela Direta</span><span class="tile-d">Renda de 6 meses</span></span></button>
+            <button type="button" class="tile tile-v"><img src="/_blob/e98b6aedce9e375f6481aba4069f94bc" width="52" height="52" alt=""><span><span class="tile-t">Tabela Investidor</span><span class="tile-d">Renda de 3 meses</span></span></button>
+            <button type="button" class="tile tile-v"><img src="/_blob/f1336e4374af0112390da833a7b727c3" width="52" height="52" alt=""><span><span class="tile-t">À vista</span><span class="tile-d">Mesma da Investidor</span></span></button>
+          </div>
+        </section>
+        <section class="card">
+          <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+            <h2 class="h3" style="font-size: 18px">Quem está comprando?</h2>
+            <div class="chips"><button type="button" class="chip">1 comprador</button><button type="button" class="chip on">2 compradores</button></div>
+          </div>
+          <div class="grade g2" style="margin-top: 16px; gap: 24px">
+            <div>
+              <h3 class="h3">Comprador 1</h3>
+              <p class="rot" style="margin: 12px 0 8px">Como comprova a renda?</p>
+              <div style="display: flex; flex-direction: column; gap: 8px">
+                <button type="button" class="tile on" style="padding: 10px 12px" aria-pressed="true"><img src="/_blob/e2ee630e8674dee57e4e632237f3db28" width="36" height="36" alt=""><span class="tile-t" style="font-size: 15px">Assalariado</span></button>
+                <button type="button" class="tile" style="padding: 10px 12px"><img src="/_blob/0ed8dbbb92a7fb9b15b9884138aad2bd" width="36" height="36" alt=""><span class="tile-t" style="font-size: 15px">Servidor público</span></button>
+                <button type="button" class="tile" style="padding: 10px 12px"><img src="/_blob/70e5758d6e1d99934d776f9f8a03cdf5" width="36" height="36" alt=""><span class="tile-t" style="font-size: 15px">Empresário</span></button>
+                <button type="button" class="tile" style="padding: 10px 12px"><img src="/_blob/571f0f4df7d599cf94f77ae048daaeeb" width="36" height="36" alt=""><span class="tile-t" style="font-size: 15px">Autônomo</span></button>
+                <button type="button" class="tile" style="padding: 10px 12px"><img src="/_blob/e98b6aedce9e375f6481aba4069f94bc" width="36" height="36" alt=""><span class="tile-t" style="font-size: 15px">Pessoa Jurídica</span></button>
+              </div>
+              <div class="campo" style="margin-top: 14px"><label for="c1-civil">Estado civil</label><select id="c1-civil"><option>Casado</option><option>Solteiro</option><option>Divorciado</option><option>Viúvo</option><option>União estável</option></select></div>
+              <p class="rot" style="margin: 14px 0 8px">Vai usar FGTS?</p>
+              <div class="chips"><button type="button" class="chip on">Não</button><button type="button" class="chip">Sim</button></div>
+            </div>
+            <div>
+              <h3 class="h3">Comprador 2</h3>
+              <p class="rot" style="margin: 12px 0 8px">Como comprova a renda?</p>
+              <div style="display: flex; flex-direction: column; gap: 8px">
+                <button type="button" class="tile" style="padding: 10px 12px"><img src="/_blob/e2ee630e8674dee57e4e632237f3db28" width="36" height="36" alt=""><span class="tile-t" style="font-size: 15px">Assalariado</span></button>
+                <button type="button" class="tile" style="padding: 10px 12px"><img src="/_blob/0ed8dbbb92a7fb9b15b9884138aad2bd" width="36" height="36" alt=""><span class="tile-t" style="font-size: 15px">Servidor público</span></button>
+                <button type="button" class="tile" style="padding: 10px 12px"><img src="/_blob/70e5758d6e1d99934d776f9f8a03cdf5" width="36" height="36" alt=""><span class="tile-t" style="font-size: 15px">Empresário</span></button>
+                <button type="button" class="tile on" style="padding: 10px 12px" aria-pressed="true"><img src="/_blob/571f0f4df7d599cf94f77ae048daaeeb" width="36" height="36" alt=""><span class="tile-t" style="font-size: 15px">Autônomo</span></button>
+                <button type="button" class="tile" style="padding: 10px 12px"><img src="/_blob/e98b6aedce9e375f6481aba4069f94bc" width="36" height="36" alt=""><span class="tile-t" style="font-size: 15px">Pessoa Jurídica</span></button>
+              </div>
+              <div class="campo" style="margin-top: 14px"><label for="c2-civil">Estado civil</label><select id="c2-civil"><option>Casado</option><option>Solteiro</option><option>Divorciado</option><option>Viúvo</option><option>União estável</option></select></div>
+              <p class="rot" style="margin: 14px 0 8px">Vai usar FGTS?</p>
+              <div class="chips"><button type="button" class="chip on">Não</button><button type="button" class="chip">Sim</button></div>
+            </div>
+          </div>
+        </section>
+      </div>
+      <aside class="col-lat">
+        <div class="card">
+          <h2 class="h3" style="font-size: 18px">O que será pedido</h2>
+          <p class="mini" style="margin-top: 2px">Atualiza conforme suas escolhas.</p>
+          <div style="margin-top: 12px">
+            <div class="linha"><span style="display: flex; align-items: center; gap: 10px"><img src="/_blob/d3c7f1be571dbf11a2796495f42a2bba" width="32" height="32" alt="">Documentos pessoais</span><b class="num">5</b></div>
+            <div class="linha"><span style="display: flex; align-items: center; gap: 10px"><img src="/_blob/0f51bc8da44ce79a5972a3d656a65d79" width="32" height="32" alt="">Documentos financeiros</span><b class="num">4</b></div>
+          </div>
+          <p class="mini" style="margin-top: 10px">A certidão de casamento e o comprovante de residência podem valer para os dois: o mesmo arquivo entra uma vez só.</p>
+          <a class="pri larga" href="Desktop-Pasta.dc.html" style="margin-top: 16px">Ver documentos necessários</a>
+        </div>
+      </aside>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":1200}}'>
+class Component extends DCLogic { renderVals() { return {}; } }
+</script>
+</body>
+</html>

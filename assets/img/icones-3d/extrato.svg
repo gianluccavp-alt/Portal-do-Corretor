@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Extrato bancário">
+<defs>
+<linearGradient id="r3d" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF7186"/><stop offset="0.45" stop-color="#E4032B"/><stop offset="1" stop-color="#A3001B"/></linearGradient>
+<linearGradient id="w3d" x1="0" y1="0" x2="0.3" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#DCE1E4"/></linearGradient>
+<linearGradient id="g3d" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#EEF1F2"/><stop offset="1" stop-color="#A9B2B6"/></linearGradient>
+<linearGradient id="o3d" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE08F"/><stop offset="0.5" stop-color="#F5AE1E"/><stop offset="1" stop-color="#C97C00"/></linearGradient>
+<linearGradient id="k3d" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6A7377"/><stop offset="1" stop-color="#2A2F32"/></linearGradient>
+<radialGradient id="sh3d" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#3A4043" stop-opacity="0.28"/><stop offset="1" stop-color="#3A4043" stop-opacity="0"/></radialGradient>
+</defs>
+<ellipse cx="32" cy="59" rx="22" ry="3.8" fill="url(#sh3d)"/>
+<rect x="12" y="8" width="40" height="46" rx="8" fill="#B4BCC0" transform="translate(0 3)"/><rect x="12" y="8" width="40" height="46" rx="8" fill="url(#w3d)"/>
+<path d="M12 16 Q12 8 20 8 H44 Q52 8 52 16 V19 H12Z" fill="url(#k3d)"/>
+<path d="M18 13.2 H30" fill="none" stroke="#FFFFFF" stroke-opacity="0.55" stroke-linecap="round" stroke-width="2"/>
+<circle cx="20" cy="27" r="3.2" fill="url(#r3d)"/><rect x="26" y="25.6" width="13" height="2.8" rx="1.4" fill="#C8D2D7"/><rect x="41" y="25.6" width="6" height="2.8" rx="1.4" fill="#6A7377"/>
+<circle cx="20" cy="36" r="3.2" fill="url(#o3d)"/><rect x="26" y="34.6" width="10" height="2.8" rx="1.4" fill="#C8D2D7"/><rect x="41" y="34.6" width="6" height="2.8" rx="1.4" fill="#6A7377"/>
+<circle cx="20" cy="45" r="3.2" fill="url(#g3d)"/><rect x="26" y="43.6" width="13" height="2.8" rx="1.4" fill="#C8D2D7"/><rect x="41" y="43.6" width="6" height="2.8" rx="1.4" fill="#6A7377"/>
+</svg>

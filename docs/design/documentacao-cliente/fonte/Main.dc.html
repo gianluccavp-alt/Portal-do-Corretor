@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Documentação do Cliente · celular</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/a5c3bd608b2eff06a2729947a527c4c3">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div class="app ph" style="height: {{altura}}px">
+
+  <sc-if value="{{comBarra}}" hint-placeholder-val="{{ false }}">
+    <div>
+      <div class="ph-top">
+        <button type="button" class="ico-btn" aria-label="Voltar" onClick="{{voltar}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
+        <div class="ph-tit"><b>Documentação do Cliente</b><small>{{passoTxt}}</small></div>
+        <button type="button" class="ico-btn" aria-label="Sair" onClick="{{sair}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+      </div>
+      <div class="barra"><span style="width: {{bar}}%"></span></div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{t0}}" hint-placeholder-val="{{ true }}">
+    <div class="ph-corpo" style="display: flex; flex-direction: column; gap: 18px; padding-top: 12px">
+      <div class="comp entra" style="height: 290px">
+        <span class="anel" style="width: 280px; height: 280px; border-color: #EEF0F1"></span>
+        <span class="anel" style="width: 204px; height: 204px"></span>
+        <img src="/_blob/4af80288791ac4f4680c1f2b08b61be7" width="150" height="150" alt="" style="position: relative">
+        <img class="flut" src="/_blob/d3c7f1be571dbf11a2796495f42a2bba" width="66" height="66" alt="" style="left: 28px; top: 34px">
+        <img class="flut flut2" src="/_blob/e2ee630e8674dee57e4e632237f3db28" width="62" height="62" alt="" style="right: 30px; top: 26px">
+        <img class="flut flut3" src="/_blob/55e27809a33d6c6a611c6bfe97ca2140" width="56" height="56" alt="" style="left: 44px; bottom: 20px">
+        <img class="flut flut2" src="/_blob/e5cfb2c00e11c825cbbdb361261fa07c" width="52" height="52" alt="" style="right: 46px; bottom: 26px">
+      </div>
+      <div class="entra entra2">
+        <p class="olho">Documentação do cliente</p>
+        <h1 class="pergunta" style="margin-top: 8px">Monte a pasta certa na primeira tentativa</h1>
+        <p class="sub" style="font-size: 16px; margin-top: 10px">Diga a tabela e a renda do cliente. A ferramenta mostra o que pedir, confere o que chegou e entrega um PDF único para o CCA.</p>
+      </div>
+      <div class="entra entra3" style="display: flex; align-items: center; gap: 10px; background: #F5F6F7; padding: 12px 14px; border-radius: 16px">
+        <img src="/_blob/9b2a2a1ce1c8b94ff3a662e0e0d4dac2" width="34" height="34" alt="">
+        <p class="sub" style="color: #3A4043"><b>Os documentos não saem do seu aparelho.</b> Ao fechar a página, nada fica guardado.</p>
+      </div>
+    </div>
+    <div class="ph-pe">
+      <button type="button" class="pri larga" onClick="{{comecar}}">Montar pasta do cliente</button>
+      <button type="button" class="gho larga" onClick="{{continuar}}">Continuar uma pasta baixada</button>
+      <a class="gho larga" href="Desktop-Ferramentas.dc.html">Só juntar, dividir ou comprimir PDF</a>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{t1}}" hint-placeholder-val="{{ false }}">
+    <div class="ph-corpo">
+      <p class="olho">Tabela da venda</p>
+      <h1 class="pergunta" style="margin: 8px 0 20px">Em qual tabela o cliente será analisado?</h1>
+      <div style="display: flex; flex-direction: column; gap: 10px">
+        <sc-for list="{{tabelas}}" as="m" hint-placeholder-count="4">
+          <button type="button" class="{{m.cls}}" aria-pressed="{{m.on}}" onClick="{{m.pick}}">
+            <img src="{{m.ico}}" width="52" height="52" alt="">
+            <span><span class="tile-t">{{m.t}}</span><span class="tile-d">{{m.d}}</span></span>
+          </button>
+        </sc-for>
+      </div>
+    </div>
+    <div class="ph-pe"><button type="button" class="pri larga" onClick="{{ir2}}">Continuar</button></div>
+  </sc-if>
+
+  <sc-if value="{{t2}}" hint-placeholder-val="{{ false }}">
+    <div class="ph-corpo">
+      <p class="olho">Compradores</p>
+      <h1 class="pergunta" style="margin: 8px 0 16px">Quem está comprando?</h1>
+      <div class="chips">
+        <button type="button" class="{{qtd1Cls}}" onClick="{{qtd1}}">1 comprador</button>
+        <button type="button" class="{{qtd2Cls}}" onClick="{{qtd2}}">2 compradores</button>
+      </div>
+      <sc-for list="{{blocos}}" as="b" hint-placeholder-count="1">
+        <div style="margin-top: 24px; padding-top: 20px; border-top: 1px solid #E7E9EA">
+          <h2 class="h3" style="font-size: 18px">{{b.nome}}</h2>
+          <p class="rot" style="margin: 14px 0 8px">Como comprova a renda?</p>
+          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+            <sc-for list="{{b.perfis}}" as="p" hint-placeholder-count="5">
+              <button type="button" class="{{p.cls}}" style="padding: 12px; gap: 10px" aria-pressed="{{p.on}}" onClick="{{p.pick}}">
+                <img src="{{p.ico}}" width="36" height="36" alt="">
+                <span class="tile-t" style="font-size: 14px">{{p.t}}</span>
+              </button>
+            </sc-for>
+          </div>
+          <p class="rot" style="margin: 16px 0 8px">Estado civil</p>
+          <div class="chips">
+            <sc-for list="{{b.civis}}" as="c" hint-placeholder-count="5">
+              <button type="button" class="{{c.cls}}" onClick="{{c.pick}}">{{c.t}}</button>
+            </sc-for>
+          </div>
+          <p class="rot" style="margin: 16px 0 8px">Vai usar FGTS na compra?</p>
+          <div class="chips">
+            <button type="button" class="{{b.fNao}}" onClick="{{b.nao}}">Não</button>
+            <button type="button" class="{{b.fSim}}" onClick="{{b.sim}}">Sim</button>
+          </div>
+        </div>
+      </sc-for>
+    </div>
+    <div class="ph-pe"><button type="button" class="pri larga" onClick="{{ir3}}">Ver documentos necessários</button></div>
+  </sc-if>
+
+  <sc-if value="{{t3}}" hint-placeholder-val="{{ false }}">
+    <div class="ph-corpo">
+      <div style="display: flex; align-items: center; gap: 14px">
+        <div class="anel-p" style="background: conic-gradient(#E4032B {{pct}}%, #F0F2F3 0)"><span>{{pct}}%</span></div>
+        <div style="min-width: 0">
+          <h1 class="h2" style="font-size: 22px">{{tituloDocs}}</h1>
+          <p class="mini" style="margin-top: 2px">{{contexto}}</p>
+        </div>
+      </div>
+      <button type="button" class="drop" style="margin-top: 16px" onClick="{{anexar}}">
+        <img src="/_blob/55b18269f879c02562afa055d8af1124" width="48" height="48" alt="">
+        <span><span class="tile-t">Anexar documentos</span><span class="tile-d">Foto, PDF, Word ou Excel. Pode mandar vários de uma vez.</span></span>
+      </button>
+
+      <sc-if value="{{temAssoc}}" hint-placeholder-val="{{ false }}">
+        <p class="mini" style="margin-top: 10px; background: #FFF7E6; color: #8A5600; padding: 10px 12px; border-radius: 12px"><b>Regra do Associativo em validação.</b> Esta lista ainda é uma proposta.</p>
+      </sc-if>
+
+      <sc-if value="{{cheio}}" hint-placeholder-val="{{ false }}">
+        <div style="margin-top: 16px; display: flex; flex-direction: column; gap: 8px">
+          <div class="aviso entra">
+            <img src="/_blob/49ef7ddcc751246ef2909f9917fd6faf" width="40" height="40" alt="">
+            <div><b>Foto escura e cortada</b><span>foto_extrato.jpg: peça ao cliente para fotografar perto da janela, com a folha inteira aparecendo.</span></div>
+          </div>
+          <div class="item">
+            <img src="/_blob/d47622bf2d947af75c75c67c253970a0" width="40" height="40" alt="">
+            <div class="item-c"><span class="item-t">Lendo 2 arquivos</span><span class="item-d">Pode continuar usando a tela.</span></div>
+            <span class="tag t-lendo">1 de 2</span>
+          </div>
+          <button type="button" class="item" onClick="{{abrirSheet}}">
+            <img src="/_blob/39cda1c97e721313cf73414fb5509bcb" width="40" height="40" alt="">
+            <div class="item-c"><span class="item-t">A classificar</span><span class="item-d">IMG_2041.jpg: toque para dizer o que é.</span></div>
+            <span class="tag t-duv">Escolher</span>
+          </button>
+        </div>
+      </sc-if>
+
+      <sc-for list="{{grupos}}" as="g" hint-placeholder-count="2">
+        <section style="margin-top: 22px">
+          <div class="grupo-t"><h2 class="h3">{{g.titulo}}</h2><span class="mini">{{g.conta}}</span></div>
+          <sc-for list="{{g.itens}}" as="it" hint-placeholder-count="3">
+            <button type="button" class="item" onClick="{{it.abrir}}">
+              <img src="{{it.ico}}" width="40" height="40" alt="">
+              <div class="item-c"><span class="item-t">{{it.t}}</span><span class="item-d">{{it.d}}</span></div>
+              <span class="{{it.tagCls}}">{{it.tag}}</span>
+            </button>
+          </sc-for>
+        </section>
+      </sc-for>
+    </div>
+    <div class="ph-pe">
+      <button type="button" class="pri larga" onClick="{{ir4}}">Revisar resumo</button>
+      <p class="mini" style="text-align: center">{{faltamTxt}}</p>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{t4}}" hint-placeholder-val="{{ false }}">
+    <div class="ph-corpo">
+      <p class="olho">Resumo</p>
+      <h1 class="pergunta" style="margin: 8px 0 6px">Confira os dados para o CCA</h1>
+      <p class="sub">Esta será a primeira página do PDF. O que veio dos documentos já está preenchido.</p>
+      <section style="margin-top: 20px">
+        <h2 class="h3" style="margin-bottom: 12px">Dados da venda</h2>
+        <div style="display: flex; flex-direction: column; gap: 12px">
+          <div class="campo"><label for="f-tab">Tabela</label><input id="f-tab" value="{{tabelaNome}}" readOnly="{{ true }}" style="background: #FAFBFB; font-weight: 700"></div>
+          <div class="campo"><label for="f-emp">Empreendimento</label><input id="f-emp" placeholder="Ex.: Village Gaia"></div>
+          <div class="campo"><label for="f-uni">Unidade</label><input id="f-uni" placeholder="Bloco e apartamento"></div>
+          <div class="campo"><label for="f-cor">Corretor</label><input id="f-cor" placeholder="Seu nome"></div>
+        </div>
+      </section>
+      <section style="margin-top: 24px; padding-top: 20px; border-top: 1px solid #E7E9EA">
+        <h2 class="h3" style="margin-bottom: 12px">Comprador 1</h2>
+        <div style="display: flex; flex-direction: column; gap: 12px">
+          <sc-for list="{{campos}}" as="f" hint-placeholder-count="8">
+            <div class="campo">
+              <label for="{{f.id}}">{{f.l}}</label>
+              <input id="{{f.id}}" value="{{f.v}}" readOnly="{{ true }}">
+              <span class="origem">{{f.o}}</span>
+            </div>
+          </sc-for>
+        </div>
+      </section>
+    </div>
+    <div class="ph-pe"><button type="button" class="pri larga" onClick="{{ir5}}">Gerar PDF da pasta</button></div>
+  </sc-if>
+
+  <sc-if value="{{t5}}" hint-placeholder-val="{{ false }}">
+    <div class="ph-corpo">
+      <sc-if value="{{naoBaixou}}" hint-placeholder-val="{{ true }}">
+        <div>
+          <div style="display: flex; align-items: center; gap: 12px">
+            <img src="/_blob/989697cc7e4c9728a16d3c3d210ca2bd" width="56" height="56" alt="">
+            <h1 class="pergunta" style="font-size: 26px">Esta pasta ainda tem pendências</h1>
+          </div>
+          <p class="sub" style="margin-top: 10px">Você pode baixar assim mesmo. As pendências vão listadas na primeira página, para o CCA saber.</p>
+          <div style="margin-top: 16px">
+            <sc-for list="{{pendencias}}" as="p" hint-placeholder-count="3">
+              <button type="button" class="item" onClick="{{ir3}}">
+                <img src="{{p.ico}}" width="36" height="36" alt="">
+                <div class="item-c"><span class="item-t">{{p.t}}</span><span class="item-d">{{p.d}}</span></div>
+                <span class="{{p.tagCls}}">{{p.tag}}</span>
+              </button>
+            </sc-for>
+          </div>
+          <div class="card" style="margin-top: 16px; padding: 16px">
+            <div style="display: flex; justify-content: space-between; gap: 10px; margin-bottom: 8px"><span class="h3" style="font-size: 15px">Tamanho do PDF</span><span class="num" style="font-weight: 700">6,8 MB de 10 MB</span></div>
+            <div class="medidor"><span style="width: 68%"></span></div>
+            <p class="mini" style="margin-top: 8px">Cabe no limite sem perder a leitura dos documentos.</p>
+          </div>
+        </div>
+      </sc-if>
+      <sc-if value="{{baixou}}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; align-items: center; text-align: center; padding-top: 40px">
+          <img class="entra" src="/_blob/4af80288791ac4f4680c1f2b08b61be7" width="140" height="140" alt="">
+          <h1 class="pergunta entra entra2" style="margin-top: 18px">Pasta baixada</h1>
+          <p class="sub entra entra3" style="margin-top: 8px; font-size: 16px">Envie o PDF ao CCA indicando a tabela do cliente. Ao fechar esta página, os documentos somem do aparelho.</p>
+        </div>
+      </sc-if>
+    </div>
+    <sc-if value="{{naoBaixou}}" hint-placeholder-val="{{ true }}">
+      <div class="ph-pe">
+        <button type="button" class="pri larga" onClick="{{baixar}}">Baixar mesmo assim</button>
+        <button type="button" class="sec larga" onClick="{{ir3}}">Voltar e resolver</button>
+        <p class="mini" style="text-align: center; margin-top: 4px">Para continuar outro dia, é só reanexar este PDF. A pasta volta como estava.</p>
+      </div>
+    </sc-if>
+    <sc-if value="{{baixou}}" hint-placeholder-val="{{ false }}">
+      <div class="ph-pe"><button type="button" class="pri larga" onClick="{{novaPasta}}">Montar outra pasta</button></div>
+    </sc-if>
+  </sc-if>
+
+  <sc-if value="{{sheetAberto}}" hint-placeholder-val="{{ false }}">
+    <div class="fundo-sheet">
+      <div class="sheet entra" role="dialog" aria-modal="true" aria-label="Conferir documento">
+        <div class="puxador"></div>
+        <div style="display: flex; gap: 14px; align-items: flex-start">
+          <div class="folha" style="width: 92px; height: 124px; flex: none"><i style="width: 70%"></i><i></i><i style="width: 85%"></i><i></i><i style="width: 50%"></i></div>
+          <div style="min-width: 0">
+            <span class="tag t-duv">Confirme</span>
+            <h2 class="h2" style="font-size: 20px; margin-top: 8px">Parece uma certidão de casamento</h2>
+            <p class="mini" style="margin-top: 4px">Não conseguimos ler a data de emissão.</p>
+          </div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 16px">
+          <div class="campo"><label for="s-cat">Tipo de documento</label><select id="s-cat"><option>Certidão de casamento</option><option>Certidão de nascimento</option><option>Outro documento</option></select></div>
+          <div><p class="rot" style="margin-bottom: 8px">De quem é?</p><div class="chips"><button type="button" class="chip on">Comprador 1</button><button type="button" class="chip">Comprador 2</button><button type="button" class="chip">Dos dois</button></div></div>
+          <div class="campo"><label for="s-dat">Data de emissão</label><input id="s-dat" placeholder="dd/mm/aaaa" inputMode="numeric"></div>
+          <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+            <button type="button" class="sec" style="padding: 0 6px; font-size: 14px">Girar</button>
+            <button type="button" class="sec" style="padding: 0 6px; font-size: 14px">Tirar página</button>
+            <button type="button" class="sec" style="padding: 0 6px; font-size: 14px">Dividir</button>
+          </div>
+          <button type="button" class="pri larga" onClick="{{fecharSheet}}">Confirmar</button>
+          <button type="button" class="gho larga" onClick="{{fecharSheet}}">Remover da pasta</button>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tela":{"editor":null,"default":0},"estagio":{"editor":null,"default":0},"sheet":{"editor":null,"default":""},"altura":{"editor":"int","default":844,"min":640,"max":2000},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  v(k, fallback) { var s = this.state || {}; return s[k] !== undefined ? s[k] : fallback; }
+
+  renderVals() {
+    var I = {
+      pasta: '/_blob/4af80288791ac4f4680c1f2b08b61be7', identidade: '/_blob/d3c7f1be571dbf11a2796495f42a2bba',
+      alianca: '/_blob/e5cfb2c00e11c825cbbdb361261fa07c', holerite: '/_blob/e2ee630e8674dee57e4e632237f3db28',
+      extrato: '/_blob/0f51bc8da44ce79a5972a3d656a65d79', imposto: '/_blob/95c518437d4cb89da195abbc98175e36',
+      contrato: '/_blob/70e5758d6e1d99934d776f9f8a03cdf5', pessoas: '/_blob/affe5e0c988804da46ce4030ce377147',
+      tabela: '/_blob/5d4f4f6521a27a78ea145cda8b260652', predio: '/_blob/e98b6aedce9e375f6481aba4069f94bc',
+      moedas: '/_blob/f1336e4374af0112390da833a7b727c3', casa: '/_blob/55e27809a33d6c6a611c6bfe97ca2140',
+      maleta: '/_blob/0ed8dbbb92a7fb9b15b9884138aad2bd', carteira: '/_blob/571f0f4df7d599cf94f77ae048daaeeb'
+    };
+    var self = this;
+    var tela = Number(this.v('tela', this.props.tela == null ? 0 : this.props.tela));
+    var estagio = Number(this.v('estagio', this.props.estagio == null ? 0 : this.props.estagio));
+    var sheet = this.v('sheet', this.props.sheet === '1');
+    var baixado = this.v('baixado', false);
+    var mod = this.v('mod', 'direta');
+    var qtd = this.v('qtd', 1);
+    var comp = this.v('comp', [{ perfil: 'assal', civil: 'cas', fgts: false }, { perfil: 'aut', civil: 'cas', fgts: false }]);
+    var ir = function (t) { return function () { self.setState({ tela: t, sheet: false }); }; };
+    var setComp = function (i, ch) {
+      self.setState({ comp: comp.map(function (x, j) { return j === i ? Object.assign({}, x, ch) : x; }) });
+    };
+
+    var TAB = [
+      ['assoc', 'Associativo', 'Financiamento CAIXA com associação', I.pessoas],
+      ['direta', 'Tabela Direta', 'Análise interna, renda de 6 meses', I.tabela],
+      ['invest', 'Tabela Investidor', 'Análise interna, renda de 3 meses', I.predio],
+      ['avista', 'À vista', 'Mesma documentação da Investidor', I.moedas]
+    ];
+    var tabelas = TAB.map(function (m) {
+      return { t: m[1], d: m[2], ico: m[3], on: mod === m[0], cls: 'tile' + (mod === m[0] ? ' on' : ''), pick: function () { self.setState({ mod: m[0] }); } };
+    });
+    var tabelaNome = TAB.filter(function (m) { return m[0] === mod; })[0][1];
+
+    var PERFIS = [['assal', 'Assalariado', I.holerite], ['serv', 'Servidor público', I.maleta], ['emp', 'Empresário', I.contrato], ['aut', 'Autônomo', I.carteira], ['pj', 'Pessoa Jurídica', I.predio]];
+    var CIVIS = [['solt', 'Solteiro'], ['cas', 'Casado'], ['div', 'Divorciado'], ['viu', 'Viúvo'], ['uni', 'União estável']];
+    var chip = function (on) { return 'chip' + (on ? ' on' : ''); };
+
+    var blocos = comp.slice(0, qtd).map(function (c, i) {
+      return {
+        nome: 'Comprador ' + (i + 1),
+        perfis: PERFIS.map(function (p) { return { t: p[1], ico: p[2], on: c.perfil === p[0], cls: 'tile tile-v' + (c.perfil === p[0] ? ' on' : ''), pick: function () { setComp(i, { perfil: p[0] }); } }; }),
+        civis: CIVIS.map(function (x) { return { t: x[1], cls: chip(c.civil === x[0]), pick: function () { setComp(i, { civil: x[0] }); } }; }),
+        fNao: chip(!c.fgts), fSim: chip(c.fgts),
+        nao: function () { setComp(i, { fgts: false }); }, sim: function () { setComp(i, { fgts: true }); }
+      };
+    });
+
+    var it = function (k, ico, t, d) { return { k: k, ico: ico, t: t, d: d }; };
+    var contrato = it('r-con', I.contrato, 'Contrato Social e última alteração', 'Da empresa do cliente');
+    var ultimo = it('r-1', I.holerite, 'Último holerite', 'Só o mais recente');
+    var renda = function (m, p) {
+      var seis = m === 'direta';
+      if (m === 'assoc') {
+        if (p === 'emp' || p === 'pj') return [contrato, it('r-1', I.holerite, '3 últimos pró-labores', 'Proposta a validar'), it('r-2', I.imposto, 'Imposto de Renda', 'Declaração completa com recibo')];
+        if (p === 'aut') return [it('r-1', I.imposto, 'Imposto de Renda', 'Declaração completa com recibo'), it('r-2', I.extrato, '6 meses de movimentação', 'Extratos bancários')];
+        return [it('r-1', I.holerite, '3 últimos holerites', 'E/ou 6 meses de movimentação bancária'), it('r-2', I.moedas, 'Extrato do FGTS', 'Atualizado'), it('r-3', I.imposto, 'Imposto de Renda', 'Declaração completa com recibo')];
+      }
+      if (p === 'serv') return [ultimo];
+      if (seis) {
+        if (p === 'assal') return [it('r-1', I.holerite, '2 últimos holerites', 'Dos dois meses mais recentes'), it('r-2', I.extrato, 'Mais um comprovante', 'CTPS, extrato bancário, IRPF ou extrato do FGTS')];
+        if (p === 'emp') return [contrato, it('r-2', I.extrato, 'Extratos PF ou IR', '6 meses de extratos PF ou Imposto de Renda')];
+        if (p === 'aut') return [it('r-1', I.imposto, 'Imposto de Renda', 'Renda 100% informal dispensa o IR'), it('r-2', I.extrato, '6 meses de extratos PF', 'Conta em nome do cliente')];
+        return [contrato, it('r-2', I.extrato, 'Comprovante da empresa', '6 meses de extratos PJ, IR ou Declaração do Simples')];
+      }
+      if (p === 'assal') return [it('r-1', I.holerite, 'Último contracheque', 'E/ou 3 meses de extratos bancários')];
+      if (p === 'emp') return [contrato, it('r-2', I.extrato, 'IR ou extratos PF', 'IR ou 3 meses de extratos PF')];
+      if (p === 'aut') return [it('r-1', I.extrato, 'IR ou extratos PF', 'IR ou 3 meses de extratos PF')];
+      return [contrato, it('r-2', I.extrato, 'Comprovante da empresa', '3 meses de extratos PJ, IR ou Declaração do Simples')];
+    };
+    var civilDoc = {
+      solt: ['Certidão de nascimento', 'Atualizada'], cas: ['Certidão de casamento', 'Com pacto antenupcial, se houver'],
+      div: ['Certidão de casamento', 'Com averbação do divórcio'], viu: ['Certidão de casamento', 'Com certidão de óbito'],
+      uni: ['Certidão de união estável', 'No cadastro, informar como solteiro']
+    };
+
+    var ST = {
+      falta: ['tag t-falta', 'Falta'], ok: ['tag t-ok', 'Conferido'], duv: ['tag t-duv', 'Confirme'], venc: ['tag t-venc', 'Vencido']
+    };
+    var cheio = estagio > 0;
+    var amostra = { id: ['ok', 'CNH de Marina Exemplo'], civil: ['duv', 'Não lemos a data de emissão'], resid: ['venc', 'Emitido há 124 dias. Limite: 90'], 'r-1': ['ok', 'Lido e dentro do período'] };
+    var total = 0, prontos = 0, pendencias = [], abrir = function () { self.setState({ sheet: true }); };
+
+    var montar = function (lista, i) {
+      return lista.map(function (x) {
+        total += 1;
+        var a = cheio && i === 0 ? amostra[x.k] : null;
+        var est = a ? a[0] : 'falta';
+        if (est === 'ok') prontos += 1;
+        var d = a ? a[1] : x.d;
+        if (est !== 'ok' && (cheio || est === 'falta') && pendencias.length < 4 && cheio) {
+          pendencias.push({ ico: x.ico, t: x.t, d: d, tag: ST[est][1], tagCls: ST[est][0] });
+        }
+        return { ico: x.ico, t: x.t, d: d, tag: ST[est][1], tagCls: ST[est][0], abrir: a ? abrir : function () {} };
+      });
+    };
+
+    var grupos = [];
+    comp.slice(0, qtd).forEach(function (c, i) {
+      var nome = qtd > 1 ? 'Comprador ' + (i + 1) + ' · ' : '';
+      var pess = [it('id', I.identidade, 'Documento de identificação', 'RG e CPF, CNH, Passaporte ou RNE'), it('civil', I.alianca, civilDoc[c.civil][0], civilDoc[c.civil][1]), it('resid', I.casa, 'Comprovante de residência', 'Em nome do titular, dos últimos 90 dias')];
+      if (mod === 'assoc') pess.push(it('ctps', I.maleta, 'Carteira de Trabalho', 'Páginas de identificação e contrato'));
+      var fin = renda(mod, c.perfil);
+      if (c.fgts) fin = fin.concat([it('fgts', I.moedas, 'Documentos do FGTS', 'CTPS, extrato do FGTS e IR com recibo')]);
+      var a1 = montar(pess, i), a2 = montar(fin, i);
+      grupos.push({ titulo: nome + 'Documentos pessoais', conta: a1.length + (a1.length === 1 ? ' item' : ' itens'), itens: a1 });
+      grupos.push({ titulo: nome + 'Documentos financeiros', conta: a2.length + (a2.length === 1 ? ' item' : ' itens'), itens: a2 });
+    });
+
+    var pct = total ? Math.round(prontos / total * 100) : 0;
+    var perfilNome = PERFIS.filter(function (p) { return p[0] === comp[0].perfil; })[0][1];
+    var faltam = total - prontos;
+
+    var campos = [
+      ['Nome completo', 'Marina Exemplo', 'Lido da CNH'], ['CPF', '000.000.000-00', 'Lido da CNH'], ['RG', '00.000.000-0', 'Digite se o cliente tiver'],
+      ['Nascimento', '01/01/1990', 'Lido da CNH'], ['Estado civil', 'Casada', 'Informado na configuração'], ['Telefone', '', 'Digite'], ['E-mail', '', 'Digite'],
+      ['Endereço', 'Rua Exemplo, 100, Ribeirão Preto', 'Lido do comprovante de residência'], ['Empregador', 'Empresa Exemplo Ltda', 'Lido do holerite'],
+      ['Renda bruta', 'R$ 0.000,00', 'Lido do holerite. Confira o valor.'], ['Data de admissão', '', 'Digite']
+    ].map(function (f, i) { return { id: 'c' + i, l: f[0], v: f[1], o: f[2] }; });
+
+    return {
+      altura: Number(this.props.altura == null ? 844 : this.props.altura),
+      t0: tela === 0, t1: tela === 1, t2: tela === 2, t3: tela === 3, t4: tela === 4, t5: tela === 5,
+      comBarra: tela > 0,
+      passoTxt: 'Passo ' + tela + ' de 5', bar: tela * 20,
+      voltar: function () { self.setState({ tela: Math.max(0, tela - 1), sheet: false }); },
+      sair: ir(0), comecar: ir(1), ir2: ir(2), ir3: ir(3), ir4: ir(4), ir5: ir(5),
+      continuar: function () { self.setState({ tela: 3, estagio: 1 }); },
+      tabelas: tabelas, tabelaNome: tabelaNome,
+      qtd1Cls: chip(qtd === 1), qtd2Cls: chip(qtd === 2),
+      qtd1: function () { self.setState({ qtd: 1 }); }, qtd2: function () { self.setState({ qtd: 2 }); },
+      blocos: blocos, grupos: grupos, cheio: cheio, pct: pct,
+      tituloDocs: cheio ? prontos + ' de ' + total + ' prontos' : total + ' documentos para pedir',
+      contexto: tabelaNome + ' · ' + perfilNome,
+      temAssoc: mod === 'assoc',
+      anexar: function () { self.setState({ estagio: 1 }); },
+      abrirSheet: abrir, fecharSheet: function () { self.setState({ sheet: false }); },
+      sheetAberto: !!sheet,
+      faltamTxt: cheio ? faltam + ' itens ainda pendentes' : 'Você pode revisar e baixar a qualquer momento',
+      campos: campos, pendencias: pendencias,
+      naoBaixou: !baixado, baixou: !!baixado,
+      baixar: function () { self.setState({ baixado: true }); },
+      novaPasta: function () { self.setState({ tela: 0, estagio: 0, baixado: false }); }
+    };
+  }
+}
+</script>
+</body>
+</html>
