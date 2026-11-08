@@ -107,7 +107,7 @@
 
   // ---------- criacao e configuracao ----------
 
-  function compradorVazio() { return { dados: {}, origem: {} }; }
+  function compradorVazio() { return { dados: {}, origem: {}, origemDoc: {} }; }
 
   function novaPasta(config) {
     var cfg = clonar(config);
@@ -182,15 +182,39 @@
     return (pendente || candidatos[0]).id;
   }
 
-  function preencherDados(e, idx, tipo, campos) {
-    var c = e.compradores[idx];
+  // guarda so os campos estruturados que o tipo pode preencher (nunca texto bruto)
+  function camposEstruturados(tipo, campos) {
+    var out = {};
+    if (!tipo) return out;
     Object.keys(CAMPOS_POR_TIPO).forEach(function (campo) {
-      var valor = campos[campo];
-      if (valor == null || valor === '' || !contem(CAMPOS_POR_TIPO[campo], tipo)) return;
-      if (c.origem[campo] === 'manual') return;
-      if (c.dados[campo]) return; // a primeira leitura vale
-      c.dados[campo] = valor;
-      c.origem[campo] = textoOrigem(tipo);
+      var v = campos[campo];
+      if (v != null && v !== '' && contem(CAMPOS_POR_TIPO[campo], tipo)) out[campo] = v;
+    });
+    return out;
+  }
+
+  // preenche o comprador com os campos lidos do documento (manual e primeira leitura vencem)
+  function preencherDados(e, idx, doc) {
+    var c = e.compradores[idx];
+    if (!c || !doc.leitura || !doc.leitura.tipo || TIPOS_COMPARTILHADOS[doc.leitura.tipo]) return;
+    if (!c.origemDoc) c.origemDoc = {};
+    var campos = doc.leitura.campos || {};
+    Object.keys(campos).forEach(function (campo) {
+      if (c.origem[campo] === 'manual' || c.dados[campo]) return;
+      c.dados[campo] = campos[campo];
+      c.origem[campo] = textoOrigem(doc.leitura.tipo);
+      c.origemDoc[campo] = doc.id;
+    });
+  }
+
+  // desfaz o que este documento preencheu no comprador (nunca o digitado a mao)
+  function limparDados(e, idx, docId) {
+    var c = e.compradores[idx];
+    if (!c || !c.origemDoc) return;
+    Object.keys(c.origemDoc).forEach(function (campo) {
+      if (c.origemDoc[campo] !== docId) return;
+      if (c.origem[campo] !== 'manual') { delete c.dados[campo]; delete c.origem[campo]; }
+      delete c.origemDoc[campo];
     });
   }
 
@@ -207,7 +231,8 @@
       dataEmissao: campos.dataEmissao || null,
       competencias: (campos.competencias || []).slice(),
       nomeLido: campos.nome || null,
-      temCpf: !!campos.cpf
+      temCpf: !!campos.cpf,
+      campos: camposEstruturados(tipo, campos)
     };
     d.processando = false;
     d.confirmado = false;
@@ -216,11 +241,7 @@
     var principal = d.compradores.length ? d.compradores[0] : 0;
     d.itemId = e.compradores.length ? sugerirItem(e, tipo, principal, hojeISO) : null;
 
-    if (tipo && d.compradores.length) {
-      d.compradores.forEach(function (i) {
-        if (!TIPOS_COMPARTILHADOS[tipo]) preencherDados(e, i, tipo, campos);
-      });
-    }
+    d.compradores.forEach(function (i) { preencherDados(e, i, d); });
     return e;
   }
 
@@ -228,6 +249,7 @@
     var e = clonar(estado);
     var d = buscarDoc(e, docId);
     if (!d) return e;
+    d.compradores.forEach(function (i) { limparDados(e, i, d.id); });
     d.itemId = destino.itemId == null ? null : destino.itemId;
     if (destino.compradores) {
       d.compradores = destino.compradores.slice();
@@ -237,6 +259,8 @@
       var idx = indiceDoItem(d.itemId);
       if (d.compradores.indexOf(idx) < 0) d.compradores = [idx];
     }
+    d.compradores = d.compradores.filter(function (i) { return i >= 0 && i < e.compradores.length; });
+    d.compradores.forEach(function (i) { preencherDados(e, i, d); });
     return e;
   }
 
@@ -246,15 +270,17 @@
     if (!d) return e;
     d.confirmado = true;
     if (extra && extra.dataEmissao) {
-      if (!d.leitura) d.leitura = { tipo: null, confianca: 0, dataEmissao: null, competencias: [], nomeLido: null, temCpf: false };
+      if (!d.leitura) d.leitura = { tipo: null, confianca: 0, dataEmissao: null, competencias: [], nomeLido: null, temCpf: false, campos: {} };
       d.leitura.dataEmissao = extra.dataEmissao;
     }
-    if (!d.compradores.length && d.itemId != null) d.compradores = [indiceDoItem(d.itemId)];
+    d.compradores.forEach(function (i) { preencherDados(e, i, d); });
     return e;
   }
 
   function remover(estado, docId) {
     var e = clonar(estado);
+    var alvo = buscarDoc(e, docId);
+    if (alvo) alvo.compradores.forEach(function (i) { limparDados(e, i, docId); });
     e.documentos = e.documentos.filter(function (d) { return d.id !== docId; });
     return e;
   }
@@ -263,6 +289,7 @@
     var e = clonar(estado);
     var c = e.compradores[i];
     if (!c) return e;
+    if (c.origemDoc) delete c.origemDoc[campo];
     if (valor == null || valor === '') { delete c.dados[campo]; delete c.origem[campo]; }
     else { c.dados[campo] = valor; c.origem[campo] = 'manual'; }
     return e;

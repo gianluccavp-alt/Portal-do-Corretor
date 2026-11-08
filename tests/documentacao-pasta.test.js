@@ -29,7 +29,7 @@ test('RG com CPF lido confere', () => assert.equal(st(com(P.novaPasta(CFG), 'd',
 test('digitado a mao nao e sobrescrito pela leitura', () => { const e = com(P.editarCampo(P.novaPasta(CFG), 0, 'nome', 'Digitado'), 'd', 'cnh', { nome: 'LIDO' }); assert.equal(e.compradores[0].dados.nome, 'Digitado'); assert.equal(e.compradores[0].origem.nome, 'manual'); });
 test('campo lido registra a origem', () => assert.equal(com(P.novaPasta(CFG), 'd', 'cnh', { nome: 'LIDO' }).compradores[0].origem.nome, 'Lido da CNH'));
 test('origem usa o artigo certo', () => assert.equal(com(P.novaPasta(CFG), 'd', 'holerite', { empregador: 'Empresa Exemplo' }).compradores[0].origem.empregador, 'Lido do holerite'));
-test('nao guarda texto bruto nem dado do comprovante em outro nome', () => { const e = com(P.novaPasta(CFG), 'd', 'resid', { nome: 'Joao Terceiro', dataEmissao: '2026-10-10' }); assert.equal(e.compradores[0].dados.nome, undefined); assert.deepEqual(Object.keys(e.documentos[0].leitura).sort(), ['competencias', 'confianca', 'dataEmissao', 'nomeLido', 'temCpf', 'tipo']); });
+test('nao guarda texto bruto nem dado do comprovante em outro nome', () => { const e = com(P.novaPasta(CFG), 'd', 'resid', { nome: 'Joao Terceiro', dataEmissao: '2026-10-10' }); assert.equal(e.compradores[0].dados.nome, undefined); assert.deepEqual(Object.keys(e.documentos[0].leitura).sort(), ['campos', 'competencias', 'confianca', 'dataEmissao', 'nomeLido', 'temCpf', 'tipo']); });
 const DOIS = { modalidade: 'direta', compradores: [{ perfil: 'assal', civil: 'cas' }, { perfil: 'aut', civil: 'cas' }] };
 test('certidao de casamento vale para os dois', () => { const e = com(P.novaPasta(DOIS), 'd', 'cert_casamento', {}); assert.deepEqual(e.documentos[0].compradores, [0, 1]); });
 test('certidao compartilhada conta no item dos dois', () => { const e = P.confirmar(com(P.novaPasta(DOIS), 'd', 'cert_casamento', {}), 'd', {}); assert.equal(P.estadoItem(e, R.listarItens(e.config).find(i => i.id === '1:civil'), HOJE).estado, 'conferido'); });
@@ -73,4 +73,39 @@ test('linhas de pendencias seguem o resumo do canvas', () => {
   assert.ok(l.includes('Comprador 1: comprovante de residência vencido (emitido há 124 dias)'), l.join('|'));
   assert.ok(l.includes('Comprador 1: confirmar a data da certidão de casamento'), l.join('|'));
   assert.ok(l.some(x => /^Comprador 2: faltam identificação, /.test(x)), l.join('|'));
+});
+
+test('dois compradores: leitura sem comprador nao preenche; mover para o 1 preenche', () => {
+  let e = com(P.novaPasta(DOIS), 'd', 'cnh', { nome: 'LIDO', cpf: '529.982.247-25' });
+  assert.deepEqual(e.documentos[0].compradores, []);
+  assert.deepEqual(e.compradores[0].dados, {}); assert.deepEqual(e.compradores[1].dados, {});
+  e = P.mover(e, 'd', { itemId: '1:id', compradores: [1] });
+  assert.equal(e.compradores[1].dados.nome, 'LIDO');
+  assert.equal(e.compradores[1].origem.nome, 'Lido da CNH');
+  assert.deepEqual(e.compradores[0].dados, {});
+});
+test('mover do comprador 0 para o 1 limpa o 0 e preserva o manual', () => {
+  let e = P.editarCampo(P.novaPasta(DOIS), 0, 'cpf', '529.982.247-25');
+  e = com(e, 'd', 'cnh', { nome: 'LIDO', cpf: '529.982.247-25' });
+  assert.deepEqual(e.documentos[0].compradores, [0]);
+  assert.equal(e.compradores[0].dados.nome, 'LIDO');
+  e = P.mover(e, 'd', { itemId: '1:id', compradores: [1] });
+  assert.equal(e.compradores[0].dados.nome, undefined);
+  assert.equal(e.compradores[0].dados.cpf, '529.982.247-25');
+  assert.equal(e.compradores[0].origem.cpf, 'manual');
+  assert.equal(e.compradores[1].dados.nome, 'LIDO');
+});
+test('remover limpa o que o documento preencheu, menos o manual', () => {
+  let e = P.editarCampo(com(P.novaPasta(CFG), 'd', 'cnh', { nome: 'LIDO', rg: '12.345.678-9' }), 0, 'rg', 'Digitado');
+  assert.equal(e.compradores[0].dados.nome, 'LIDO');
+  e = P.remover(e, 'd');
+  assert.equal(e.compradores[0].dados.nome, undefined);
+  assert.equal(e.compradores[0].origem.nome, undefined);
+  assert.equal(e.compradores[0].dados.rg, 'Digitado');
+});
+test('confirmar nao decide o comprador', () => {
+  let e = com(P.novaPasta(DOIS), 'd', 'holerite', { competencias: ['2026-10', '2026-09'] });
+  e = P.confirmar(e, 'd', {});
+  assert.deepEqual(e.documentos[0].compradores, []);
+  assert.equal(P.estadoItem(e, R.listarItens(e.config).find(i => i.id === '0:ren1'), HOJE).estado, 'duvida');
 });
