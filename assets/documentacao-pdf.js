@@ -1,0 +1,437 @@
+/* ============================================================
+   DOCUMENTACAO DO CLIENTE - montagem do PDF
+   ------------------------------------------------------------
+   Pagina(s) de resumo para o CCA (dados, pendencias, indice) e
+   depois cada pagina de documento em A4, com rodape. Usa pdf-lib
+   (recebido por parametro) e Helvetica, como o PDF do simulador.
+   Layout do resumo: docs/design/documentacao-cliente/fonte/PDF-Resumo.dc.html
+   Spec: docs/superpowers/specs/2026-11-08-documentacao-cliente-design.md (secao 6)
+   ============================================================ */
+(function (raiz) {
+  'use strict';
+
+  var noNode = typeof module !== 'undefined' && module.exports;
+  var Regras = noNode ? require('./documentacao-regras.js') : raiz.DocRegras;
+  var Pasta = noNode ? require('./documentacao-pasta.js') : raiz.DocPasta;
+
+  var A4 = [595.28, 841.89];
+  var FAIXA_RODAPE = 24;
+  var LIMITE_BYTES = 10 * 1024 * 1024;
+
+  var MARGEM_X = 36;
+  var MARGEM_TOPO = 33;
+  var MARGEM_DOC = 12;       // folga lateral e superior nas paginas de documento
+  var ALTURA_LINHA_INDICE = 15;
+
+  // cores (0-1) conforme PDF-Resumo.dc.html
+  var COR = {
+    vermelho: [228 / 255, 3 / 255, 43 / 255],
+    titulo: [43 / 255, 48 / 255, 51 / 255],
+    cinza: [92 / 255, 100 / 255, 103 / 255],
+    cinzaClaro: [140 / 255, 146 / 255, 149 / 255],
+    linha: [231 / 255, 233 / 255, 234 / 255],
+    aviso: [255 / 255, 247 / 255, 230 / 255],
+    avisoBorda: [244 / 255, 223 / 255, 178 / 255]
+  };
+
+  // pontos de codigo fora do Latin-1 que o WinAnsi tambem codifica
+  var WINANSI_EXTRA = {
+    0x20AC: 1, 0x201A: 1, 0x0192: 1, 0x201E: 1, 0x2026: 1, 0x2020: 1, 0x2021: 1, 0x02C6: 1,
+    0x2030: 1, 0x0160: 1, 0x2039: 1, 0x0152: 1, 0x017D: 1, 0x2018: 1, 0x2019: 1, 0x201C: 1,
+    0x201D: 1, 0x2022: 1, 0x2013: 1, 0x2014: 1, 0x02DC: 1, 0x2122: 1, 0x0161: 1, 0x203A: 1,
+    0x0153: 1, 0x017E: 1, 0x0178: 1
+  };
+
+  // ---------- texto e nomes ----------
+
+  function seguroWinAnsi(texto) {
+    var out = '';
+    var chars = Array.from(String(texto == null ? '' : texto));
+    for (var i = 0; i < chars.length; i++) {
+      var cp = chars[i].codePointAt(0);
+      if (cp === 9 || cp === 10 || cp === 13) out += ' ';
+      else if (cp < 32) out += ' ';
+      else if (cp < 127) out += chars[i];
+      else if (cp >= 160 && cp <= 255) out += chars[i];
+      else if (WINANSI_EXTRA[cp]) out += chars[i];
+      else out += '?';
+    }
+    return out;
+  }
+
+  function semAcento(s) {
+    var t = String(s == null ? '' : s);
+    if (t.normalize) t = t.normalize('NFD').replace(/[̀-ͯ]/g, '');
+    return t;
+  }
+
+  // so letras: acentos saem e qualquer digito (CPF, por exemplo) nunca entra no nome do arquivo
+  function fatiaNome(s) {
+    return semAcento(s).replace(/[^A-Za-z]+/g, ' ').trim().split(/\s+/).filter(Boolean).join('-');
+  }
+
+  function achar(lista, fn) {
+    for (var i = 0; i < lista.length; i++) { if (fn(lista[i])) return lista[i]; }
+    return null;
+  }
+
+  function tituloModalidade(estado) {
+    var m = achar(Regras.MODALIDADES, function (x) { return x.id === estado.config.modalidade; });
+    return m ? m.titulo : '';
+  }
+
+  function nomeArquivo(estado) {
+    var nome = fatiaNome(estado.compradores[0] && estado.compradores[0].dados.nome).slice(0, 60).replace(/-+$/, '');
+    var tabela = fatiaNome(tituloModalidade(estado));
+    return 'Pasta-' + (nome || 'do-cliente') + (tabela ? '-' + tabela : '') + '.pdf';
+  }
+
+  function dataBR(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
+    return m ? m[3] + '/' + m[2] + '/' + m[1] : String(iso || '');
+  }
+
+  function valorDado(v) {
+    if (v == null || v === '') return '';
+    if (typeof v === 'number') return 'R$ ' + v.toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    return /^\d{4}-\d{2}-\d{2}/.test(String(v)) ? dataBR(v) : String(v);
+  }
+
+  // ---------- ordem dos documentos ----------
+
+  // entradas {doc, rotulo} na ordem do PDF; compartilhado so uma vez, "A classificar" por ultimo
+  function entradasOrdenadas(estado, hojeISO) {
+    var vistos = {}, lista = [];
+    Pasta.checklist(estado, hojeISO).forEach(function (g) {
+      g.itens.forEach(function (it) {
+        it.documentos.forEach(function (d) {
+          if (vistos[d.id]) return;
+          vistos[d.id] = 1;
+          var quem = d.compradores.length > 1
+            ? 'Comprador ' + d.compradores.map(function (i) { return i + 1; }).join(' e ')
+            : 'Comprador ' + (g.comprador + 1);
+          lista.push({ doc: d, rotulo: quem + ' · ' + it.item.titulo });
+        });
+      });
+    });
+    Pasta.aClassificar(estado).forEach(function (d) {
+      if (vistos[d.id]) return;
+      vistos[d.id] = 1;
+      lista.push({ doc: d, rotulo: 'A classificar · ' + d.nome });
+    });
+    return lista;
+  }
+
+  function ordemDocumentos(estado, hojeISO) {
+    return entradasOrdenadas(estado, hojeISO).map(function (x) { return x.doc; });
+  }
+
+  // ---------- geometria ----------
+
+  function norm(r) { return ((Math.round(r || 0) % 360) + 360) % 360; }
+
+  // canto inferior esquerdo do retangulo efetivo (x, y), escala e; embedPage ignora /Rotate,
+  // entao a rotacao e refeita aqui em volta do ponto de ancoragem
+  function posicionar(srcL, srcA, rot, x, y, e) {
+    var r = norm(rot);
+    if (r === 90) return { x: x, y: y + e * srcL, rotate: -90 };
+    if (r === 180) return { x: x + e * srcL, y: y + e * srcA, rotate: -180 };
+    if (r === 270) return { x: x + e * srcA, y: y, rotate: -270 };
+    return { x: x, y: y, rotate: 0 };
+  }
+
+  // ---------- resumo ----------
+
+  function rotulosPerfil(perfil) {
+    if (perfil === 'aut') return { atividade: 'Atividade', inicio: 'Início' };
+    if (perfil === 'emp' || perfil === 'pj') return { atividade: 'Empresa', inicio: 'Início' };
+    return { atividade: 'Empregador', inicio: 'Admissão' };
+  }
+
+  function linhasComprador(estado, i) {
+    var c = estado.compradores[i], cfg = estado.config.compradores[i] || {}, d = c.dados || {};
+    var perfil = achar(Regras.PERFIS, function (p) { return p.id === cfg.perfil; });
+    var civil = achar(Regras.CIVIS, function (p) { return p.id === cfg.civil; });
+    var rot = rotulosPerfil(cfg.perfil);
+    return [
+      ['Nome', valorDado(d.nome)],
+      ['CPF', valorDado(d.cpf)],
+      ['RG', valorDado(d.rg)],
+      ['Nascimento', valorDado(d.nascimento)],
+      ['Estado civil', civil ? civil.titulo : ''],
+      ['Telefone', valorDado(d.telefone)],
+      ['E-mail', valorDado(d.email)],
+      ['Endereço', valorDado(d.endereco)],
+      ['Perfil de renda', perfil ? perfil.titulo : ''],
+      [rot.atividade, valorDado(d.empregador)],
+      ['Renda bruta', valorDado(d.rendaBruta)],
+      [rot.inicio, valorDado(d.admissao)]
+    ];
+  }
+
+  function tituloResumo(estado) {
+    var n = estado.compradores.map(function (c) { return String(c.dados.nome || '').trim(); });
+    if (estado.compradores.length > 1) {
+      return (n[0] || 'Comprador 1') + ' e ' + (n[1] || '2º comprador');
+    }
+    return n[0] || 'Cliente sem nome';
+  }
+
+  function textoPaginas(ini, fim) {
+    if (ini === fim) return 'pág. ' + ini;
+    if (fim === ini + 1) return 'pág. ' + ini + ' e ' + fim;
+    return 'pág. ' + ini + ' a ' + fim;
+  }
+
+  function dataHoje(hojeISO) { return dataBR(hojeISO); }
+
+  // ---------- montagem ----------
+
+  function montar(PDFLib, opcoes) {
+    var estado = opcoes.estado, arquivos = opcoes.arquivos || {}, hojeISO = opcoes.hojeISO;
+    var StandardFonts = PDFLib.StandardFonts, rgb = PDFLib.rgb, degrees = PDFLib.degrees;
+
+    return PDFLib.PDFDocument.create().then(function (pdf) {
+      return Promise.all([pdf.embedFont(StandardFonts.Helvetica), pdf.embedFont(StandardFonts.HelveticaBold)])
+        .then(function (fs) { return corpo(pdf, fs[0], fs[1]); });
+    });
+
+    function cor(c) { return rgb(c[0], c[1], c[2]); }
+
+    function largura(fonte, tam, t) { return fonte.widthOfTextAtSize(seguroWinAnsi(t), tam); }
+
+    function cortar(fonte, tam, t, max) {
+      t = seguroWinAnsi(t);
+      if (fonte.widthOfTextAtSize(t, tam) <= max) return t;
+      while (t.length > 1 && fonte.widthOfTextAtSize(t + '...', tam) > max) t = t.slice(0, -1);
+      return t + '...';
+    }
+
+    function quebrar(fonte, tam, t, max) {
+      var palavras = seguroWinAnsi(t).split(' '), linhas = [], atual = '';
+      palavras.forEach(function (p) {
+        var teste = atual ? atual + ' ' + p : p;
+        if (!atual || fonte.widthOfTextAtSize(teste, tam) <= max) atual = teste;
+        else { linhas.push(atual); atual = p; }
+      });
+      if (atual) linhas.push(atual);
+      return linhas;
+    }
+
+    function corpo(pdf, regular, negrito) {
+      var W = A4[0], H = A4[1];
+      var entradas = entradasOrdenadas(estado, hojeISO).filter(function (x) { return x.doc.paginas.length > 0; });
+
+      function texto(pg, t, x, y, tam, fonte, c) {
+        pg.drawText(seguroWinAnsi(t), { x: x, y: y, size: tam, font: fonte, color: cor(c) });
+      }
+      function textoDireita(pg, t, xDir, y, tam, fonte, c) {
+        texto(pg, t, xDir - largura(fonte, tam, t), y, tam, fonte, c);
+      }
+      function rodape(pg, esq, n, total) {
+        var y = 11;
+        pg.drawLine({ start: { x: MARGEM_X, y: FAIXA_RODAPE - 3 }, end: { x: W - MARGEM_X, y: FAIXA_RODAPE - 3 }, thickness: 0.5, color: cor(COR.linha) });
+        var dir = 'Página ' + n + ' de ' + total;
+        texto(pg, cortar(regular, 7, esq, W - 2 * MARGEM_X - largura(regular, 7, dir) - 12), MARGEM_X, y, 7, regular, COR.cinzaClaro);
+        textoDireita(pg, dir, W - MARGEM_X, y, 7, regular, COR.cinzaClaro);
+      }
+
+      // ----- plano do resumo: quantas paginas e quantas linhas de indice em cada -----
+      var pend = Pasta.linhasPendencias(estado, hojeISO);
+      var largUtil = W - 2 * MARGEM_X;
+      var linhasPend = [];
+      pend.forEach(function (l) { quebrar(regular, 8.5, l, largUtil - 28).forEach(function (q, k) { linhasPend.push({ t: q, ponto: k === 0 }); }); });
+      var umComprador = estado.compradores.length < 2;
+
+      // alturas fixas do topo da pagina 1 (de cima para baixo)
+      var yTopo = H - MARGEM_TOPO;
+      var yFimCab = yTopo - 54;
+      var yVenda = yFimCab - 16;                         // linha de rotulos
+      var yBoxTopo = yVenda - 34;
+      var altLinhaDado = 14.5;
+      var altBox = 30 + 12 * altLinhaDado;
+      var yBoxBase = yBoxTopo - altBox;
+      var altPend = 30 + (linhasPend.length ? linhasPend.length * 11 : 12);
+      var yPendTopo = yBoxBase - 14;
+      var yPendBase = yPendTopo - altPend;
+      var yIndiceTitulo = yPendBase - 22;
+      var limiteBase = FAIXA_RODAPE + 14;
+      var linhas1 = Math.max(0, Math.floor((yIndiceTitulo - 12 - limiteBase) / ALTURA_LINHA_INDICE));
+      if (entradas.length && linhas1 < 3) linhas1 = 0;
+      var yContTitulo = H - MARGEM_TOPO - 8;
+      var linhasCont = Math.floor((yContTitulo - 12 - limiteBase) / ALTURA_LINHA_INDICE);
+
+      var restantes = Math.max(0, entradas.length - linhas1);
+      var nResumo = 1 + (restantes ? Math.ceil(restantes / linhasCont) : 0);
+
+      // ----- numeracao das paginas dos documentos -----
+      var proxima = nResumo + 1, totalDocs = 0, intervalos = [];
+      entradas.forEach(function (x) {
+        var ini = proxima, n = x.doc.paginas.length;
+        intervalos.push([ini, ini + n - 1]);
+        proxima += n;
+        totalDocs += n;
+      });
+      var total = nResumo + totalDocs;
+
+      // ----- paginas do resumo -----
+      var paginasResumo = [];
+      for (var r = 0; r < nResumo; r++) paginasResumo.push(pdf.addPage(A4));
+
+      function linhaIndice(pg, k, y) {
+        var x = entradas[k], iv = intervalos[k];
+        var pags = textoPaginas(iv[0], iv[1]);
+        var larg = largUtil - largura(negrito, 8.5, pags) - 12;
+        texto(pg, cortar(regular, 8.5, x.rotulo, larg), MARGEM_X, y, 8.5, regular, COR.titulo);
+        textoDireita(pg, pags, W - MARGEM_X, y, 8.5, negrito, COR.titulo);
+        pg.drawLine({ start: { x: MARGEM_X, y: y - 4 }, end: { x: W - MARGEM_X, y: y - 4 }, thickness: 0.4, color: cor(COR.linha) });
+      }
+
+      var p1 = paginasResumo[0];
+      // cabecalho
+      texto(p1, 'PASTA DO CLIENTE', MARGEM_X, yTopo - 8, 8, negrito, COR.vermelho);
+      var tam = 22, tit = seguroWinAnsi(tituloResumo(estado));
+      var maxTit = largUtil - 130;
+      while (tam > 13 && negrito.widthOfTextAtSize(tit, tam) > maxTit) tam -= 1;
+      texto(p1, cortar(negrito, tam, tit, maxTit), MARGEM_X, yTopo - 34, tam, negrito, COR.titulo);
+      textoDireita(p1, 'TABELA', W - MARGEM_X, yTopo - 8, 7, regular, COR.cinza);
+      textoDireita(p1, tituloModalidade(estado), W - MARGEM_X, yTopo - 28, 16, negrito, COR.vermelho);
+      p1.drawLine({ start: { x: MARGEM_X, y: yFimCab }, end: { x: W - MARGEM_X, y: yFimCab }, thickness: 1.5, color: cor(COR.titulo) });
+
+      // dados da venda
+      var venda = estado.venda || {};
+      var colV = largUtil / 3;
+      [['EMPREENDIMENTO', venda.empreendimento], ['UNIDADE', venda.unidade], ['CORRETOR', venda.corretor]].forEach(function (par, k) {
+        var x = MARGEM_X + k * colV;
+        texto(p1, par[0], x, yVenda, 7, regular, COR.cinza);
+        texto(p1, cortar(negrito, 10, par[1] || 'A preencher', colV - 10), x, yVenda - 14, 10, negrito, par[1] ? COR.titulo : COR.cinzaClaro);
+      });
+
+      // compradores
+      var gap = 12;
+      var larguraBox = umComprador ? largUtil : (largUtil - gap) / 2;
+      estado.compradores.forEach(function (c, i) {
+        var x0 = MARGEM_X + i * (larguraBox + gap);
+        p1.drawRectangle({ x: x0, y: yBoxBase, width: larguraBox, height: altBox, borderColor: cor(COR.linha), borderWidth: 0.75 });
+        texto(p1, 'Comprador ' + (i + 1), x0 + 10, yBoxTopo - 18, 10.5, negrito, COR.titulo);
+        linhasComprador(estado, i).forEach(function (par, k) {
+          var y = yBoxTopo - 38 - k * altLinhaDado;
+          var vazio = !par[1];
+          var v = vazio ? 'A preencher' : par[1];
+          texto(p1, par[0], x0 + 10, y, 7.5, regular, COR.cinza);
+          var maxV = larguraBox - 20 - largura(regular, 7.5, par[0]) - 10;
+          textoDireita(p1, cortar(vazio ? regular : negrito, 8.5, v, maxV), x0 + larguraBox - 10, y, 8.5, vazio ? regular : negrito, vazio ? COR.cinzaClaro : COR.titulo);
+          p1.drawLine({ start: { x: x0 + 10, y: y - 4.5 }, end: { x: x0 + larguraBox - 10, y: y - 4.5 }, thickness: 0.4, color: cor(COR.linha) });
+        });
+      });
+
+      // pendencias
+      p1.drawRectangle({ x: MARGEM_X, y: yPendBase, width: largUtil, height: altPend, color: cor(COR.aviso), borderColor: cor(COR.avisoBorda), borderWidth: 0.75 });
+      texto(p1, 'Pendências desta pasta', MARGEM_X + 10, yPendTopo - 18, 10.5, negrito, COR.titulo);
+      if (!linhasPend.length) {
+        texto(p1, 'Nenhuma pendência.', MARGEM_X + 10, yPendTopo - 33, 8.5, regular, COR.titulo);
+      }
+      linhasPend.forEach(function (l, k) {
+        var y = yPendTopo - 33 - k * 11;
+        if (l.ponto) texto(p1, '•', MARGEM_X + 12, y, 8.5, regular, COR.titulo);
+        texto(p1, l.t, MARGEM_X + 22, y, 8.5, regular, COR.titulo);
+      });
+
+      // indice
+      var k = 0;
+      texto(p1, 'Documentos anexados', MARGEM_X, yIndiceTitulo, 10.5, negrito, COR.titulo);
+      if (!entradas.length) texto(p1, 'Nenhum documento anexado ainda.', MARGEM_X, yIndiceTitulo - 16, 8.5, regular, COR.cinza);
+      for (var a = 0; a < linhas1 && k < entradas.length; a++, k++) {
+        linhaIndice(p1, k, yIndiceTitulo - 16 - a * ALTURA_LINHA_INDICE);
+      }
+      for (var pgI = 1; pgI < nResumo; pgI++) {
+        var pc = paginasResumo[pgI];
+        texto(pc, 'Documentos anexados (continuação)', MARGEM_X, yContTitulo, 10.5, negrito, COR.titulo);
+        for (var b = 0; b < linhasCont && k < entradas.length; b++, k++) {
+          linhaIndice(pc, k, yContTitulo - 16 - b * ALTURA_LINHA_INDICE);
+        }
+      }
+      paginasResumo.forEach(function (pg, n) {
+        rodape(pg, 'Gerado no Portal do Corretor em ' + dataHoje(hojeISO), n + 1, total);
+      });
+
+      // ----- paginas dos documentos, em sequencia -----
+      var cacheImg = {}, cachePdf = {};
+      var numero = nResumo;
+
+      function imagem(pag) {
+        var bytes = arquivos[pag.arquivo];
+        if (!bytes) return Promise.reject(new Error('Arquivo ausente: ' + pag.arquivo));
+        var chave = pag.arquivo + ':' + pag.formato;
+        if (!cacheImg[chave]) cacheImg[chave] = pag.formato === 'png' ? pdf.embedPng(bytes) : pdf.embedJpg(bytes);
+        return cacheImg[chave].then(function (img) { return { obj: img, l: img.width, a: img.height, rot: 0, ehPdf: false }; });
+      }
+
+      function paginaPdf(pag) {
+        var bytes = arquivos[pag.arquivo];
+        if (!bytes) return Promise.reject(new Error('Arquivo ausente: ' + pag.arquivo));
+        if (!cachePdf[pag.arquivo]) {
+          cachePdf[pag.arquivo] = PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true });
+        }
+        return cachePdf[pag.arquivo].then(function (src) {
+          var origem = src.getPage(pag.indice);
+          var dim = origem.getSize(), rot = origem.getRotation().angle;
+          // pagina em branco (sem Contents) nao pode ser embutida: sai uma folha vazia do mesmo tamanho
+          if (!origem.node.Contents()) return { obj: null, l: dim.width, a: dim.height, rot: rot, ehPdf: true };
+          return pdf.embedPages([origem]).then(function (emb) {
+            return { obj: emb[0], l: emb[0].width, a: emb[0].height, rot: rot, ehPdf: true };
+          });
+        });
+      }
+
+      function desenhaPagina(entrada, pag) {
+        var fonte = pag.formato === 'pdf' ? paginaPdf(pag) : imagem(pag);
+        return fonte.then(function (f) {
+          var R = norm(f.rot + (pag.rotacao || 0));
+          var troca = R === 90 || R === 270;
+          var efL = troca ? f.a : f.l, efA = troca ? f.l : f.a;
+          var deitada = efL > efA;
+          var tamPg = deitada ? [A4[1], A4[0]] : [A4[0], A4[1]];
+          var pg = pdf.addPage(tamPg);
+          var caixa = { x: MARGEM_DOC, y: FAIXA_RODAPE, l: tamPg[0] - 2 * MARGEM_DOC, a: tamPg[1] - FAIXA_RODAPE - MARGEM_DOC };
+          var e = Math.min(caixa.l / efL, caixa.a / efA);
+          var x = caixa.x + (caixa.l - efL * e) / 2;
+          var y = caixa.y + (caixa.a - efA * e) / 2;
+          var pos = posicionar(f.l, f.a, R, x, y, e);
+          var rotacao = degrees(pos.rotate);
+          if (f.obj === null) {
+            // pagina em branco
+          } else if (f.ehPdf) {
+            pg.drawPage(f.obj, { x: pos.x, y: pos.y, width: f.l * e, height: f.a * e, rotate: rotacao });
+          } else {
+            pg.drawImage(f.obj, { x: pos.x, y: pos.y, width: f.l * e, height: f.a * e, rotate: rotacao });
+          }
+          numero += 1;
+          // rodape na largura desta pagina
+          var yR = 11, dir = 'Página ' + numero + ' de ' + total, Wp = tamPg[0];
+          pg.drawLine({ start: { x: MARGEM_X, y: FAIXA_RODAPE - 3 }, end: { x: Wp - MARGEM_X, y: FAIXA_RODAPE - 3 }, thickness: 0.5, color: cor(COR.linha) });
+          texto(pg, cortar(regular, 7, entrada.rotulo, Wp - 2 * MARGEM_X - largura(regular, 7, dir) - 12), MARGEM_X, yR, 7, regular, COR.cinzaClaro);
+          textoDireita(pg, dir, Wp - MARGEM_X, yR, 7, regular, COR.cinzaClaro);
+        });
+      }
+
+      var seq = Promise.resolve();
+      entradas.forEach(function (entrada) {
+        entrada.doc.paginas.forEach(function (pag) {
+          seq = seq.then(function () { return desenhaPagina(entrada, pag); });
+        });
+      });
+      // incluirMapa: a escrita do mapa da pasta pertence a Task 6; aqui nunca e escrito
+      return seq.then(function () { return pdf.save(); });
+    }
+  }
+
+  var API = {
+    A4: A4, FAIXA_RODAPE: FAIXA_RODAPE, LIMITE_BYTES: LIMITE_BYTES,
+    seguroWinAnsi: seguroWinAnsi, nomeArquivo: nomeArquivo,
+    ordemDocumentos: ordemDocumentos, posicionar: posicionar, montar: montar
+  };
+
+  if (noNode) module.exports = API;
+  else raiz.DocPdf = API;
+})(this);
