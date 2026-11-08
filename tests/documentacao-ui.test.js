@@ -17,3 +17,13 @@ test('inicio oferece montar e continuar', () => {
   assert.match(h, /data-a="comecar"/);
   assert.match(h, /Continuar uma pasta baixada/);
 });
+test('voltar no desktop sai da configuracao num toque so', () => {
+  assert.equal(U.telaAnterior('compradores', true), 'inicio');
+  assert.equal(U.telaAnterior('tabela', true), 'inicio');
+  assert.equal(U.telaAnterior('documentos', true), 'compradores');
+});
+test('voltar no celular anda um passo', () => {
+  assert.equal(U.telaAnterior('compradores', false), 'tabela');
+  assert.equal(U.telaAnterior('tabela', false), 'inicio');
+  assert.equal(U.telaAnterior('ferramentas', false), 'inicio');
+});

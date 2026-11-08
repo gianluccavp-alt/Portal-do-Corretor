@@ -80,15 +80,7 @@
     render({ foco: true, suave: true });
   }
 
-  function anterior(tela) {
-    if (tela === 'ferramentas') return 'inicio';
-    var i = SEQUENCIA.indexOf(tela);
-    if (i <= 0) return 'inicio';
-    var ant = SEQUENCIA[i - 1];
-    // no desktop a configuracao e uma tela so
-    if (desktop() && tela === 'documentos') return 'compradores';
-    return ant;
-  }
+  function anterior(tela) { return Ui.telaAnterior(tela, desktop()); }
 
   function proxima(tela) {
     var i = SEQUENCIA.indexOf(tela);

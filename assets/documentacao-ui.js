@@ -276,8 +276,19 @@
     '<div class="dc-pe"><button type="button" class="sec larga" data-a="voltar">Voltar</button></div></section>';
   }
 
+  // tela para onde o botao Voltar leva; no desktop tabela e compradores sao a mesma tela
+  var SEQUENCIA = ['inicio', 'tabela', 'compradores', 'documentos', 'resumo', 'baixar'];
+  function telaAnterior(tela, desktop) {
+    if (tela === 'ferramentas') return 'inicio';
+    if (desktop && (tela === 'tabela' || tela === 'compradores')) return 'inicio';
+    if (desktop && tela === 'documentos') return 'compradores';
+    var i = SEQUENCIA.indexOf(tela);
+    return i <= 0 ? 'inicio' : SEQUENCIA[i - 1];
+  }
+
   var API = {
     PASSOS: PASSOS,
+    telaAnterior: telaAnterior,
     esc: esc,
     telaInicio: telaInicio,
     telaTabela: telaTabela,

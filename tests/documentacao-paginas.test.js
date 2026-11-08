@@ -38,3 +38,10 @@ test('nada persiste nem sai', () => {
   }
 });
 test('nao aponta na home ainda', () => assert.equal(ler('index.html').includes('href="documentacao-cliente.html"'), false));
+test('reduced-motion desliga as animacoes com a mesma especificidade', () => {
+  const css = ler('assets/documentacao.css');
+  const bloco = css.slice(css.indexOf('@media (prefers-reduced-motion'));
+  assert.match(bloco, /body\.dc \.flut/);
+  assert.match(bloco, /body\.dc \.entra\b/);
+  assert.match(bloco, /body\.dc \.entra4/);
+});
