@@ -389,19 +389,28 @@
     });
   }
 
+  // no iOS o change so dispara em input que esta no documento; um unico input serve a todas as vezes
+  var inpContinuar = null;
+
   function escolherPastaBaixada() {
-    var inp = document.createElement('input');
-    inp.type = 'file';
-    inp.accept = '.pdf,application/pdf';
-    inp.addEventListener('change', function () {
-      var f = inp.files && inp.files[0];
-      if (!f) return;
-      cadeiaRetomada = cadeiaRetomada.then(function () { return tratarPdf(f, 'continuar'); }).catch(function () {
-        App.avisoInicio = 'Este PDF não tem os dados de uma pasta salva. Anexe-o dentro de uma pasta.';
-        render();
+    if (!inpContinuar) {
+      inpContinuar = document.createElement('input');
+      inpContinuar.type = 'file';
+      inpContinuar.accept = '.pdf,application/pdf';
+      inpContinuar.hidden = true;
+      inpContinuar.id = 'dc-continuar';
+      document.body.appendChild(inpContinuar);
+      inpContinuar.addEventListener('change', function () {
+        var f = inpContinuar.files && inpContinuar.files[0];
+        inpContinuar.value = '';
+        if (!f) return;
+        cadeiaRetomada = cadeiaRetomada.then(function () { return tratarPdf(f, 'continuar'); }).catch(function () {
+          App.avisoInicio = 'Este PDF não tem os dados de uma pasta salva. Anexe-o dentro de uma pasta.';
+          render();
+        });
       });
-    });
-    inp.click();
+    }
+    inpContinuar.click();
   }
 
   // ---------- baixar ----------
@@ -788,6 +797,11 @@
     var lista = Array.prototype.slice.call(files || []);
     if (!lista.length) return;
     var meu = ferr;
+    if (meu.ocupado) { // ao terminar a ferramenta descarta tudo: nao aceita arquivo que sumiria
+      meu.avisos.push({ titulo: 'Espere terminar', texto: 'Ainda estamos preparando o download. Adicione este arquivo depois.' });
+      render();
+      return;
+    }
     meu.sucesso = null;
     if (meu.ferramenta !== 'juntar') {
       lista = lista.slice(0, 1);
@@ -803,7 +817,8 @@
           item.bytes = r.bytes; item.formato = r.formato; item.paginas = r.paginas; item.detalhe = r.detalhe; item.estado = 'ok';
         }, function (e) {
           if (meu !== ferr) return;
-          meu.itens.splice(meu.itens.indexOf(item), 1);
+          var pos = meu.itens.indexOf(item);
+          if (pos >= 0) meu.itens.splice(pos, 1);
           avisoFerr(file.name, e && e.codigo ? e.codigo : 'corrompido');
         }).then(function () {
           if (meu !== ferr) return;

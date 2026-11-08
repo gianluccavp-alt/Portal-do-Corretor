@@ -13,3 +13,5 @@ Copiadas sem alteração, sem CDN: nenhum documento do cliente sai do navegador.
 | `mammoth/mammoth.browser.min.js` | mammoth | 1.13.0 | npm, `mammoth.browser.min.js` | BSD-2-Clause |
 | `jszip/jszip.min.js` | jszip | 3.10.2 | npm, `dist/jszip.min.js` | MIT ou GPL-3.0-or-later (usado sob MIT) |
 | `sheetjs/xlsx.full.min.js` | SheetJS CE | 0.20.3 | https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js (o npm parou numa versão vulnerável) | Apache-2.0 |
+
+Licenças junto dos arquivos: `sheetjs/LICENSE` (Apache-2.0) e `pdfjs/wasm/LICENSE_*` (cópias do pacote pdfjs-dist 6.5.438).

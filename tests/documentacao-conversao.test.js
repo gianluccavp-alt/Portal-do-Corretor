@@ -29,3 +29,24 @@ test('celula gigante continua nas paginas seguintes sem perder texto', async () 
   assert.ok(longa > 1);
   assert.ok(longa > curta);
 });
+
+const PLACEHOLDER = '[imagem não convertida]';
+const hexDe = (t) => Buffer.from(t, 'latin1').toString('hex').toUpperCase();
+function conteudoPdf(doc) {
+  let txt = '';
+  for (const [, o] of doc.context.enumerateIndirectObjects()) {
+    if (o instanceof PDFLib.PDFRawStream) { try { txt += Buffer.from(PDFLib.decodePDFRawStream(o).decode()).toString('latin1'); } catch (e) { /* nao e conteudo */ } }
+  }
+  return txt;
+}
+test('M3: imagem em formato nao suportado no Word vira aviso', () => assert.deepEqual(C.htmlParaBlocos('<p><img src="data:image/gif;base64,R0lGOD" /></p>'), [{ tipo: 'paragrafo', texto: PLACEHOLDER }]));
+test('M3: imagem suportada continua imagem', () => assert.equal(C.htmlParaBlocos('<p><img src="data:image/jpeg;base64,/9j/" /></p>')[0].tipo, 'imagem'));
+test('M3: slide com imagem em formato nao suportado vira aviso', async () => {
+  const rels = '<Relationships><Relationship Id="r1" Type="http://x/relationships/image" Target="../media/a.emf"/></Relationships>';
+  const b = await C.pptxParaBlocos(JSZip, await pptx({ 'slide1.xml': 'UM' }, { 'ppt/slides/_rels/slide1.xml.rels': rels }));
+  assert.ok(b.some(x => x.tipo === 'paragrafo' && x.texto === PLACEHOLDER));
+});
+test('M3: imagem que nao embute aparece como aviso no PDF', async () => {
+  const d = await carregar(await C.blocosParaPdf(PDFLib, [{ tipo: 'imagem', formato: 'png', dados: Uint8Array.from([1, 2, 3]) }]));
+  assert.ok(conteudoPdf(d).includes(hexDe(PLACEHOLDER)));
+});

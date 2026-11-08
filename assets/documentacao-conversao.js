@@ -16,6 +16,7 @@
   var seguroWinAnsi = DocPdf.seguroWinAnsi;
 
   var AVISO_VAZIO = 'Documento sem conteúdo legível';
+  var AVISO_IMAGEM = '[imagem não convertida]';
   var MAX_COLUNAS_RETRATO = 8;
   var FONTE_MIN = 7;
 
@@ -44,9 +45,11 @@
   // ---------- Word ----------
 
   function imagensDoHtml(trecho) {
-    var achadas = [], re = /<img\b[^>]*?\bsrc="data:image\/(png|jpe?g);base64,([^"]*)"/gi, m;
+    var achadas = [], re = /<img\b[^>]*>/gi, m;
     while ((m = re.exec(trecho))) {
-      achadas.push({ tipo: 'imagem', formato: m[1].toLowerCase() === 'png' ? 'png' : 'jpg', dados: base64ParaBytes(m[2]) });
+      var d = /\bsrc="data:image\/(png|jpe?g);base64,([^"]*)"/i.exec(m[0]);
+      if (d) achadas.push({ tipo: 'imagem', formato: d[1].toLowerCase() === 'png' ? 'png' : 'jpg', dados: base64ParaBytes(d[2]) });
+      else achadas.push({ tipo: 'paragrafo', texto: AVISO_IMAGEM }); // gif, emf, svg: o corretor precisa saber que faltou
     }
     return achadas;
   }
@@ -121,10 +124,11 @@
                 if (!/relationships\/image"/.test(r[0])) continue;
                 var alvo = /Target="([^"]+)"/.exec(r[0]);
                 var ext = alvo && /\.(png|jpe?g)$/i.exec(alvo[1]);
-                if (ext) alvos.push({ caminho: resolverAlvo(alvo[1]), formato: ext[1].toLowerCase() === 'png' ? 'png' : 'jpg' });
+                alvos.push(ext ? { caminho: resolverAlvo(alvo[1]), formato: ext[1].toLowerCase() === 'png' ? 'png' : 'jpg' } : { semFormato: true });
               }
               return alvos.reduce(function (c2, a) {
                 return c2.then(function () {
+                  if (a.semFormato) { blocos.push({ tipo: 'paragrafo', texto: AVISO_IMAGEM }); return; }
                   var arq = zip.file(a.caminho);
                   if (!arq) return;
                   return arq.async('uint8array').then(function (dados) {
@@ -257,8 +261,8 @@
           return (b.formato === 'png' ? doc.embedPng(b.dados) : doc.embedJpg(b.dados)).then(function (i2) {
             img = i2;
           }).catch(function () { img = null; }).then(function () {
-            if (!img) return;
             if (!pagina) novaPagina(RETRATO);
+            if (!img) { desenharTextoLinhas([seguroWinAnsi(AVISO_IMAGEM)], normal, 10, cinza); return; }
             var maxL = largUtil(), maxA = pagina.getHeight() - 2 * MARGEM;
             var esc = Math.min(1, maxL / img.width, maxA / img.height);
             var w = img.width * esc, h = img.height * esc;
