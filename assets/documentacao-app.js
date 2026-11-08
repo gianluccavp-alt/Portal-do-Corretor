@@ -114,6 +114,13 @@
     if (elBarra) elBarra.style.width = pr.pct + '%';
   }
 
+  // a abertura tem um h1 para o celular e outro para o desktop; so o que esta visivel recebe o foco
+  function tituloVisivel() {
+    var lista = elMain.querySelectorAll('#dc-titulo, h1');
+    for (var i = 0; i < lista.length; i++) { if (lista[i].getClientRects().length) return lista[i]; }
+    return null;
+  }
+
   function render(opcoes) {
     var tela = App.estado.tela;
     Morph(elMain, conteudo(tela), { suave: !!(opcoes && opcoes.suave) });
@@ -121,7 +128,7 @@
     atualizarTopo();
     if (opcoes && opcoes.foco) {
       raiz.scrollTo(0, 0);
-      var h = elMain.querySelector('#dc-titulo') || elMain.querySelector('h1');
+      var h = tituloVisivel();
       if (h) { if (!h.hasAttribute('tabindex')) h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
     }
   }

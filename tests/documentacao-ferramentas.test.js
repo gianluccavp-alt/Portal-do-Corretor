@@ -73,7 +73,9 @@ test('comprimir sem pagina de imagem devolve o original', async () => {
 test('comprimir se a recompressao falha numa pagina, mantem a original', async () => {
   const b = await pdfMisto();
   const r = await F.comprimir(PDFLib, b, 1, async () => new Uint8Array(10));
-  assert.equal(r.depois, r.antes);
+  // a pagina pesada continua la; o arquivo reserializado pode diferir do original por alguns bytes (datas, ids)
+  assert.ok(Math.abs(r.depois - r.antes) < 1000, 'depois=' + r.depois + ' antes=' + r.antes);
+  assert.equal((await carregar(r.bytes)).getPageCount(), 2);
 });
 
 test('comprimir nao rasteriza pagina que desenha um Form XObject (texto dentro do form)', async () => {
