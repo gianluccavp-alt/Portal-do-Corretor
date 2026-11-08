@@ -233,6 +233,7 @@
 
   // o nome do arquivo pode trazer CPF ou telefone: no mapa vai sem digitos
   function nomeSemDigitos(nome) {
+    if (!/\d/.test(String(nome == null ? '' : nome))) return nome;
     var m = /^(.*?)(\.[A-Za-z]{2,5})?$/.exec(String(nome == null ? '' : nome));
     var base = m[1].replace(/\d+/g, ' ').replace(/[\s.\-_]+/g, ' ').trim();
     return (base || 'Documento') + (m[2] || '');

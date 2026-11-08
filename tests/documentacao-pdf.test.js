@@ -381,6 +381,11 @@ test('M2: nome original vai ao mapa sem digitos', async () => {
   assert.equal(/\d/.test(nome), false, nome);
   assert.match(nome, /cliente\.pdf$/);
 });
+test('M2: nome sem digitos fica como esta', async () => {
+  const e = P.aplicarLeitura(P.adicionarDocumento(P.novaPasta(CFG), { id: 'd1', nome: 'holerite-marina.pdf', paginas: pagPdf('a', 1), qualidade: [] }), 'd1', { tipo: 'cnh', confianca: 0.9, campos: {} }, HOJE);
+  const a = await D.montar(PDFLib, { ...baseDe(e, { a: await criarPdf(1, 400, 600) }), incluirMapa: true });
+  assert.equal((await D.restaurar(PDFLib, a)).estado.documentos[0].nome, 'holerite-marina.pdf');
+});
 test('I4: girar pagina retomada vale no PDF e nao deixa o rodape antigo', async () => {
   let e = com(P.novaPasta(CFG), 'd1', 'cnh', pagPdf('a', 1));
   const a = await D.montar(PDFLib, { ...baseDe(e, { a: await criarPdf(1, 400, 600) }), incluirMapa: true });
