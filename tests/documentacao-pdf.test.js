@@ -295,3 +295,25 @@ test('estimarBytes soma arquivos distintos mais 2 KB por pagina', async () => {
   assert.equal(D.estimarBytes(e, { a: JPEG }), JPEG.length + 3 * 2048);
 });
 test('formatarMB', () => assert.equal(D.formatarMB(7130316), '6,8 MB'));
+
+test('PDF de varias paginas so de imagem: cada pagina recomprimida com o proprio arquivo', async () => {
+  const src = await PDFLib.PDFDocument.create();
+  for (let i = 0; i < 3; i++) src.addPage([595, 842]);
+  const ruido = new Uint8Array(11 * 1048576);
+  for (let i = 0; i < ruido.length; i += 65536) crypto.getRandomValues(ruido.subarray(i, Math.min(i + 65536, ruido.length)));
+  src.getPage(0).node.set(PDFName.of('Contents'), src.context.register(src.context.flateStream(ruido)));
+  const bytes = new Uint8Array(await src.save());
+  const paginas = [0, 1, 2].map(i => ({ arquivo: 'scan', formato: 'pdf', indice: i, rotacao: 0, envolvida: false, somenteImagem: true }));
+  let e = estadoCom({ nome: 'Marina Exemplo' });
+  e = com(e, 's', 'cnh', paginas, { cpf: '529.982.247-25' });
+  const entrada = baseDe(e, { scan: bytes });
+  const chamadas = [];
+  const r = await D.comprimirAteCaber(PDFLib, entrada, async (p, n) => { chamadas.push([p.indice, n]); return jpegDeTamanho(JPEG.length + 100 * (p.indice + 1)); });
+  assert.deepEqual(chamadas, [[0, 0], [1, 0], [2, 0]]);
+  assert.equal(r.excedeu, false);
+  const d = await carregar(r.bytes);
+  const imgs = d.context.enumerateIndirectObjects().filter(([, o]) => o.dict && o.dict.get(PDFName.of('Subtype')) === PDFName.of('Image'));
+  assert.equal(imgs.length, 3);
+  assert.equal(entrada.estado.documentos[0].paginas[1].arquivo, 'scan'); // chamador intacto
+  assert.equal(entrada.estado.documentos[0].paginas[1].formato, 'pdf');
+});

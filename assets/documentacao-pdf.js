@@ -312,10 +312,12 @@
     var original = entrada.arquivos || {};
     return montar(PDFLib, entrada).then(function (bytes) {
       if (bytes.length <= LIMITE_BYTES) return { bytes: bytes, nivel: null, excedeu: false };
+      // cada pagina de imagem (arquivo + indice) e recomprimida uma vez e vira um arquivo de trabalho proprio
       var imagens = [], vistas = {};
       entrada.estado.documentos.forEach(function (d) {
         d.paginas.forEach(function (p) {
-          if (p.somenteImagem && !vistas[p.arquivo]) { vistas[p.arquivo] = 1; imagens.push(p); }
+          var chave = p.arquivo + '#' + p.indice;
+          if (p.somenteImagem && !vistas[chave]) { vistas[chave] = 1; imagens.push({ pagina: p, chave: chave }); }
         });
       });
       if (!imagens.length) return { bytes: bytes, nivel: null, excedeu: true };
@@ -325,12 +327,17 @@
         Object.keys(original).forEach(function (k) { trabalho[k] = original[k]; });
         var estado = copiaJson(entrada.estado);
         var seq = Promise.resolve();
-        imagens.forEach(function (p) {
-          seq = seq.then(function () { return recomprimir(p, n); }).then(function (novo) { trabalho[p.arquivo] = novo; });
+        imagens.forEach(function (im) {
+          seq = seq.then(function () { return recomprimir(im.pagina, n); }).then(function (novo) { trabalho[im.chave] = novo; });
         });
         return seq.then(function () {
           estado.documentos.forEach(function (d) {
-            d.paginas.forEach(function (p) { if (p.somenteImagem) p.formato = 'jpg'; });
+            d.paginas.forEach(function (p) {
+              if (!p.somenteImagem) return;
+              p.arquivo = p.arquivo + '#' + p.indice;
+              p.formato = 'jpg';
+              p.indice = 0;
+            });
           });
           var opcoes = {};
           Object.keys(entrada).forEach(function (k) { opcoes[k] = entrada[k]; });
