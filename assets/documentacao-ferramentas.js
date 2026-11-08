@@ -102,18 +102,28 @@
     return s;
   }
 
-  function temObjetoXImagem(PDFLib, pagina) {
+  // true so se ha XObjects e TODOS sao /Subtype /Image; qualquer Form XObject pode guardar texto
+  function soObjetosDeImagem(PDFLib, pagina) {
     var res = pagina.node.Resources();
     if (!res) return false;
     var x = res.lookup(PDFLib.PDFName.of('XObject'));
-    return !!(x && x.entries && x.entries().length);
+    if (!x || !x.entries) return false;
+    var entradas = x.entries();
+    if (!entradas.length) return false;
+    var ctx = pagina.doc.context;
+    return entradas.every(function (par) {
+      var obj = ctx.lookup(par[1]);
+      var dic = obj && (obj.dict || obj);
+      var sub = dic && dic.lookup ? dic.lookup(PDFLib.PDFName.of('Subtype')) : null;
+      return !!sub && String(sub) === '/Image';
+    });
   }
 
-  // pagina "de imagem": sem camada de texto (BT) e com algum objeto de imagem. Na duvida, nao mexe.
+  // pagina "de imagem": sem camada de texto (BT) e so com XObjects de imagem (nenhum Form). Na duvida, nao mexe.
   function paginaSoImagem(PDFLib, pagina) {
     try {
       if (/\bBT\b/.test(conteudoDaPagina(PDFLib, pagina))) return false;
-      return temObjetoXImagem(PDFLib, pagina);
+      return soObjetosDeImagem(PDFLib, pagina);
     } catch (e) {
       return false;
     }

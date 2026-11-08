@@ -76,6 +76,21 @@ test('comprimir se a recompressao falha numa pagina, mantem a original', async (
   assert.equal(r.depois, r.antes);
 });
 
+test('comprimir nao rasteriza pagina que desenha um Form XObject (texto dentro do form)', async () => {
+  const fonte = await PDFLib.PDFDocument.create();
+  const f = await fonte.embedFont(PDFLib.StandardFonts.Helvetica);
+  fonte.addPage([300, 400]).drawText('Texto dentro do form', { x: 20, y: 300, size: 14, font: f });
+  const d = await PDFLib.PDFDocument.create();
+  const [emb] = await d.embedPdf(await fonte.save());
+  d.addPage([300, 400]).drawPage(emb);
+  const b = new Uint8Array(await d.save());
+  const chamadas = [];
+  const r = await F.comprimir(PDFLib, b, 1, async (i) => { chamadas.push(i); return JPEG; });
+  assert.deepEqual(chamadas, []);
+  assert.equal(r.paginasImagem, 0);
+  assert.equal(r.bytes, b);
+});
+
 // ---------- tela ----------
 const Ui = require('../assets/documentacao-ui.js');
 const tela = (o) => Ui.telaFerramentas(Object.assign({ ferramenta: 'juntar', arquivos: [], cortes: [], nivel: 1 }, o));
