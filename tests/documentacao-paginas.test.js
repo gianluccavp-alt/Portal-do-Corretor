@@ -18,3 +18,23 @@ test('16 icones novos existem', () => {
   for (const n of ['pasta','identidade','alianca','holerite','extrato','imposto','contrato','anexar','juntar','dividir','comprimir','converter','camera','lupa','alerta','cadeado'])
     assert.ok(fs.existsSync(path.join(__dirname, '..', `assets/img/icones-3d/${n}.svg`)), n);
 });
+
+const ler = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+test('pagina declara a politica que impede envio', () => {
+  const h = ler('documentacao-cliente.html');
+  assert.match(h, /http-equiv="Content-Security-Policy"/);
+  assert.match(h, /connect-src 'self'/);
+  assert.match(h, /script-src 'self' 'wasm-unsafe-eval'/);
+  assert.equal(/<script(?![^>]*src=)[^>]*>/.test(h), false);
+});
+test('scripts so locais', () => {
+  for (const m of ler('documentacao-cliente.html').matchAll(/<script[^>]+src="([^"]+)"/g)) assert.ok(m[1].startsWith('assets/'), m[1]);
+});
+test('nada persiste nem sai', () => {
+  for (const f of ['regras', 'leitura', 'pasta', 'pdf', 'conversao', 'arquivos', 'navegador', 'ui', 'app']) {
+    const s = ler(`assets/documentacao-${f}.js`);
+    assert.equal(/localStorage|sessionStorage|indexedDB|caches\.open|sendBeacon|XMLHttpRequest/.test(s), false, f);
+    assert.equal(/fetch\(\s*['"`]http/.test(s), false, f);
+  }
+});
+test('nao aponta na home ainda', () => assert.equal(ler('index.html').includes('href="documentacao-cliente.html"'), false));
