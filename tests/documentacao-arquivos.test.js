@@ -159,6 +159,17 @@ test('falha do OCR nao derruba o documento', async () => {
   assert.equal(r.leitura.tipo, null);
   assert.ok(r.paginas.length);
 });
+test('OCR travado: cancela o trabalho e o documento segue', async () => {
+  let cancelou = 0;
+  const deps = depsImagem({ ocr: () => new Promise(() => {}) });
+  deps.tempoOcrMs = 20;
+  deps.cancelarOcr = () => { cancelou++; };
+  const r = await A.processar(entradaJpg, deps, HOJE);
+  assert.equal(cancelou, 1);
+  assert.equal(r.erro, null);
+  assert.equal(r.leitura.tipo, null);
+  assert.ok(r.paginas.length);
+});
 test('formatos recusados nao chamam nada', async () => {
   for (const [e, t] of [[entradaDoc, 'antigo'], [entradaVazia, 'vazio'], [entradaGrande, 'grande'], [{ id: 'z', nome: 'a.exe', bytes: b(1, 2, 3, 4) }, 'desconhecido']]) {
     assert.equal((await A.processar(e, depsQueFalham, HOJE)).erro, t);

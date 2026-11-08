@@ -149,13 +149,6 @@
 
   // ---------- processar ----------
 
-  function comTempo(promessa, ms) {
-    return new Promise(function (resolve, reject) {
-      var t = setTimeout(function () { reject(new Error('tempo esgotado')); }, ms);
-      promessa.then(function (v) { clearTimeout(t); resolve(v); }, function (e) { clearTimeout(t); reject(e); });
-    });
-  }
-
   function paginaBase(arquivo, formato, indice, somenteImagem) {
     return { arquivo: arquivo, formato: formato, indice: indice, rotacao: 0, envolvida: false, somenteImagem: somenteImagem };
   }
@@ -165,9 +158,23 @@
     return r;
   }
 
+  // falha ou tempo esgotado viram texto vazio; no tempo esgotado o trabalho e cancelado (deps.cancelarOcr)
+  // para nao deixar o reconhecimento preso no mesmo worker e travar as paginas seguintes
   function ocrSeguro(deps, jpeg) {
-    try { return comTempo(Promise.resolve(deps.ocr(jpeg)), OCR_TIMEOUT_MS).then(function (t) { return String(t || ''); }, function () { return ''; }); }
-    catch (e) { return Promise.resolve(''); }
+    var ms = deps.tempoOcrMs || OCR_TIMEOUT_MS;
+    return new Promise(function (resolve) {
+      var fim = false;
+      var t = setTimeout(function () {
+        if (fim) return;
+        fim = true;
+        try { if (deps.cancelarOcr) deps.cancelarOcr(); } catch (e) { /* cancelar e melhor esforco */ }
+        resolve('');
+      }, ms);
+      function acabar(v) { if (fim) return; fim = true; clearTimeout(t); resolve(v); }
+      try {
+        Promise.resolve(deps.ocr(jpeg)).then(function (x) { acabar(String(x || '')); }, function () { acabar(''); });
+      } catch (e) { acabar(''); }
+    });
   }
 
   function ler(texto, hojeISO) {

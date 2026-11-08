@@ -210,13 +210,14 @@
 
   function ocr(jpegBytes) {
     clearTimeout(timerOcioso);
-    return obterTrabalhador().then(function (w) {
+    var meu = obterTrabalhador();
+    return meu.then(function (w) {
       return w.recognize(new Blob([jpegBytes], { type: 'image/jpeg' }));
     }).then(function (r) {
       timerOcioso = setTimeout(encerrarOcr, OCIOSO_MS);
       return r.data.text;
     }, function (e) {
-      encerrarOcr();
+      if (trabalhador === meu) encerrarOcr(); // nao derruba um worker novo criado depois do cancelamento
       throw e;
     });
   }
@@ -264,6 +265,7 @@
     abrirPdf: abrirPdf,
     converter: converter,
     ocr: ocr,
+    cancelarOcr: encerrarOcr,
     carregarScript: carregarScript,
     baixar: baixar,
     recomprimir: recomprimir
