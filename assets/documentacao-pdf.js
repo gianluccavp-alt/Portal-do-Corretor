@@ -185,6 +185,35 @@
 
   function dataHoje(hojeISO) { return dataBR(hojeISO); }
 
+  // quebra o valor em ate 2 linhas (palavra maior que a linha e partida); so corta com "..." se passar de 2.
+  // max1 vale para a 1a linha (ao lado do rotulo); max2 para a 2a (largura toda), por padrao igual a max1
+  function quebrarValor(fonte, tam, texto, max1, max2) {
+    if (max2 == null) max2 = max1;
+    var t = seguroWinAnsi(texto), larg = function (x) { return fonte.widthOfTextAtSize(x, tam); };
+    var limite = function (n) { return n === 0 ? max1 : max2; };
+    var linhas = [], atual = '';
+    t.split(' ').forEach(function (p) {
+      var teste = atual ? atual + ' ' + p : p;
+      if (larg(teste) <= limite(linhas.length)) { atual = teste; return; }
+      if (atual) { linhas.push(atual); atual = ''; }
+      // palavra maior que a linha: parte por caracteres
+      while (larg(p) > limite(linhas.length) && p.length > 1) {
+        var n = p.length - 1;
+        while (n > 1 && larg(p.slice(0, n)) > limite(linhas.length)) n--;
+        linhas.push(p.slice(0, n));
+        p = p.slice(n);
+      }
+      atual = p;
+    });
+    if (atual) linhas.push(atual);
+    if (linhas.length > 2) {
+      var resto = linhas.slice(1).join(' ');
+      while (resto.length > 1 && larg(resto + '...') > max2) resto = resto.slice(0, -1);
+      linhas = [linhas[0], resto + '...'];
+    }
+    return linhas;
+  }
+
   // ---------- montagem ----------
 
   function montar(PDFLib, opcoes) {
@@ -248,8 +277,23 @@
       var yFimCab = yTopo - 54;
       var yVenda = yFimCab - 16;                         // linha de rotulos
       var yBoxTopo = yVenda - 34;
-      var altLinhaDado = 14.5;
-      var altBox = 30 + 12 * altLinhaDado;
+      var altLinhaDado = 14.5, altLinhaExtra = 9.5;
+      var maxValorBox = function (rotulo, larguraBox) { return larguraBox - 20 - largura(regular, 7.5, rotulo) - 10; };
+      var larguraBox = umComprador ? largUtil : (largUtil - 12) / 2;
+      // linhas de cada valor; a linha da tabela tem a altura do maior valor entre os compradores
+      var valoresBox = estado.compradores.map(function (c, i) {
+        return linhasComprador(estado, i).map(function (par) {
+          var vazio = !par[1];
+          return { rotulo: par[0], vazio: vazio, linhas: quebrarValor(vazio ? regular : negrito, 8.5, vazio ? 'A preencher' : par[1], maxValorBox(par[0], larguraBox), larguraBox - 20) };
+        });
+      });
+      var alturasLinha = [];
+      for (var q = 0; q < 12; q++) {
+        var nq = 1;
+        valoresBox.forEach(function (v) { nq = Math.max(nq, v[q].linhas.length); });
+        alturasLinha.push(altLinhaDado + (nq - 1) * altLinhaExtra);
+      }
+      var altBox = 30 + alturasLinha.reduce(function (a, b) { return a + b; }, 0);
       var yBoxBase = yBoxTopo - altBox;
       var altPend = 30 + (linhasPend.length ? linhasPend.length * 11 : 12);
       var yPendTopo = yBoxBase - 14;
@@ -309,19 +353,21 @@
 
       // compradores
       var gap = 12;
-      var larguraBox = umComprador ? largUtil : (largUtil - gap) / 2;
       estado.compradores.forEach(function (c, i) {
         var x0 = MARGEM_X + i * (larguraBox + gap);
         p1.drawRectangle({ x: x0, y: yBoxBase, width: larguraBox, height: altBox, borderColor: cor(COR.linha), borderWidth: 0.75 });
         texto(p1, 'Comprador ' + (i + 1), x0 + 10, yBoxTopo - 18, 10.5, negrito, COR.titulo);
-        linhasComprador(estado, i).forEach(function (par, k) {
-          var y = yBoxTopo - 38 - k * altLinhaDado;
-          var vazio = !par[1];
-          var v = vazio ? 'A preencher' : par[1];
-          texto(p1, par[0], x0 + 10, y, 7.5, regular, COR.cinza);
-          var maxV = larguraBox - 20 - largura(regular, 7.5, par[0]) - 10;
-          textoDireita(p1, cortar(vazio ? regular : negrito, 8.5, v, maxV), x0 + larguraBox - 10, y, 8.5, vazio ? regular : negrito, vazio ? COR.cinzaClaro : COR.titulo);
-          p1.drawLine({ start: { x: x0 + 10, y: y - 4.5 }, end: { x: x0 + larguraBox - 10, y: y - 4.5 }, thickness: 0.4, color: cor(COR.linha) });
+        var yLinha = yBoxTopo - 38;
+        valoresBox[i].forEach(function (par, k) {
+          var y = yLinha;
+          var fonteV = par.vazio ? regular : negrito;
+          texto(p1, par.rotulo, x0 + 10, y, 7.5, regular, COR.cinza);
+          par.linhas.forEach(function (ln, m) {
+            textoDireita(p1, ln, x0 + larguraBox - 10, y - m * altLinhaExtra, 8.5, fonteV, par.vazio ? COR.cinzaClaro : COR.titulo);
+          });
+          var yDiv = y - 4.5 - (alturasLinha[k] - altLinhaDado);
+          p1.drawLine({ start: { x: x0 + 10, y: yDiv }, end: { x: x0 + larguraBox - 10, y: yDiv }, thickness: 0.4, color: cor(COR.linha) });
+          yLinha -= alturasLinha[k];
         });
       });
 
@@ -429,7 +475,7 @@
   var API = {
     A4: A4, FAIXA_RODAPE: FAIXA_RODAPE, LIMITE_BYTES: LIMITE_BYTES,
     seguroWinAnsi: seguroWinAnsi, nomeArquivo: nomeArquivo,
-    ordemDocumentos: ordemDocumentos, posicionar: posicionar, montar: montar
+    ordemDocumentos: ordemDocumentos, posicionar: posicionar, montar: montar, quebrarValor: quebrarValor
   };
 
   if (noNode) module.exports = API;

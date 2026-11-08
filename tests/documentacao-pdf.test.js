@@ -143,3 +143,21 @@ test('constantes', () => {
   assert.equal(D.FAIXA_RODAPE, 24);
   assert.equal(D.LIMITE_BYTES, 10485760);
 });
+test('endereco de 90 caracteres quebra em 2 linhas sem reticencias (dois compradores)', async () => {
+  const end = 'Avenida Exemplo das Palmeiras Douradas, 1234, Bloco C, apto 502, Bairro Jardim Fictício, Cidade Modelo';
+  const endereco = end.slice(0, 90);
+  assert.equal(endereco.length, 90);
+  const pdf = await PDFLib.PDFDocument.create();
+  const fonte = await pdf.embedFont(PDFLib.StandardFonts.HelveticaBold);
+  const larguraBox = (595.28 - 72 - 12) / 2;
+  const max = larguraBox - 20 - 40 - 10;
+  const linhas = D.quebrarValor(fonte, 8.5, endereco, max, larguraBox - 20);
+  assert.equal(linhas.length, 2);
+  linhas.forEach(l => assert.ok(!l.endsWith('...')));
+  assert.equal(linhas.join(' '), endereco);
+  // e o PDF com dois compradores e esse endereco monta normalmente
+  let e = P.editarCampo(P.novaPasta(DOIS), 0, 'endereco', endereco);
+  e = P.editarCampo(e, 1, 'endereco', endereco);
+  const d = await carregar(await D.montar(PDFLib, baseDe(e, {})));
+  assert.equal(d.getPageCount(), 1);
+});
