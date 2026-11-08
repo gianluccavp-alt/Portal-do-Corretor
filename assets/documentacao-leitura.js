@@ -1,0 +1,385 @@
+/* ============================================================
+   DOCUMENTACAO DO CLIENTE - classificacao e extracao por regras
+   ------------------------------------------------------------
+   Funcoes puras (sem DOM, sem rede) que recebem o texto lido do
+   documento (PDF ou OCR) e devolvem uma SUGESTAO: tipo provavel,
+   confianca e alguns campos. Nada aqui e definitivo: a interface
+   sempre deixa o corretor corrigir.
+   Usado pela tela de documentacao e pelos testes
+   (node --test tests/*.test.js).
+   Spec: docs/superpowers/specs/2026-11-08-documentacao-cliente-design.md
+   ============================================================ */
+(function (raiz) {
+  'use strict';
+
+  var LIMIAR_SEGURO = 0.7;
+  var LIMIAR_MINIMO = 0.35;
+
+  // ---------- normalizacao ----------
+
+  // maiuscula sem acento, mesmo tamanho do original (char a char)
+  function semAcento(s) {
+    var out = '';
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charAt(i);
+      out += c.normalize ? c.normalize('NFD').charAt(0) : c;
+    }
+    return out.toUpperCase();
+  }
+
+  // so letras e digitos, espacos simples, com um espaco em cada ponta
+  function paraClassificar(texto) {
+    var t = semAcento(String(texto || '')).replace(/[^A-Z0-9]+/g, ' ').trim();
+    return ' ' + t + ' ';
+  }
+
+  // linhas com espacos colapsados; up = versao maiuscula sem acento (mesmo tamanho)
+  function prepararLinhas(texto) {
+    var brutas = String(texto || '').split(/\r?\n/);
+    var orig = [], up = [];
+    for (var i = 0; i < brutas.length; i++) {
+      var l = brutas[i].replace(/[ \t\u00a0]+/g, ' ').trim();
+      if (!l) continue;
+      orig.push(l);
+      up.push(semAcento(l));
+    }
+    return { orig: orig, up: up, up_todo: up.join('\n') };
+  }
+
+  // ---------- classificacao ----------
+
+  // forte: primeiro 0,6 e +0,25 cada; fraco: 0,15 cada
+  var REGRAS = [
+    { tipo: 'cnh',
+      fortes: ['CARTEIRA NACIONAL DE HABILITACAO', 'CNH'],
+      fracos: ['REPUBLICA FEDERATIVA DO BRASIL', 'DETRAN', 'SENATRAN', 'DENATRAN', 'PERMISSAO', 'CATEGORIA'] },
+    { tipo: 'rg',
+      fortes: ['REGISTRO GERAL', 'CARTEIRA DE IDENTIDADE'],
+      fracos: ['SECRETARIA DE SEGURANCA PUBLICA', 'INSTITUTO DE IDENTIFICACAO', 'FILIACAO', 'NATURALIDADE', 'REPUBLICA FEDERATIVA DO BRASIL'] },
+    { tipo: 'cpf',
+      fortes: ['CADASTRO DE PESSOAS FISICAS', 'COMPROVANTE DE INSCRICAO NO CPF', 'CARTAO CPF'],
+      fracos: ['CPF', 'RECEITA FEDERAL', 'MINISTERIO DA FAZENDA'] },
+    { tipo: 'passaporte',
+      fortes: ['PASSAPORTE', 'PASSPORT'],
+      fracos: ['REPUBLICA FEDERATIVA DO BRASIL', 'NACIONALIDADE', 'NATIONALITY', 'POLICIA FEDERAL'] },
+    { tipo: 'rne',
+      fortes: ['REGISTRO NACIONAL MIGRATORIO', 'REGISTRO NACIONAL DE ESTRANGEIRO', 'RNE', 'CRNM'],
+      fracos: ['POLICIA FEDERAL', 'ESTRANGEIRO', 'MIGRATORIO', 'NACIONALIDADE'] },
+    { tipo: 'ctps',
+      fortes: ['CARTEIRA DE TRABALHO E PREVIDENCIA SOCIAL', 'CARTEIRA DE TRABALHO', 'CTPS'],
+      fracos: ['CONTRATO DE TRABALHO', 'DATA DE ADMISSAO', 'CARGO', 'REMUNERACAO', 'ANOTACOES GERAIS', 'PIS'] },
+    { tipo: 'cert_nascimento',
+      fortes: ['CERTIDAO DE NASCIMENTO'],
+      fracos: ['REGISTRO CIVIL', 'FILIACAO', 'AVOS', 'MATRICULA'] },
+    { tipo: 'cert_casamento',
+      fortes: ['CERTIDAO DE CASAMENTO'],
+      fracos: ['REGISTRO CIVIL', 'CONJUGE', 'REGIME DE BENS', 'NUBENTES', 'CONTRAENTES'] },
+    { tipo: 'cert_uniao',
+      fortes: ['ESCRITURA PUBLICA DE UNIAO ESTAVEL', 'CERTIDAO DE UNIAO ESTAVEL', 'DECLARACAO DE UNIAO ESTAVEL', 'CONTRATO DE UNIAO ESTAVEL'],
+      fracos: ['UNIAO ESTAVEL', 'CONVIVENTES', 'COMPANHEIRO', 'TABELIONATO'] },
+    { tipo: 'cert_obito',
+      fortes: ['CERTIDAO DE OBITO'],
+      fracos: ['REGISTRO CIVIL', 'FALECIMENTO', 'FALECIDO', 'CAUSA DA MORTE'] },
+    { tipo: 'resid',
+      fortes: ['COMPROVANTE DE RESIDENCIA', 'FATURA DE ENERGIA', 'CONTA DE LUZ', 'CONTA DE AGUA', 'CONTA DE ENERGIA',
+        'FATURA DE AGUA', 'FATURA DE INTERNET', 'CONTA DE TELEFONE', 'FATURA DE GAS'],
+      fracos: ['ENERGIA ELETRICA', 'CONCESSIONARIA', 'CONSUMO', 'KWH', 'UNIDADE CONSUMIDORA', 'SANEAMENTO', 'SABESP', 'CEMIG', 'ENEL', 'CPFL', 'COPASA'] },
+    { tipo: 'decl_resid',
+      fortes: ['DECLARACAO DE RESIDENCIA', 'DECLARO PARA OS DEVIDOS FINS QUE RESIDO'],
+      fracos: ['DECLARO', 'RESIDO', 'PARA OS DEVIDOS FINS', 'SOB AS PENAS DA LEI', 'DOMICILIADO'] },
+    { tipo: 'holerite',
+      fortes: ['DEMONSTRATIVO DE PAGAMENTO', 'CONTRACHEQUE', 'CONTRA CHEQUE', 'HOLERITE', 'RECIBO DE PAGAMENTO DE SALARIO'],
+      fracos: ['SALARIO BASE', 'TOTAL DE VENCIMENTOS', 'TOTAL DE DESCONTOS', 'LIQUIDO A RECEBER', 'PROVENTOS', 'DESCONTOS', 'INSS', 'CBO'] },
+    { tipo: 'prolabore',
+      fortes: ['PRO LABORE', 'PROLABORE', 'RECIBO DE PRO LABORE'],
+      fracos: ['SOCIO', 'ADMINISTRADOR', 'INSS', 'RECIBO'] },
+    { tipo: 'extrato',
+      fortes: ['EXTRATO BANCARIO', 'EXTRATO DE CONTA', 'EXTRATO DA CONTA', 'EXTRATO CONTA CORRENTE'],
+      fracos: ['EXTRATO', 'SALDO', 'SALDO ANTERIOR', 'SALDO FINAL', 'AGENCIA', 'CONTA CORRENTE', 'LANCAMENTOS', 'DEBITO', 'CREDITO', 'PIX'] },
+    { tipo: 'fgts',
+      fortes: ['FUNDO DE GARANTIA DO TEMPO DE SERVICO', 'EXTRATO DO FGTS', 'EXTRATO FGTS', 'CONTA VINCULADA'],
+      fracos: ['FGTS', 'EXTRATO', 'SALDO', 'CAIXA ECONOMICA FEDERAL', 'EMPREGADOR', 'DEPOSITO'] },
+    { tipo: 'ir',
+      fortes: ['DECLARACAO DE AJUSTE ANUAL', 'IMPOSTO SOBRE A RENDA PESSOA FISICA', 'IMPOSTO DE RENDA PESSOA FISICA', 'RECIBO DE ENTREGA DA DECLARACAO'],
+      fracos: ['RECEITA FEDERAL', 'IRPF', 'EXERCICIO', 'ANO CALENDARIO', 'RENDIMENTOS TRIBUTAVEIS', 'BENS E DIREITOS'] },
+    { tipo: 'contrato_social',
+      fortes: ['CONTRATO SOCIAL', 'ALTERACAO CONTRATUAL', 'CONSOLIDACAO CONTRATUAL'],
+      fracos: ['CLAUSULA PRIMEIRA', 'CLAUSULA', 'SOCIOS', 'CAPITAL SOCIAL', 'LTDA', 'OBJETO SOCIAL', 'JUNTA COMERCIAL'] },
+    { tipo: 'simples',
+      fortes: ['SIMPLES NACIONAL', 'DECLARACAO DO SIMPLES', 'DASN SIMEI', 'DEFIS', 'PGDAS D'],
+      fracos: ['CNPJ', 'FATURAMENTO', 'RECEITA BRUTA', 'DAS', 'MICROEMPREENDEDOR'] }
+  ];
+
+  function contar(norm, termos) {
+    var n = 0;
+    for (var i = 0; i < termos.length; i++) {
+      if (norm.indexOf(' ' + termos[i] + ' ') !== -1) n++;
+    }
+    return n;
+  }
+
+  function pontuar(norm, regra) {
+    var fortes = contar(norm, regra.fortes);
+    var fracos = contar(norm, regra.fracos);
+    var s = fortes > 0 ? 0.6 + 0.25 * (fortes - 1) + 0.15 * fracos : Math.min(0.15 * fracos, 0.5);
+    return Math.min(1, s);
+  }
+
+  function classificar(texto) {
+    var norm = paraClassificar(texto);
+    var melhor = null, melhorPt = 0;
+    for (var i = 0; i < REGRAS.length; i++) {
+      var pt = pontuar(norm, REGRAS[i]);
+      if (pt > melhorPt + 1e-9) { melhorPt = pt; melhor = REGRAS[i].tipo; }
+    }
+    var conf = Math.round(melhorPt * 100) / 100;
+    if (!melhor || conf < LIMIAR_MINIMO) return { tipo: null, confianca: conf };
+    return { tipo: melhor, confianca: conf };
+  }
+
+  var ROTULOS = {
+    cnh: 'CNH', rg: 'RG', cpf: 'CPF', passaporte: 'passaporte', rne: 'RNE', ctps: 'CTPS',
+    cert_nascimento: 'certidão de nascimento', cert_casamento: 'certidão de casamento',
+    cert_uniao: 'documento de união estável', cert_obito: 'certidão de óbito',
+    resid: 'comprovante de residência', decl_resid: 'declaração de residência',
+    holerite: 'holerite', prolabore: 'pró-labore', extrato: 'extrato', fgts: 'extrato do FGTS',
+    ir: 'Imposto de Renda', contrato_social: 'contrato social', simples: 'declaração do Simples'
+  };
+  function rotuloOrigem(tipo) {
+    return Object.prototype.hasOwnProperty.call(ROTULOS, tipo) ? ROTULOS[tipo] : 'documento';
+  }
+
+  // ---------- CPF ----------
+
+  function validarCpf(str) {
+    var d = String(str || '').replace(/\D/g, '');
+    if (d.length !== 11 || /^(\d)\1{10}$/.test(d)) return false;
+    for (var t = 9; t <= 10; t++) {
+      var soma = 0;
+      for (var i = 0; i < t; i++) soma += Number(d.charAt(i)) * (t + 1 - i);
+      var dv = (soma * 10) % 11;
+      if (dv === 10) dv = 0;
+      if (dv !== Number(d.charAt(t))) return false;
+    }
+    return true;
+  }
+
+  function acharCpf(texto) {
+    var re = /(^|\D)(\d{3})[.\s]?(\d{3})[.\s]?(\d{3})[\s.\-\/]?(\d{2})(?!\d)/g;
+    var m;
+    while ((m = re.exec(texto))) {
+      var cru = m[2] + m[3] + m[4] + m[5];
+      if (validarCpf(cru)) return m[2] + '.' + m[3] + '.' + m[4] + '-' + m[5];
+      re.lastIndex = m.index + m[1].length + 1;
+    }
+    return undefined;
+  }
+
+  // ---------- datas ----------
+
+  var MESES = { JANEIRO: 1, FEVEREIRO: 2, MARCO: 3, ABRIL: 4, MAIO: 5, JUNHO: 6, JULHO: 7, AGOSTO: 8,
+    SETEMBRO: 9, OUTUBRO: 10, NOVEMBRO: 11, DEZEMBRO: 12,
+    JAN: 1, FEV: 2, MAR: 3, ABR: 4, MAI: 5, JUN: 6, JUL: 7, AGO: 8, SET: 9, OUT: 10, NOV: 11, DEZ: 12 };
+  var RE_MES_NOME = 'JANEIRO|FEVEREIRO|MARCO|ABRIL|MAIO|JUNHO|JULHO|AGOSTO|SETEMBRO|OUTUBRO|NOVEMBRO|DEZEMBRO|JAN|FEV|MAR|ABR|MAI|JUN|JUL|AGO|SET|OUT|NOV|DEZ';
+
+  function p2(n) { return (n < 10 ? '0' : '') + n; }
+
+  function diasNoMes(a, m) {
+    if (m === 2) return (a % 4 === 0 && a % 100 !== 0) || a % 400 === 0 ? 29 : 28;
+    return [4, 6, 9, 11].indexOf(m) !== -1 ? 30 : 31;
+  }
+
+  // devolve 'YYYY-MM-DD' ou null se impossivel
+  function montarData(d, m, a) {
+    d = Number(d); m = Number(m); a = Number(a);
+    if (a < 1900 || a > 2200 || m < 1 || m > 12 || d < 1 || d > diasNoMes(a, m)) return null;
+    return a + '-' + p2(m) + '-' + p2(d);
+  }
+
+  // todas as datas validas do trecho (numericas e por extenso)
+  function listarDatas(up) {
+    var achadas = [], m;
+    var re = /(^|\D)(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})(?!\d)/g;
+    while ((m = re.exec(up))) {
+      var iso = montarData(m[2], m[3], m[4]);
+      if (iso) achadas.push(iso);
+      re.lastIndex = m.index + m[0].length - 1;
+    }
+    var re2 = new RegExp('(^|\\D)(\\d{1,2}) DE (' + RE_MES_NOME + ') DE (\\d{4})(?!\\d)', 'g');
+    while ((m = re2.exec(up))) {
+      var iso2 = montarData(m[2], MESES[m[3]], m[4]);
+      if (iso2) achadas.push(iso2);
+    }
+    return achadas;
+  }
+
+  function primeiraDataValida(trecho, hoje) {
+    var l = listarDatas(trecho);
+    for (var i = 0; i < l.length; i++) if (l[i] <= hoje) return l[i];
+    return undefined;
+  }
+
+  function hojeDe(hojeISO) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(hojeISO || ''))) return hojeISO;
+    var d = new Date();
+    return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
+  }
+
+  // data logo apos um rotulo (ate 20 caracteres sem digitos no meio)
+  function dataAposRotulo(up, rotuloRe, hoje) {
+    var re = new RegExp('(?:' + rotuloRe + ')[^0-9\\n]{0,20}([^\\n]{0,24})', 'g');
+    var m;
+    while ((m = re.exec(up))) {
+      var d = primeiraDataValida(' ' + m[1], hoje);
+      if (d) return d;
+    }
+    return undefined;
+  }
+
+  // competencias YYYY-MM de "MM/AAAA", "OUTUBRO/2026", "OUT 2026", "OUTUBRO DE 2026"
+  function competenciasMesAno(up, hoje) {
+    var set = {}, m;
+    var re = /(^|[^\d\/.\-])(0?[1-9]|1[0-2])\/(\d{4})(?![\d\/])/g;
+    while ((m = re.exec(up))) set[m[3] + '-' + p2(Number(m[2]))] = 1;
+    var re2 = new RegExp('(?:^|[^A-Z])(' + RE_MES_NOME + ')\\.?\\s*(?:[\\/\\-]|DE)?\\s*(\\d{4})(?!\\d)', 'g');
+    while ((m = re2.exec(up))) set[m[2] + '-' + p2(MESES[m[1]])] = 1;
+    return filtrarCompetencias(set, hoje);
+  }
+
+  function competenciasDasDatas(up, hoje) {
+    var set = {}, l = listarDatas(up);
+    for (var i = 0; i < l.length; i++) if (l[i] <= hoje) set[l[i].slice(0, 7)] = 1;
+    return filtrarCompetencias(set, hoje);
+  }
+
+  function filtrarCompetencias(set, hoje) {
+    var lim = hoje.slice(0, 7), out = [];
+    for (var k in set) if (Object.prototype.hasOwnProperty.call(set, k) && k <= lim) out.push(k);
+    return out.sort();
+  }
+
+  // ---------- campos por rotulo ----------
+
+  // texto depois do rotulo na linha; se vazio, a linha seguinte. Testa cada candidato com validar.
+  function valorPorRotulo(linhas, rotuloRe, validar) {
+    var re = new RegExp('^(?:' + rotuloRe + ')(?![A-Z0-9])');
+    for (var i = 0; i < linhas.up.length; i++) {
+      var m = re.exec(linhas.up[i]);
+      if (!m) continue;
+      var resto = linhas.orig[i].slice(m[0].length).replace(/^[\s:\-.]+/, '');
+      var cand = resto || linhas.orig[i + 1] || '';
+      var v = validar(cand, resto ? linhas.up[i].slice(m[0].length).replace(/^[\s:\-.]+/, '') : (linhas.up[i + 1] || ''));
+      if (v) return v;
+    }
+    return undefined;
+  }
+
+  function validarNome(orig, up) {
+    if (/^(DA|DO|DE|DAS|DOS) /.test(up)) return null;
+    if (!/^[A-Za-z\u00c0-\u00ff' ]{5,60}$/.test(orig)) return null;
+    if (orig.split(' ').length < 2) return null;
+    return orig;
+  }
+
+  function validarTextoLivre(min, max, cortar) {
+    return function (orig) {
+      var v = cortar ? orig.split(cortar)[0] : orig;
+      v = v.replace(/[\s,;:\-]+$/, '').trim();
+      return v.length >= min && v.length <= max ? v : null;
+    };
+  }
+
+  var RE_DINHEIRO = /(\d{1,3}(?:\.\d{3})+|\d+),\d{2}/;
+
+  function rendaBruta(linhas, tipo) {
+    var rotulos = tipo === 'prolabore'
+      ? ['VALOR BRUTO', 'VALOR DO PRO[- ]?LABORE', 'PRO[- ]?LABORE', 'TOTAL BRUTO']
+      : ['TOTAL DE VENCIMENTOS', 'TOTAL VENCIMENTOS', 'TOTAL DE PROVENTOS', 'TOTAL BRUTO', 'SALARIO BRUTO', 'SALARIO BASE'];
+    for (var r = 0; r < rotulos.length; r++) {
+      var re = new RegExp(rotulos[r]);
+      for (var i = 0; i < linhas.up.length; i++) {
+        var m = re.exec(linhas.up[i]);
+        if (!m) continue;
+        var resto = linhas.up[i].slice(m.index + m[0].length);
+        var d = RE_DINHEIRO.exec(resto) || RE_DINHEIRO.exec(linhas.up[i + 1] || '');
+        if (d) return 'R$ ' + d[0];
+      }
+    }
+    return undefined;
+  }
+
+  function acharRg(todo) {
+    var m = /(?:^|[^A-Z0-9])(?:RG|REGISTRO GERAL|IDENTIDADE)[^0-9A-Z]{0,6}(?:N[O\u00ba\u00b0]?\.?[^0-9A-Z]{0,3})?(\d[\d.\-]{4,12}[\dX])(?![\d])/.exec(todo);
+    return m ? m[1].replace(/[.\-]+$/, '') : undefined;
+  }
+
+  var TIPOS_EMPREGADOR = { holerite: 1, prolabore: 1, ctps: 1 };
+  var TIPOS_RENDA = { holerite: 1, prolabore: 1 };
+
+  function extrairCampos(texto, tipo, hojeISO) {
+    var hoje = hojeDe(hojeISO);
+    var linhas = prepararLinhas(texto);
+    var todo = linhas.up_todo;
+    var c = { competencias: [] };
+
+    var cpf = acharCpf(todo);
+    if (cpf) c.cpf = cpf;
+
+    var rg = acharRg(todo);
+    if (rg) c.rg = rg;
+
+    var nome = valorPorRotulo(linhas,
+      'NOME(?: COMPLETO| E SOBRENOME| DO CLIENTE| DO TITULAR)?|CLIENTE|TITULAR|CONSUMIDOR', validarNome);
+    if (nome) c.nome = nome;
+
+    var nasc = dataAposRotulo(todo, 'NASCIMENTO', hoje);
+    if (nasc) c.nascimento = nasc;
+
+    var end = valorPorRotulo(linhas, 'ENDERECO DO IMOVEL|ENDERECO|LOGRADOURO', validarTextoLivre(8, 120));
+    if (end) c.endereco = end;
+
+    if (TIPOS_EMPREGADOR[tipo]) {
+      var emp = valorPorRotulo(linhas, 'NOME DA EMPRESA|EMPRESA|EMPREGADOR|RAZAO SOCIAL|FONTE PAGADORA',
+        validarTextoLivre(3, 80, /\s+C\.?N\.?P\.?J/i));
+      if (emp) c.empregador = emp;
+    }
+
+    if (TIPOS_RENDA[tipo]) {
+      var renda = rendaBruta(linhas, tipo);
+      if (renda) c.rendaBruta = renda;
+    }
+
+    var adm = dataAposRotulo(todo, 'DATA DE ADMISSAO|DATA ADMISSAO|ADMISSAO|ADMITIDO EM', hoje);
+    if (adm) c.admissao = adm;
+
+    var emi = dataAposRotulo(todo, 'DATA DE EMISSAO|DATA DA EMISSAO|DATA EMISSAO|EMISSAO|EMITIDO EM|EMITIDA EM|DATA DE EXPEDICAO|EXPEDICAO|DATA DO DOCUMENTO', hoje);
+    if (!emi) {
+      // sem rotulo: a data valida mais recente que nao seja futura, ignorando nascimento e admissao
+      var todas = listarDatas(todo), melhor;
+      for (var i = 0; i < todas.length; i++) {
+        var d = todas[i];
+        if (d > hoje || d === c.nascimento || d === c.admissao) continue;
+        if (!melhor || d > melhor) melhor = d;
+      }
+      emi = melhor;
+    }
+    if (emi) c.dataEmissao = emi;
+
+    if (tipo === 'holerite' || tipo === 'prolabore') c.competencias = competenciasMesAno(todo, hoje);
+    else if (tipo === 'extrato') c.competencias = competenciasDasDatas(todo, hoje);
+
+    return c;
+  }
+
+  var API = {
+    LIMIAR_SEGURO: LIMIAR_SEGURO,
+    LIMIAR_MINIMO: LIMIAR_MINIMO,
+    classificar: classificar,
+    validarCpf: validarCpf,
+    extrairCampos: extrairCampos,
+    rotuloOrigem: rotuloOrigem
+  };
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = API;
+  else raiz.DocLeitura = API;
+})(this);
