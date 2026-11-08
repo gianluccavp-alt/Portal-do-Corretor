@@ -185,3 +185,12 @@ test('pasta em andamento: documento ou dado digitado', () => {
   assert.equal(U.pastaEmAndamento(P.editarVenda(P.novaPasta(CFG), 'corretor', 'Ana')), true);
   assert.equal(U.pastaEmAndamento(pastaCompleta), true);
 });
+test('sucesso oferece baixar de novo', () => {
+  const h = U.telaBaixar(pastaCompleta, { hojeISO: HOJE, tamanhoBytes: 1, baixado: true });
+  assert.match(h, /data-a="rebaixar"[^>]*>Baixar de novo/);
+});
+test('pasta restaurada abre a tela normal de baixar, nao o sucesso', () => {
+  const h = U.telaBaixar(pastaCompleta, { hojeISO: HOJE, tamanhoBytes: 1, baixado: false });
+  assert.equal(/Pasta baixada/.test(h), false);
+  assert.match(h, /Baixar PDF da pasta/);
+});

@@ -36,7 +36,8 @@
     gerando: false,   // PDF sendo montado
     gerado: null,     // {bytes, excedeu} pronto, a espera do toque que baixa
     erroBaixar: null,
-    avisoInicio: null
+    avisoInicio: null,
+    mostrouSucesso: false // so logo apos um download; nao e o mesmo que "sem trabalho a perder"
   };
 
   var fila = Arquivos.criarFila();
@@ -90,7 +91,7 @@
       hojeISO: hoje(),
       tamanhoBytes: App.gerado ? App.gerado.bytes.length : Pdf.estimarBytes(App.estado.pasta, App.arquivos),
       excedeu: !!(App.gerado && App.gerado.excedeu),
-      gerando: App.gerando, erro: App.erroBaixar, baixado: jaBaixado()
+      gerando: App.gerando, erro: App.erroBaixar, baixado: !!App.mostrouSucesso && jaBaixado()
     };
   }
 
@@ -127,7 +128,7 @@
     if (!telaValida(tela)) return;
     if (App.conferindo) fecharConferir(true);
     if (App.gerando) return;
-    App.gerado = null; App.erroBaixar = null; App.avisoInicio = null;
+    App.gerado = null; App.erroBaixar = null; App.avisoInicio = null; App.mostrouSucesso = false;
     App.estado.tela = tela;
     render({ foco: true, suave: true });
   }
@@ -287,6 +288,7 @@
     App.avisos = []; App.lendo = null;
     App.estado.baixado = true;
     App.estado.assinatura = assinar();
+    App.mostrouSucesso = false;
     limparArquivos();
   }
 
@@ -374,6 +376,7 @@
     App.gerado = null; App.erroBaixar = null;
     App.estado.baixado = true;
     App.estado.assinatura = assinar();
+    App.mostrouSucesso = true;
     render({ foco: true });
   }
 
@@ -399,7 +402,7 @@
 
   function novaPasta() {
     App.estado = { tela: 'inicio', pasta: Pasta.novaPasta(configPadrao()), baixado: false, assinatura: null };
-    App.arquivos = {}; App.avisos = []; App.lendo = null; App.gerado = null; App.erroBaixar = null; App.avisoInicio = null;
+    App.arquivos = {}; App.avisos = []; App.lendo = null; App.gerado = null; App.erroBaixar = null; App.avisoInicio = null; App.mostrouSucesso = false;
     render({ foco: true });
   }
 
@@ -647,6 +650,7 @@
     'ir-docs': function () { ir('documentos'); },
     gerar: gerar,
     nova: novaPasta,
+    rebaixar: function () { App.mostrouSucesso = false; gerar(); },
     anexar: function () { var i = elMain.querySelector('#dc-arquivo'); if (i) i.click(); },
     abrir: function (el) { abrirConferir(el.getAttribute('data-d'), el); },
     'usar-assim': function (el) {
@@ -743,6 +747,7 @@
     render();
   }
 
+  App.decidirRetomada = Ui.decidirRetomada;
   App.ir = ir;
   App.render = render;
   App.haTrabalho = haTrabalho;

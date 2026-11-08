@@ -718,7 +718,8 @@
         '<div class="dc-baixou">' + ico('pasta', 140, ' class="entra"') +
         '<h1 class="pergunta entra entra2" id="dc-titulo" tabindex="-1" style="margin-top:18px">Pasta baixada</h1>' +
         '<p class="sub entra entra3" style="margin-top:8px;font-size:16px">Envie o PDF ao CCA indicando a tabela do cliente. Ao fechar esta página, os documentos somem do aparelho.</p></div>' +
-      '</div><div class="dc-pe dc-pe-linha"><button type="button" class="pri" data-a="nova">Montar outra pasta</button></div></section>';
+      '</div><div class="dc-pe dc-pe-linha"><button type="button" class="pri" data-a="nova">Montar outra pasta</button>' +
+      '<button type="button" class="sec" data-a="rebaixar">Baixar de novo</button></div></section>';
     }
     var lista = linhasPendenciasTela(estado, hojeISO);
     var tem = lista.total > 0;
