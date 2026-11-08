@@ -190,3 +190,8 @@ test('Tesseract usa caminhos locais e nenhum cache nem CDN', () => {
   assert.ok(!src.includes('cdn.jsdelivr'));
   assert.ok(!src.includes('tessdata.projectnaptha'));
 });
+
+test('C2: no lote os PDFs vem antes dos demais arquivos', () => {
+  const a = { name: 'a.jpg', type: 'image/jpeg' }, c = { name: 'c.PDF', type: '' }, d = { name: 'd', type: 'application/pdf' }, e = { name: 'e.docx', type: '' };
+  assert.deepEqual(A.separarLote([a, c, e, d]), { pdfs: [c, d], outros: [a, e] });
+});

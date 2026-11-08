@@ -317,3 +317,92 @@ test('PDF de varias paginas so de imagem: cada pagina recomprimida com o proprio
   assert.equal(entrada.estado.documentos[0].paginas[1].arquivo, 'scan'); // chamador intacto
   assert.equal(entrada.estado.documentos[0].paginas[1].formato, 'pdf');
 });
+
+// ---------- revisao final: retomada e mapa ----------
+
+function todosOsConteudos(doc) {
+  let txt = '';
+  for (const [, o] of doc.context.enumerateIndirectObjects()) {
+    if (o instanceof PDFLib.PDFRawStream) {
+      try { txt += Buffer.from(PDFLib.decodePDFRawStream(o).decode()).toString('latin1') + '\n'; } catch (e) { /* stream que nao e conteudo */ }
+    }
+  }
+  return txt;
+}
+const contarLinhas = (txt) => (txt.match(/ l\s+S\s+Q/g) || []).length;
+
+test('C1: FGTS volta no mapa e o documento continua no item e no PDF', async () => {
+  const cfg = { modalidade: 'direta', compradores: [{ perfil: 'assal', civil: 'solt', fgts: true }] };
+  let e = com(P.novaPasta(cfg), 'd1', 'fgts', pagPdf('a', 1));
+  assert.equal(e.documentos[0].itemId, '0:fgts');
+  const a = await D.montar(PDFLib, { ...baseDe(e, { a: await criarPdf(1, 400, 600) }), incluirMapa: true });
+  const r = await D.restaurar(PDFLib, a);
+  assert.equal(r.estado.config.compradores[0].fgts, true);
+  assert.equal(r.estado.documentos[0].itemId, '0:fgts');
+  const b = await D.montar(PDFLib, { estado: r.estado, arquivos: r.arquivos, hojeISO: HOJE });
+  assert.equal((await carregar(b)).getPageCount(), (await carregar(a)).getPageCount());
+});
+test('C1: informal volta no mapa', async () => {
+  const cfg = { modalidade: 'direta', compradores: [{ perfil: 'aut', civil: 'solt', informal: true }] };
+  const a = await D.montar(PDFLib, { ...baseDe(P.novaPasta(cfg), {}), incluirMapa: true });
+  assert.equal((await D.restaurar(PDFLib, a)).estado.config.compradores[0].informal, true);
+});
+test('C1: itemId que nao existe mais e anulado ao restaurar e o documento nao some', async () => {
+  const cfg = { modalidade: 'direta', compradores: [{ perfil: 'assal', civil: 'solt', fgts: true }] };
+  const e = com(P.novaPasta(cfg), 'd1', 'fgts', pagPdf('a', 1));
+  const a = await D.montar(PDFLib, { ...baseDe(e, { a: await criarPdf(1, 400, 600) }), incluirMapa: true });
+  // mapa gravado por uma versao que nao guardava o fgts
+  const d = await carregar(a);
+  const nome = PDFName.of('PortalDocCliente');
+  const m = JSON.parse(d.catalog.lookup(nome).decodeText());
+  delete m.estado.config.compradores[0].fgts;
+  d.catalog.set(nome, PDFHexString.fromText(JSON.stringify(m)));
+  const r = await D.restaurar(PDFLib, new Uint8Array(await d.save()));
+  assert.equal(r.estado.documentos[0].itemId, null);
+  assert.equal(P.aClassificar(r.estado).length, 1);
+  assert.deepEqual(D.ordemDocumentos(r.estado, HOJE).map(x => x.id), ['d1']);
+});
+test('C1: documento com item fora do checklist ainda sai no PDF', () => {
+  const e = com(P.novaPasta(CFG), 'd1', 'cnh', pagJpg('a'));
+  e.documentos[0].itemId = '0:nao-existe';
+  assert.deepEqual(D.ordemDocumentos(e, HOJE).map(x => x.id), ['d1']);
+});
+test('I3: documento em leitura nao entra no mapa nem volta preso', async () => {
+  let e = com(P.novaPasta(CFG), 'd1', 'cnh', pagPdf('a', 1));
+  e = P.adicionarDocumento(e, { id: 'd2', nome: 'lendo.pdf', paginas: [], qualidade: [] });
+  const a = await D.montar(PDFLib, { ...baseDe(e, { a: await criarPdf(1, 400, 600) }), incluirMapa: true });
+  assert.equal((await carregar(a)).catalog.lookup(PDFName.of('PortalDocCliente')).decodeText().includes('lendo.pdf'), false);
+  assert.deepEqual((await D.restaurar(PDFLib, a)).estado.documentos.map(d => d.id), ['d1']);
+});
+test('M2: nome original vai ao mapa sem digitos', async () => {
+  const e = P.aplicarLeitura(P.adicionarDocumento(P.novaPasta(CFG), { id: 'd1', nome: 'CPF 529.982.247-25 cliente.pdf', paginas: pagPdf('a', 1), qualidade: [] }), 'd1', { tipo: 'cnh', confianca: 0.9, campos: {} }, HOJE);
+  const a = await D.montar(PDFLib, { ...baseDe(e, { a: await criarPdf(1, 400, 600) }), incluirMapa: true });
+  const nome = (await D.restaurar(PDFLib, a)).estado.documentos[0].nome;
+  assert.equal(/\d/.test(nome), false, nome);
+  assert.match(nome, /cliente\.pdf$/);
+});
+test('I4: girar pagina retomada vale no PDF e nao deixa o rodape antigo', async () => {
+  let e = com(P.novaPasta(CFG), 'd1', 'cnh', pagPdf('a', 1));
+  const a = await D.montar(PDFLib, { ...baseDe(e, { a: await criarPdf(1, 400, 600) }), incluirMapa: true });
+  const r = await D.restaurar(PDFLib, a);
+  const g = P.girarPagina(r.estado, 'd1', 0);
+  const y = await carregar(await D.montar(PDFLib, { estado: g, arquivos: r.arquivos, hojeISO: HOJE }));
+  const t = y.getPage(1).getSize();
+  assert.ok(t.width > t.height, 'pagina girada fica deitada');
+  // resumo tem varios blocos; a pagina girada so tem os 2 do rodape novo, nenhum dentro do conteudo embutido
+  const novoSoRodape = await contarBT(y.getPage(1));
+  assert.equal(novoSoRodape, 2);
+  const naoGirada = await carregar(await D.montar(PDFLib, { estado: r.estado, arquivos: r.arquivos, hojeISO: HOJE }));
+  assert.equal((todosOsConteudos(y).match(/\bBT\b/g) || []).length, (todosOsConteudos(naoGirada).match(/\bBT\b/g) || []).length);
+});
+test('I4: linha do rodape nao acumula em geracoes', async () => {
+  const base = await mkBase();
+  const linhasDe = async (bytes) => contarLinhas(todosOsConteudos(await carregar(bytes)));
+  let b = await D.montar(PDFLib, { ...base, incluirMapa: true });
+  const g1 = await linhasDe(b);
+  for (let i = 0; i < 2; i++) {
+    const r = await D.restaurar(PDFLib, b);
+    b = await D.montar(PDFLib, { estado: r.estado, arquivos: r.arquivos, hojeISO: HOJE, incluirMapa: true });
+  }
+  assert.equal(await linhasDe(b), g1);
+});

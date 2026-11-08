@@ -194,3 +194,11 @@ test('pasta restaurada abre a tela normal de baixar, nao o sucesso', () => {
   assert.equal(/Pasta baixada/.test(h), false);
   assert.match(h, /Baixar PDF da pasta/);
 });
+
+test('I3: com leitura em andamento o botao de gerar fica bloqueado e diz quantos faltam', () => {
+  const h = U.telaBaixar(pastaCompleta, { hojeISO: HOJE, tamanhoBytes: 1, lendo: 2 });
+  assert.match(h, /<button[^>]*data-a="gerar"[^>]*disabled/);
+  assert.match(h, /Ainda lendo 2 arquivos/);
+  assert.match(U.telaBaixar(pastaCompleta, { hojeISO: HOJE, tamanhoBytes: 1, lendo: 1 }), /Ainda lendo 1 arquivo\b/);
+  assert.equal(/Ainda lendo/.test(U.telaBaixar(pastaCompleta, { hojeISO: HOJE, tamanhoBytes: 1 })), false);
+});

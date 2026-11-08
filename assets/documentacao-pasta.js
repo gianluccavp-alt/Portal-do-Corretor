@@ -364,6 +364,9 @@
     return e;
   }
 
+  // nunca usa o nome do arquivo, que pode trazer CPF
+  function rotuloNaoClassificado(n) { return 'Documento não classificado ' + n; }
+
   function aClassificar(e) {
     return e.documentos.filter(function (d) { return d.itemId == null && !d.processando; });
   }
@@ -625,7 +628,7 @@
     checklist: checklist, progresso: progresso, pendencias: pendencias,
     linhasPendencias: linhasPendencias, aClassificar: aClassificar,
     totalPaginas: totalPaginas, girarPagina: girarPagina, tirarPagina: tirarPagina,
-    dividirDocumento: dividirDocumento, definirTipo: definirTipo
+    dividirDocumento: dividirDocumento, definirTipo: definirTipo, rotuloNaoClassificado: rotuloNaoClassificado
   };
 
   if (noNode) module.exports = API;

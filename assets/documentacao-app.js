@@ -43,6 +43,8 @@
 
   var fila = Arquivos.criarFila();
   var seqDoc = 0, seqArq = 0, emFila = 0, tokenPrevia = 0;
+  var geracaoPasta = 0;      // muda quando a pasta inteira e trocada; leitura de geracao antiga e descartada
+  var aguardandoLote = 0;    // arquivos de um lote que ainda nao entraram na pasta
   var cadeiaSenha = Promise.resolve();
   var cadeiaRetomada = Promise.resolve();
   var abridor = null;
@@ -93,7 +95,7 @@
       hojeISO: hoje(),
       tamanhoBytes: App.gerado ? App.gerado.bytes.length : Pdf.estimarBytes(App.estado.pasta, App.arquivos),
       excedeu: !!(App.gerado && App.gerado.excedeu),
-      gerando: App.gerando, erro: App.erroBaixar, baixado: !!App.mostrouSucesso && jaBaixado()
+      gerando: App.gerando, erro: App.erroBaixar, baixado: !!App.mostrouSucesso && jaBaixado(), lendo: qtdLendo()
     };
   }
 
@@ -189,6 +191,18 @@
     return App.estado.pasta.documentos.some(function (d) { return d.id === id; });
   }
 
+  function documentosLendo() {
+    return App.estado.pasta.documentos.filter(function (d) { return d.processando; });
+  }
+
+  function qtdLendo() { return aguardandoLote + documentosLendo().length; }
+
+  // a pasta inteira vai ser trocada: o que ainda esta na fila nao pode cair na pasta nova
+  function novaGeracao() {
+    geracaoPasta++;
+    documentosLendo().forEach(function (d) { fila.cancelar(d.id); });
+  }
+
   function erroDoArquivo(nome, codigo) {
     var m = Ui.mensagemErro(codigo, nome);
     App.avisos.push({ nome: nome, titulo: m.titulo, texto: m.texto, erro: true });
@@ -217,24 +231,27 @@
     });
   }
 
-  function aposSenha(file, errou) {
+  function aposSenha(file, errou, geracao) {
     cadeiaSenha = cadeiaSenha.then(function () { return pedirSenha(file, errou); }).then(function (senha) {
+      if (geracao !== geracaoPasta) return;
       if (senha) entrar(file, senha);
       else { erroDoArquivo(file.name, 'senha'); render(); }
     });
   }
 
-  function concluir(id, file, r, comSenha) {
-    emFila--;
+  function concluir(id, file, r, comSenha, geracao) {
+    emFila = Math.max(0, emFila - 1);
+    // a pasta foi trocada enquanto este arquivo era lido: o resultado nao pertence a pasta atual
+    if (geracao !== geracaoPasta) { limparArquivos(); return; }
     if (App.lendo) App.lendo.feitos++;
-    if (emFila <= 0) { emFila = 0; App.lendo = null; }
+    if (!documentosLendo().some(function (d) { return d.id !== id; })) App.lendo = null;
     var nome = file.name;
     if (!existeDoc(id)) { limparArquivos(); render(); return; }
     var pasta = Pasta.remover(App.estado.pasta, id);
 
     if (r.erro) {
       App.estado.pasta = pasta;
-      if (r.erro === 'senha') aposSenha(file, comSenha);
+      if (r.erro === 'senha') aposSenha(file, comSenha, geracao);
       else erroDoArquivo(nome, r.erro);
       limparArquivos(); render(); return;
     }
@@ -253,7 +270,7 @@
 
   // cada arquivo entra na fila na hora; a tela segue utilizavel enquanto o OCR roda
   function entrar(file, senha) {
-    var id = 'd' + (++seqDoc);
+    var id = 'd' + (++seqDoc), geracao = geracaoPasta;
     App.estado.pasta = Pasta.adicionarDocumento(App.estado.pasta, { id: id, nome: file.name, paginas: [], qualidade: [] });
     App.estado.baixado = false;
     emFila++;
@@ -264,14 +281,12 @@
       return file.arrayBuffer().then(function (buf) {
         return Arquivos.processar({ nome: file.name, bytes: new Uint8Array(buf), senha: senha }, deps(), hoje());
       });
-    }).then(function (r) { concluir(id, file, r, !!senha); }, function () {
-      concluir(id, file, { paginas: [], leitura: { tipo: null, confianca: 0, campos: {} }, qualidade: { problemas: [], mensagem: null }, erro: 'corrompido' }, !!senha);
+    }).then(function (r) { concluir(id, file, r, !!senha, geracao); }, function () {
+      concluir(id, file, { paginas: [], leitura: { tipo: null, confianca: 0, campos: {} }, qualidade: { problemas: [], mensagem: null }, erro: 'corrompido' }, !!senha, geracao);
     });
   }
 
   // ---------- retomada: PDF baixado por esta ferramenta ----------
-
-  function ehPdf(f) { return /\.pdf$/i.test(f.name || '') || f.type === 'application/pdf'; }
 
   // so aceita o que parece uma pasta; o conteudo vem de um arquivo, entao nada e confiado
   function estadoValido(e) {
@@ -281,13 +296,14 @@
   }
 
   function tentarRestaurar(file) {
-    if (!ehPdf(file)) return Promise.resolve(null);
+    if (!Arquivos.ehPdf(file)) return Promise.resolve(null);
     return file.arrayBuffer().then(function (buf) {
       return Pdf.restaurar(raiz.PDFLib, new Uint8Array(buf));
     }).then(function (r) { return r && estadoValido(r.estado) ? r : null; }, function () { return null; });
   }
 
   function aplicarRestauro(r) {
+    novaGeracao();
     App.estado.pasta = r.estado;
     Object.keys(r.arquivos || {}).forEach(function (k) { App.arquivos[k] = r.arquivos[k]; });
     // ids novos nunca colidem com os da pasta restaurada
@@ -352,10 +368,24 @@
   }
 
   function anexar(lista) {
-    var arquivos = Array.prototype.slice.call(lista || []);
-    arquivos.forEach(function (f) {
-      if (!ehPdf(f)) { entrar(f); return; }
-      cadeiaRetomada = cadeiaRetomada.then(function () { return tratarPdf(f, 'documentos'); }).catch(function () { entrar(f); });
+    var lote = Arquivos.separarLote(Array.prototype.slice.call(lista || []));
+    var geracao = geracaoPasta;
+    aguardandoLote += lote.pdfs.length + lote.outros.length;
+    function saiu(n) {
+      aguardandoLote = Math.max(0, aguardandoLote - n);
+      if (App.estado.tela === 'baixar') render();
+    }
+    lote.pdfs.forEach(function (f) {
+      cadeiaRetomada = cadeiaRetomada.then(function () {
+        if (geracao !== geracaoPasta) return; // "Montar outra pasta" no meio do lote
+        return tratarPdf(f, 'documentos').catch(function () { entrar(f); }).then(function () {
+          geracao = geracaoPasta; // este PDF pode ter restaurado a pasta: o resto do lote segue nela
+        });
+      }).then(function () { saiu(1); });
+    });
+    cadeiaRetomada = cadeiaRetomada.then(function () {
+      if (geracao === geracaoPasta) lote.outros.forEach(function (f) { entrar(f); });
+      saiu(lote.outros.length);
     });
   }
 
@@ -376,6 +406,7 @@
 
   // ---------- baixar ----------
 
+  // r.assinatura foi tirada antes de montar: edicoes feitas durante a montagem nao contam como baixadas
   function terminarDownload(r) {
     try {
       Nav.baixar(r.bytes, Pdf.nomeArquivo(App.estado.pasta));
@@ -385,15 +416,15 @@
     }
     App.gerado = null; App.erroBaixar = null;
     App.estado.baixado = true;
-    App.estado.assinatura = assinar();
+    App.estado.assinatura = r.assinatura;
     App.mostrouSucesso = true;
     render({ foco: true });
   }
 
   function gerar() {
-    if (App.gerando) return;
+    if (App.gerando || qtdLendo() > 0) return;
     if (App.gerado) { terminarDownload(App.gerado); return; }
-    var pasta = App.estado.pasta;
+    var pasta = App.estado.pasta, assinatura = assinar();
     var entrada = { estado: pasta, arquivos: App.arquivos, hojeISO: hoje(), incluirMapa: Pasta.pendencias(pasta, hoje()).length > 0 };
     App.gerando = true; App.erroBaixar = null;
     render();
@@ -401,6 +432,7 @@
       return Nav.recomprimir(pagina, nivel, App.arquivos);
     }).then(function (r) {
       App.gerando = false;
+      r.assinatura = assinatura;
       if (r.excedeu) { App.gerado = r; render(); return; }
       terminarDownload(r);
     }, function () {
@@ -411,6 +443,7 @@
   }
 
   function novaPasta() {
+    novaGeracao();
     App.estado = { tela: 'inicio', pasta: Pasta.novaPasta(configPadrao()), baixado: false, assinatura: null };
     App.arquivos = {}; App.avisos = []; App.lendo = null; App.gerado = null; App.erroBaixar = null; App.avisoInicio = null; App.mostrouSucesso = false;
     render({ foco: true });

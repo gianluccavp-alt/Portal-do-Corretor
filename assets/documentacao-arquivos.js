@@ -50,6 +50,18 @@
     return 'desconhecido';
   }
 
+  // ---------- lote ----------
+
+  function ehPdf(f) { return /\.pdf$/i.test(f.name || '') || f.type === 'application/pdf'; }
+
+  // PDF pode ser uma pasta salva: a decisao de retomar vem antes dos demais arquivos do lote
+  function separarLote(lista) {
+    return {
+      pdfs: lista.filter(ehPdf),
+      outros: lista.filter(function (f) { return !ehPdf(f); })
+    };
+  }
+
   // ---------- fila ----------
 
   function criarFila() {
@@ -272,6 +284,8 @@
   var API = {
     LIMITES: LIMITES,
     detectarTipo: detectarTipo,
+    ehPdf: ehPdf,
+    separarLote: separarLote,
     criarFila: criarFila,
     avaliarQualidade: avaliarQualidade,
     mensagemQualidade: mensagemQualidade,

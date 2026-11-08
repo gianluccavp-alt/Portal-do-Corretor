@@ -99,9 +99,16 @@
 
   // ---------- ordem dos documentos ----------
 
-  // entradas {doc, rotulo} na ordem do PDF; compartilhado so uma vez, "A classificar" por ultimo
+  // entradas {doc, rotulo} na ordem do PDF; compartilhado so uma vez, sem item por ultimo.
+  // Nenhum documento com paginas fica de fora, mesmo que o item dele nao exista no checklist
   function entradasOrdenadas(estado, hojeISO) {
-    var vistos = {}, lista = [];
+    var vistos = {}, lista = [], semItem = 0;
+    function semClassificar(d) {
+      if (vistos[d.id] || d.processando || !d.paginas || !d.paginas.length) return;
+      vistos[d.id] = 1;
+      semItem++;
+      lista.push({ doc: d, rotulo: Pasta.rotuloNaoClassificado(semItem) });
+    }
     Pasta.checklist(estado, hojeISO).forEach(function (g) {
       g.itens.forEach(function (it) {
         it.documentos.forEach(function (d) {
@@ -114,11 +121,8 @@
         });
       });
     });
-    Pasta.aClassificar(estado).forEach(function (d) {
-      if (vistos[d.id]) return;
-      vistos[d.id] = 1;
-      lista.push({ doc: d, rotulo: 'A classificar · ' + d.nome });
-    });
+    Pasta.aClassificar(estado).forEach(semClassificar);
+    estado.documentos.forEach(semClassificar);
     return lista;
   }
 
@@ -227,22 +231,29 @@
     return out;
   }
 
+  // o nome do arquivo pode trazer CPF ou telefone: no mapa vai sem digitos
+  function nomeSemDigitos(nome) {
+    var m = /^(.*?)(\.[A-Za-z]{2,5})?$/.exec(String(nome == null ? '' : nome));
+    var base = m[1].replace(/\d+/g, ' ').replace(/[\s.\-_]+/g, ' ').trim();
+    return (base || 'Documento') + (m[2] || '');
+  }
+
   // lista branca: so o que o Estado define entra no mapa; qualquer outra propriedade (texto lido, por exemplo) fica de fora
   function estadoParaMapa(estado) {
     var cfg = estado.config || {}, v = estado.venda || {};
     return {
       config: {
         modalidade: cfg.modalidade,
-        compradores: (cfg.compradores || []).map(function (c) { return { perfil: c.perfil, civil: c.civil }; })
+        compradores: (cfg.compradores || []).map(function (c) { return { perfil: c.perfil, civil: c.civil, fgts: c.fgts, informal: c.informal }; })
       },
       venda: { empreendimento: v.empreendimento || '', unidade: v.unidade || '', corretor: v.corretor || '' },
       compradores: estado.compradores.map(function (c) {
         return { dados: copiaJson(c.dados || {}), origem: soTexto(c.origem), origemDoc: soTexto(c.origemDoc) };
       }),
-      documentos: estado.documentos.map(function (d) {
+      documentos: estado.documentos.filter(function (d) { return !d.processando; }).map(function (d) {
         var l = d.leitura;
         return {
-          id: d.id, nome: d.nome,
+          id: d.id, nome: nomeSemDigitos(d.nome),
           paginas: (d.paginas || []).map(function (p) {
             return { formato: p.formato, indice: p.indice, rotacao: p.rotacao || 0, envolvida: !!p.envolvida, somenteImagem: !!p.somenteImagem };
           }),
@@ -280,7 +291,9 @@
           // a pagina ja leva a rotacao e o ajuste embutidos: nao gira nem recomprime de novo
           alvo.paginas.push({ arquivo: 'restaurado', formato: 'pdf', indice: nResumo + k, rotacao: 0, envolvida: true, somenteImagem: false });
         }
-        return { estado: estado, arquivos: { restaurado: bytes } };
+        // documento sem paginas (leitura interrompida) nao volta; reconfigurar anula item que nao existe mais
+        estado.documentos = estado.documentos.filter(function (d) { return !d.processando && d.paginas.length > 0; });
+        return { estado: Pasta.reconfigurar(estado, estado.config), arquivos: { restaurado: bytes } };
       } catch (e) {
         return null;
       }
@@ -560,6 +573,7 @@
         }
         return cachePdf[pag.arquivo].then(function (src) {
           var origem = src.getPage(pag.indice);
+          if (pag.envolvida) tirarRodape(src, origem); // pagina retomada e girada: so o conteudo e reembutido
           var dim = origem.getSize(), rot = origem.getRotation().angle;
           // pagina em branco (sem Contents) nao pode ser embutida: sai uma folha vazia do mesmo tamanho
           if (!origem.node.Contents()) return { obj: null, l: dim.width, a: dim.height, rot: rot, ehPdf: true };
@@ -570,7 +584,7 @@
       }
 
       function desenhaPagina(entrada, pag) {
-        if (pag.envolvida) return paginaEnvolvida(entrada, pag);
+        if (pag.envolvida && !norm(pag.rotacao)) return paginaEnvolvida(entrada, pag);
         var fonte = pag.formato === 'pdf' ? paginaPdf(pag) : imagem(pag);
         return fonte.then(function (f) {
           var R = norm(f.rot + (pag.rotacao || 0));
@@ -616,14 +630,16 @@
           return pdf.copyPages(src, [pag.indice]);
         }).then(function (cp) {
           var pg = cp[0];
-          tirarTexto(pdf, pg);
+          tirarRodape(pdf, pg);
           pdf.addPage(pg);
           rodapeDocumento(pg, entrada, pg.getSize().width);
         });
       }
 
-      // a pagina envolvida so tem o Do do conteudo e o texto do rodape: tirar os blocos BT..ET remove so o rodape
-      function tirarTexto(doc, pg) {
+      // a pagina envolvida so tem o Do do conteudo, o texto e a linha do rodape: tirar os blocos BT..ET e a linha remove so o rodape
+      var RE_LINHA_RODAPE = /\bq\s+[\d.]+ [\d.]+ [\d.]+ RG\s+[\d.]+ w\s+\[\] 0 d\s+[\d.]+ [\d.]+ m\s+[\d.]+ [\d.]+ m\s+[\d.]+ [\d.]+ l\s+S\s+Q\b/g;
+
+      function tirarRodape(doc, pg) {
         var ctx = doc.context, c = pg.node.Contents();
         if (!c) return;
         var refs = c instanceof PDFLib.PDFArray ? c.asArray() : [c];
@@ -634,10 +650,15 @@
           for (var i = 0; i < dados.length; i++) t += String.fromCharCode(dados[i]);
           return t;
         });
-        var limpo = partes.join('\n').replace(/\bBT\b[\s\S]*?\bET\b/g, '');
+        var limpo = partes.join('\n').replace(/\bBT\b[\s\S]*?\bET\b/g, '').replace(RE_LINHA_RODAPE, '');
         var out = new Uint8Array(limpo.length);
         for (var j = 0; j < limpo.length; j++) out[j] = limpo.charCodeAt(j) & 255;
+        // o conteudo antigo sairia no arquivo mesmo sem uso; tira do documento, com o rodape velho junto
+        var velhos = refs.filter(function (r) { return r instanceof PDFLib.PDFRef; });
+        var cru = pg.node.get(PDFLib.PDFName.of('Contents'));
+        if (cru instanceof PDFLib.PDFRef) velhos.push(cru);
         pg.node.set(PDFLib.PDFName.of('Contents'), ctx.register(ctx.flateStream(out)));
+        velhos.forEach(function (r) { ctx.delete(r); });
       }
 
       var seq = Promise.resolve();

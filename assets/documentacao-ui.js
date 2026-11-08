@@ -713,6 +713,10 @@
       '<p class="mini' + (excedeu ? ' dc-erro' : '') + '" style="margin-top:8px"' + (excedeu ? ' role="alert"' : '') + '>' + esc(nota) + '</p></div>';
   }
 
+  function textoLendo(n) {
+    return 'Ainda lendo ' + n + (n === 1 ? ' arquivo' : ' arquivos') + '. Espere terminar para gerar o PDF.';
+  }
+
   function telaBaixar(estado, opcoes) {
     var o = opcoes || {};
     var hojeISO = o.hojeISO || hojeISOPadrao();
@@ -740,9 +744,10 @@
       '<div>' + cabeca + '</div>' +
       cartaoTamanhoBaixar(o.tamanhoBytes || 0, excedeu) +
       (o.erro ? '<p class="dc-erro" role="alert">' + esc(o.erro) + '</p>' : '') +
+      (o.lendo ? '<p class="mini" role="status">' + esc(textoLendo(o.lendo)) + '</p>' : '') +
     '</div></div>' +
     '<div class="dc-pe dc-pe-linha dc-baixar-pe">' +
-      '<button type="button" class="pri" data-a="gerar"' + (o.gerando ? ' disabled aria-busy="true"' : '') + '>' + rotuloBtn + '</button>' +
+      '<button type="button" class="pri" data-a="gerar"' + (o.gerando ? ' disabled aria-busy="true"' : (o.lendo ? ' disabled' : '')) + '>' + rotuloBtn + '</button>' +
       (tem ? '<button type="button" class="sec" data-a="ir-docs"' + (o.gerando ? ' disabled' : '') + '>Voltar e resolver</button>'
            : '<button type="button" class="sec" data-a="voltar"' + (o.gerando ? ' disabled' : '') + '>Voltar ao resumo</button>') +
       '<p class="mini" style="text-align:center;flex:1 1 100%">Para continuar outro dia, é só reanexar este PDF. A pasta volta como estava.</p>' +
@@ -936,6 +941,7 @@
     pastaEmAndamento: pastaEmAndamento,
     decidirRetomada: decidirRetomada,
     mensagemErro: mensagemErro,
+    textoLendo: textoLendo,
     telaFerramentas: telaFerramentas,
     telaEmBreve: telaEmBreve
   };
