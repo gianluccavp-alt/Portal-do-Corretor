@@ -22,10 +22,10 @@
   var SEQUENCIA = ['inicio', 'tabela', 'compradores', 'documentos', 'resumo', 'baixar'];
   var MQ_DESK = '(min-width: 900px)';
 
-  var COMPRADOR_PADRAO = { perfil: 'assal', civil: 'solt', fgts: false };
+  var COMPRADOR_PADRAO = { perfil: 'assal', civil: 'solt', fgts: false, informal: false };
 
   function configPadrao() {
-    return { modalidade: 'direta', compradores: [{ perfil: 'assal', civil: 'solt', fgts: false }] };
+    return { modalidade: 'direta', compradores: [clonar(COMPRADOR_PADRAO)] };
   }
 
   var App = {
@@ -583,6 +583,8 @@
       var iso = dataParaISO(texto);
       if (!iso) { c.data = texto; c.erro = 'Digite uma data que já passou, como 25/10/2026.'; renderConferir(); return; }
       extra = { dataEmissao: iso };
+    } else if (Pasta.faltaData(App.estado.pasta, doc.id)) {
+      c.erro = 'Digite a data de emissão do documento, como 25/10/2026.'; renderConferir(); return;
     }
     App.estado.pasta = Pasta.confirmar(App.estado.pasta, doc.id, extra || {});
     fecharConferir(false);
@@ -952,6 +954,10 @@
     civil: function (el) {
       var i = indice(el), v = el.value || el.getAttribute('data-v');
       mudarConfig(function (c) { if (c.compradores[i]) c.compradores[i].civil = v; });
+    },
+    informal: function (el) {
+      var i = indice(el), v = el.getAttribute('data-v') === '1';
+      mudarConfig(function (c) { if (c.compradores[i]) c.compradores[i].informal = v; });
     },
     fgts: function (el) {
       var i = indice(el), v = el.getAttribute('data-v') === '1';

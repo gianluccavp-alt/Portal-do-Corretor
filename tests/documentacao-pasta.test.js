@@ -54,7 +54,7 @@ test('documento em leitura nao conta como anexado', () => { const e = P.adiciona
 test('extrato precisa cobrir o periodo', () => {
   const C = { modalidade: 'direta', compradores: [{ perfil: 'aut', civil: 'solt' }] };
   let e = com(P.novaPasta(C), 'x', 'extrato', { competencias: ['2026-09', '2026-10'] }); assert.equal(st(e, 'ren2'), 'duvida');
-  e = com(P.novaPasta(C), 'x', 'extrato', { competencias: ['2026-05', '2026-10'] }); assert.equal(st(e, 'ren2'), 'conferido');
+  e = com(P.novaPasta(C), 'x', 'extrato', { competencias: ['2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10'] }); assert.equal(st(e, 'ren2'), 'conferido');
 });
 test('FGTS exige todos os tipos', () => {
   const C = { modalidade: 'direta', compradores: [{ perfil: 'assal', civil: 'solt', fgts: true }] };
@@ -194,4 +194,84 @@ test('linhas de duvida de item feminino ou plural ficam sem artigo', () => {
   assert.ok(l.includes('Comprador 1: confirmar de qual comprador é: carteira de Trabalho'), l.join('|'));
   l = P.linhasPendencias(com(P.novaPasta({ modalidade: 'direta', compradores: [{ perfil: 'assal', civil: 'cas' }] }), 'c', 'cert_casamento', {}, 0.4), HOJE);
   assert.ok(l.includes('Comprador 1: confirmar: certidão de casamento'), l.join('|'));
+});
+
+// ---------- revisao final: regras de conferencia ----------
+const MESES6 = ['2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10'];
+const AUT = { modalidade: 'direta', compradores: [{ perfil: 'aut', civil: 'solt' }] };
+const ST_EXT = (e) => st(e, 'ren2');
+
+test('C3: extrato de janeiro e junho nao cobre 6 meses', () => {
+  const e = com(com(P.novaPasta(AUT), 'a', 'extrato', { competencias: ['2026-01'] }), 'b', 'extrato', { competencias: ['2026-06'] });
+  assert.equal(ST_EXT(e), 'duvida');
+});
+test('C3: 6 meses de 2023 nao contam', () => assert.equal(ST_EXT(com(P.novaPasta(AUT), 'a', 'extrato', { competencias: ['2023-01', '2023-02', '2023-03', '2023-04', '2023-05', '2023-06'] })), 'duvida'));
+test('C3: sequencia pode terminar ate 2 meses antes de hoje, nao 3', () => {
+  const seq = (fim) => { const o = []; for (let m = fim - 5; m <= fim; m++) o.push('2026-' + String(m).padStart(2, '0')); return o; };
+  assert.equal(ST_EXT(com(P.novaPasta(AUT), 'a', 'extrato', { competencias: seq(9) })), 'conferido');
+  assert.equal(ST_EXT(com(P.novaPasta(AUT), 'a', 'extrato', { competencias: seq(8) })), 'duvida');
+});
+test('C3: meses somam entre arquivos e um buraco reprova', () => {
+  let e = com(P.novaPasta(AUT), 'a', 'extrato', { competencias: MESES6.slice(0, 3) });
+  e = com(e, 'b', 'extrato', { competencias: MESES6.slice(3) });
+  assert.equal(ST_EXT(e), 'conferido');
+  const buraco = MESES6.filter(m => m !== '2026-08').concat('2026-04');
+  assert.equal(ST_EXT(com(P.novaPasta(AUT), 'a', 'extrato', { competencias: buraco })), 'duvida');
+});
+const SOLT = { modalidade: 'direta', compradores: [{ perfil: 'assal', civil: 'solt' }] };
+test('I1: so o cartao do CPF nao identifica, nem confirmado', () => {
+  let e = com(P.novaPasta(SOLT), 'a', 'cpf', { cpf: '529.982.247-25' });
+  assert.equal(st(e, 'id'), 'duvida');
+  assert.equal(st(P.confirmar(e, 'a', {}), 'id'), 'duvida');
+  e = com(e, 'b', 'cnh', { cpf: '529.982.247-25' });
+  assert.equal(st(e, 'id'), 'conferido');
+});
+test('I1: declaracao sozinha nao comprova residencia', () => {
+  let e = com(P.novaPasta(SOLT), 'a', 'decl_resid', { dataEmissao: '2026-11-01' });
+  assert.equal(st(e, 'resid'), 'duvida');
+  assert.equal(st(P.confirmar(e, 'a', {}), 'resid'), 'duvida');
+  e = com(e, 'b', 'resid', { dataEmissao: '2026-11-01' });
+  assert.equal(st(e, 'resid'), 'conferido');
+});
+test('I1: viuvo precisa da certidao de obito', () => {
+  const V = { modalidade: 'direta', compradores: [{ perfil: 'assal', civil: 'viu' }] };
+  let e = P.confirmar(com(P.novaPasta(V), 'a', 'cert_casamento', {}), 'a', {});
+  assert.equal(st(e, 'civil'), 'duvida');
+  e = P.confirmar(com(e, 'b', 'cert_obito', {}), 'b', {});
+  assert.equal(st(e, 'civil'), 'conferido');
+});
+test('I1: documento dos dois so vale no item do outro se o tipo servir', () => {
+  const D2 = { modalidade: 'direta', compradores: [{ perfil: 'assal', civil: 'solt' }, { perfil: 'emp', civil: 'solt' }] };
+  let e = com(P.novaPasta(D2), 'a', 'holerite', { competencias: ['2026-10'] });
+  e = P.mover(e, 'a', { itemId: '0:ren1', compradores: [0, 1] });
+  assert.equal(P.estadoItem(e, R.listarItens(e.config).find(i => i.id === '1:ren1'), HOJE).estado, 'falta');
+  let f = P.confirmar(com(P.novaPasta({ modalidade: 'direta', compradores: [{ perfil: 'assal', civil: 'cas' }, { perfil: 'assal', civil: 'solt' }] }), 'c', 'cert_casamento', {}), 'c', {});
+  assert.equal(P.estadoItem(f, R.listarItens(f.config).find(i => i.id === '1:civil'), HOJE).estado, 'falta');
+});
+test('I5: confirmar sem data nao resolve item com validade', () => {
+  const e = com(P.novaPasta(SOLT), 'a', 'resid', {});
+  assert.equal(P.faltaData(e, 'a'), true);
+  assert.equal(st(P.confirmar(e, 'a', {}), 'resid'), 'duvida');
+  const f = P.confirmar(e, 'a', { dataEmissao: '2026-11-01' });
+  assert.equal(P.faltaData(f, 'a'), false);
+  assert.equal(st(f, 'resid'), 'conferido');
+  assert.equal(P.faltaData(com(P.novaPasta(SOLT), 'b', 'cnh', {}), 'b'), false);
+});
+test('I6: a classificar conta como pendencia sem expor o nome do arquivo', () => {
+  let e = P.adicionarDocumento(P.novaPasta(SOLT), { id: 'x', nome: 'CPF 529.982.247-25.pdf', paginas: pag, qualidade: [] });
+  e = P.aplicarLeitura(e, 'x', { tipo: null, confianca: 0, campos: {} }, HOJE);
+  const p = P.pendencias(e, HOJE).filter(q => q.comprador == null);
+  assert.equal(p.length, 1);
+  assert.equal(p[0].titulo, 'Documento não classificado 1');
+  assert.equal(p[0].tipo, 'duvida');
+  const l = P.linhasPendencias(e, HOJE);
+  assert.ok(l.some(x => /^Documento não classificado 1/.test(x)), l.join('|'));
+  assert.equal(l.join('|').includes('529'), false);
+});
+test('definirTipo nao conta o proprio documento no item do FGTS', () => {
+  const C = { modalidade: 'direta', compradores: [{ perfil: 'assal', civil: 'solt', fgts: true }] };
+  let e = com(P.novaPasta(C), 'a', 'ctps', {});
+  assert.equal(e.documentos[0].itemId, '0:fgts');
+  e = P.definirTipo(e, 'a', 'ir', HOJE);
+  assert.equal(e.documentos[0].itemId, '0:fgts');
 });

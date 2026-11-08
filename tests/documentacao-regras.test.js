@@ -37,3 +37,16 @@ test('associativo por perfil: empresario com pro-labore e autonomo com extrato d
 test('FGTS vale por comprador e exige os tres', () => { const l = R.listarItens({ modalidade: 'direta', compradores: [{ perfil: 'assal', civil: 'cas', fgts: true }, { perfil: 'aut', civil: 'cas', fgts: false }] }); const f = l.filter(i => i.chave === 'fgts'); assert.equal(f.length, 1); assert.equal(f[0].comprador, 0); assert.equal(f[0].todosOsTipos, true); assert.deepEqual(f[0].tipos, ['ctps', 'fgts', 'ir']); });
 test('avisos gerais cobrem FID, exterior e estrangeiro', () => { const t = R.AVISOS_GERAIS.join(' '); for (const r of [/FID/, /exterior/, /juramentada/, /CPF válido/]) assert.match(t, r); });
 test('ids unicos com dois compradores', () => { const l = R.listarItens({ modalidade: 'invest', compradores: [{ perfil: 'pj', civil: 'cas' }, { perfil: 'emp', civil: 'cas' }] }); assert.equal(new Set(l.map(i => i.id)).size, l.length); });
+test('I1: viuvo exige certidao de casamento e de obito', () => { const c = ch(itens('direta', 'serv', 'viu'), 'civil'); assert.equal(c.todosOsTipos, true); assert.deepEqual(c.tipos, ['cert_casamento', 'cert_obito']); });
+test('I9: autonomo 100% informal na Direta fica so com os extratos', () => {
+  const l = R.listarItens({ modalidade: 'direta', compradores: [{ perfil: 'aut', civil: 'solt', informal: true }] });
+  assert.deepEqual(l.filter(i => i.grupo === 'financeiros').map(i => i.chave), ['ren2']);
+  assert.equal(ch(l, 'ren2').periodoMeses, 6);
+  assert.deepEqual(ch(l, 'ren2').tipos, ['extrato']);
+});
+test('I9: informal so vale para autonomo na Direta', () => {
+  const fin = (m, p) => R.listarItens({ modalidade: m, compradores: [{ perfil: p, civil: 'solt', informal: true }] }).filter(i => i.grupo === 'financeiros').length;
+  assert.equal(fin('direta', 'assal'), 2);
+  assert.equal(fin('invest', 'aut'), 1);
+  assert.equal(R.listarItens({ modalidade: 'direta', compradores: [{ perfil: 'aut', civil: 'solt', informal: false }] }).filter(i => i.grupo === 'financeiros').length, 2);
+});

@@ -169,6 +169,14 @@
     return '<div class="chips">' + chip(!c.fgts, 'fgts', ' data-i="' + i + '" data-v="0"', 'Não') + chip(!!c.fgts, 'fgts', ' data-i="' + i + '" data-v="1"', 'Sim') + '</div>';
   }
 
+  // pergunta so existe onde muda a lista: Autonomo na Tabela Direta
+  function perguntaInformal(estado, c, i, margem) {
+    if (estado.config.modalidade !== 'direta' || c.perfil !== 'aut') return '';
+    return '<p class="rot" style="margin:' + margem + 'px 0 8px">Renda 100% informal?</p><div class="chips">' +
+      chip(!c.informal, 'informal', ' data-i="' + i + '" data-v="0"', 'Não') +
+      chip(!!c.informal, 'informal', ' data-i="' + i + '" data-v="1"', 'Sim') + '</div>';
+  }
+
   function tilesPerfil(c, i, pequeno) {
     return Regras.PERFIS.map(function (p) {
       var on = p.id === c.perfil;
@@ -187,6 +195,7 @@
       '<h2 class="h3" style="font-size:18px">Comprador ' + (i + 1) + '</h2>' +
       '<p class="rot" style="margin:14px 0 8px">Como comprova a renda?</p>' +
       '<div class="dc-perfis">' + tilesPerfil(c, i, false) + '</div>' +
+      perguntaInformal(estado, c, i, 16) +
       '<p class="rot" style="margin:16px 0 8px">Estado civil</p>' +
       '<div class="chips">' + civis + '</div>' +
       '<p class="rot" style="margin:16px 0 8px">Vai usar FGTS na compra?</p>' + chipsFgts(c, i) +
@@ -217,6 +226,7 @@
       '<h3 class="h3">Comprador ' + (i + 1) + '</h3>' +
       '<p class="rot" style="margin:12px 0 8px">Como comprova a renda?</p>' +
       '<div class="dc-pilha" style="gap:8px">' + tilesPerfil(c, i, true) + '</div>' +
+      perguntaInformal(estado, c, i, 14) +
       '<div class="campo" style="margin-top:14px"><label for="c' + i + '-civil">Estado civil</label>' +
         '<select id="c' + i + '-civil" data-a="civil" data-i="' + i + '">' + civis + '</select></div>' +
       '<p class="rot" style="margin:14px 0 8px">Vai usar FGTS?</p>' + chipsFgts(c, i) +
@@ -448,7 +458,8 @@
             '<div class="card v-desk-b"><div style="display:flex;align-items:center;gap:14px">' + anel +
               '<div><h2 class="h2" style="font-size:22px">' + esc(titulo) + '</h2><p class="mini">' + faltam + (faltam === 1 ? ' item pendente' : ' itens pendentes') + '</p></div></div>' +
               '<button type="button" class="pri larga" data-a="avancar" style="margin-top:16px">Revisar resumo</button>' +
-              '<button type="button" class="gho larga" data-a="baixar" style="margin-top:4px">Baixar parcial para continuar depois</button></div>' +
+              '<button type="button" class="gho larga" data-a="baixar" style="margin-top:4px">Baixar parcial para continuar depois</button>' +
+              '<button type="button" class="gho larga" data-a="voltar" style="margin-top:4px">Trocar tabela ou compradores</button></div>' +
             cartaoTamanho(o.tamanhoBytes || 0) +
             '<div class="dc-priv">' + ico('cadeado', 32) + '<p class="mini">Tudo acontece no seu aparelho. Se fechar esta página sem baixar, a pasta se perde.</p></div>' +
           '</aside>' +
@@ -679,7 +690,7 @@
     var faltas = pend.filter(function (p) { return p.tipo === 'falta'; });
     var outras = pend.filter(function (p) { return p.tipo !== 'falta'; });
     var html = outras.map(function (p) {
-      var d = (dois ? 'Comprador ' + (p.comprador + 1) + ' · ' : '') + (p.motivo || '');
+      var d = (dois && p.comprador != null ? 'Comprador ' + (p.comprador + 1) + ' · ' : '') + (p.motivo || '');
       return '<button type="button" class="item" data-a="ir-docs">' + ico(iconeDoItem(estado, p.itemId), 36) +
         '<div class="item-c"><span class="item-t">' + esc(p.titulo) + '</span><span class="item-d">' + esc(d) + '</span></div>' + tag(chaveTag(p.tipo)) + '</button>';
     }).join('');
@@ -750,7 +761,7 @@
       '<button type="button" class="pri" data-a="gerar"' + (o.gerando ? ' disabled aria-busy="true"' : (o.lendo ? ' disabled' : '')) + '>' + rotuloBtn + '</button>' +
       (tem ? '<button type="button" class="sec" data-a="ir-docs"' + (o.gerando ? ' disabled' : '') + '>Voltar e resolver</button>'
            : '<button type="button" class="sec" data-a="voltar"' + (o.gerando ? ' disabled' : '') + '>Voltar ao resumo</button>') +
-      '<p class="mini" style="text-align:center;flex:1 1 100%">Para continuar outro dia, é só reanexar este PDF. A pasta volta como estava.</p>' +
+      (tem ? '<p class="mini" style="text-align:center;flex:1 1 100%">Para continuar outro dia, é só reanexar este PDF. A pasta volta como estava.</p>' : '') +
     '</div></section>';
   }
 

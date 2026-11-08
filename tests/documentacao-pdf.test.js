@@ -406,3 +406,12 @@ test('I4: linha do rodape nao acumula em geracoes', async () => {
   }
   assert.equal(await linhasDe(b), g1);
 });
+test('I6: indice e rodape usam o rotulo, nunca o nome do arquivo', async () => {
+  let e = P.adicionarDocumento(P.novaPasta(CFG), { id: 'x', nome: 'CPF 529.982.247-25.pdf', paginas: pagPdf('a', 1), qualidade: [] });
+  e = P.aplicarLeitura(e, 'x', { tipo: null, confianca: 0, campos: {} }, HOJE);
+  const d = await carregar(await D.montar(PDFLib, baseDe(e, { a: await criarPdf(1, 400, 600) })));
+  const hex = (t) => Buffer.from(t, 'latin1').toString('hex').toUpperCase();
+  const txt = todosOsConteudos(d);
+  assert.ok(txt.includes(hex('Documento não classificado 1')));
+  assert.equal(txt.includes(hex('529.982')), false);
+});

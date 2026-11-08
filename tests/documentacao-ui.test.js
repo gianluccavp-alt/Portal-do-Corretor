@@ -142,7 +142,7 @@ const pastaCompleta = (() => {
   e = comDoc(e, 'b', 'resid', { dataEmissao: '2026-10-10' });
   e = comDoc(e, 'c', 'holerite', { competencias: ['2026-10'] });
   e = comDoc(e, 'd2', 'holerite', { competencias: ['2026-09'] });
-  e = comDoc(e, 'x', 'extrato', { competencias: ['2026-05', '2026-10'] });
+  e = comDoc(e, 'x', 'extrato', { competencias: ['2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10'] });
   e = comDoc(e, 'n', 'cert_nascimento', {});
   return P.confirmar(e, 'n', {});
 })();
@@ -202,3 +202,26 @@ test('I3: com leitura em andamento o botao de gerar fica bloqueado e diz quantos
   assert.match(U.telaBaixar(pastaCompleta, { hojeISO: HOJE, tamanhoBytes: 1, lendo: 1 }), /Ainda lendo 1 arquivo\b/);
   assert.equal(/Ainda lendo/.test(U.telaBaixar(pastaCompleta, { hojeISO: HOJE, tamanhoBytes: 1 })), false);
 });
+
+test('I6: baixar lista o nao classificado sem o nome do arquivo', () => {
+  let e = P.adicionarDocumento(pastaCompleta, { id: 'q', nome: 'CPF 529.982.247-25.pdf', paginas: pagJ, qualidade: [] });
+  e = P.aplicarLeitura(e, 'q', { tipo: null, confianca: 0, campos: {} }, HOJE);
+  const h = U.telaBaixar(e, { hojeISO: HOJE, tamanhoBytes: 1 });
+  assert.match(h, /Documento não classificado 1/);
+  assert.equal(h.includes('529.982'), false);
+  assert.match(h, /Baixar mesmo assim/);
+});
+test('I7: frase de retomar so aparece quando o PDF leva o mapa', () => {
+  assert.equal(/reanexar este PDF/.test(U.telaBaixar(pastaCompleta, { hojeISO: HOJE, tamanhoBytes: 1 })), false);
+  assert.match(U.telaBaixar(P.novaPasta(CFG), { hojeISO: HOJE, tamanhoBytes: 1 }), /reanexar este PDF/);
+});
+const AUT_D = { modalidade: 'direta', compradores: [{ perfil: 'aut', civil: 'solt', fgts: false }] };
+test('I9: opcao informal aparece so para autonomo na Direta', () => {
+  for (const f of [U.telaCompradores, U.telaConfigurar]) {
+    assert.match(f(P.novaPasta(AUT_D)), /Renda 100% informal\?/);
+    assert.match(f(P.novaPasta(AUT_D)), /data-a="informal"/);
+    assert.equal(/Renda 100% informal\?/.test(f(P.novaPasta(CFG))), false);
+    assert.equal(/Renda 100% informal\?/.test(f(P.novaPasta({ ...AUT_D, modalidade: 'invest' }))), false);
+  }
+});
+test('I10: desktop tem caminho de volta para a configuracao', () => assert.match(U.telaDocumentos(P.novaPasta(CFG), opts), /data-a="voltar"[^>]*>Trocar tabela ou compradores/));

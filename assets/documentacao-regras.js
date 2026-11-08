@@ -47,7 +47,7 @@
     solt: { titulo: 'Certidão de nascimento', detalhe: 'Atualizada', tipos: ['cert_nascimento'] },
     cas: { titulo: 'Certidão de casamento', detalhe: 'Com pacto antenupcial, se houver', tipos: ['cert_casamento'] },
     div: { titulo: 'Certidão de casamento', detalhe: 'Com averbação do divórcio', tipos: ['cert_casamento'] },
-    viu: { titulo: 'Certidão de casamento', detalhe: 'Com certidão de óbito', tipos: ['cert_casamento', 'cert_obito'] },
+    viu: { titulo: 'Certidão de casamento', detalhe: 'Com certidão de óbito', tipos: ['cert_casamento', 'cert_obito'], todosOsTipos: true },
     uni: { titulo: 'Certidão de união estável', detalhe: 'No cadastro, informar como solteiro', tipos: ['cert_uniao'] }
   };
 
@@ -84,7 +84,7 @@
     ];
   }
 
-  function rendaTabela(modalidade, p) {
+  function rendaTabela(modalidade, p, informal) {
     var m = modalidade === 'direta' ? 6 : 3;
     if (p === 'serv') {
       return [renda('ren1', 'holerite', 'Último holerite', 'Só o mais recente', ['holerite'])];
@@ -102,6 +102,9 @@
           '6 meses de extratos PF ou Imposto de Renda', ['extrato', 'ir'], { periodoMeses: m })];
       }
       if (p === 'aut') {
+        if (informal) {
+          return [renda('ren2', 'extrato', '6 meses de extratos PF', 'Renda 100% informal, sem Imposto de Renda', ['extrato'], { periodoMeses: m })];
+        }
         return [
           renda('ren1', 'imposto', 'Imposto de Renda', 'Renda 100% informal dispensa o IR', ['ir']),
           renda('ren2', 'extrato', '6 meses de extratos PF', 'Conta em nome do cliente', ['extrato'], { periodoMeses: m })
@@ -150,7 +153,7 @@
       add('pessoais', { chave: 'id', icone: 'identidade', titulo: 'Documento de identificação',
         detalhe: 'RG e CPF, CNH, Passaporte ou RNE', tipos: TIPOS_ID.slice() });
       add('pessoais', { chave: 'civil', icone: 'alianca', titulo: civil.titulo, detalhe: civil.detalhe,
-        tipos: civil.tipos, confirmarAtualizada: true });
+        tipos: civil.tipos, todosOsTipos: civil.todosOsTipos, confirmarAtualizada: true });
       add('pessoais', { chave: 'resid', icone: 'casa', titulo: 'Comprovante de residência',
         detalhe: 'Em nome do titular, dos últimos 90 dias', tipos: ['resid', 'decl_resid'], validadeDias: 90 });
       if (cfg.modalidade === 'assoc') {
@@ -158,7 +161,7 @@
           detalhe: 'Páginas de identificação e contrato', tipos: ['ctps'] });
       }
 
-      var rendas = cfg.modalidade === 'assoc' ? rendaAssociativo(c.perfil) : rendaTabela(modalidade, c.perfil);
+      var rendas = cfg.modalidade === 'assoc' ? rendaAssociativo(c.perfil) : rendaTabela(modalidade, c.perfil, !!c.informal);
       rendas.forEach(function (r) { add('financeiros', r); });
 
       if (c.fgts) {

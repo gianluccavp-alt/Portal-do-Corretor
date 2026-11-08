@@ -16,6 +16,7 @@
   var TIPOS_HOLERITE = { holerite: 1, prolabore: 1 };
   var FEMININOS = { cnh: 1, ctps: 1, cert_nascimento: 1, cert_casamento: 1, cert_obito: 1, decl_resid: 1, simples: 1 };
   var MAX_ATRASO_HOLERITE = 2; // meses antes do mes atual
+  var MAX_ATRASO_EXTRATO = 2;  // a sequencia de extratos precisa terminar ate aqui
 
   // quais campos cada tipo de documento pode preencher no comprador
   var CAMPOS_POR_TIPO = {
@@ -353,7 +354,8 @@
     d.leitura.tipo = tipo || null;
     d.leitura.campos = {};
     d.confirmado = false;
-    if (!tipo) { d.itemId = null; d.compradores = []; return e; }
+    d.itemId = null; // o documento nao pode contar a si mesmo ao escolher o item
+    if (!tipo) { d.compradores = []; return e; }
     if (!d.compradores.length && e.compradores.length === 1) d.compradores = [0];
     var principal = d.compradores.length ? d.compradores[0] : 0;
     d.itemId = e.compradores.length ? sugerirItem(e, tipo, principal, hojeISO) : null;
@@ -365,6 +367,8 @@
   }
 
   // nunca usa o nome do arquivo, que pode trazer CPF
+  var MOTIVO_NAO_CLASSIFICADO = 'Diga o que é este documento ou tire da pasta.';
+
   function rotuloNaoClassificado(n) { return 'Documento não classificado ' + n; }
 
   function aClassificar(e) {
@@ -377,7 +381,7 @@
     return e.documentos.filter(function (d) {
       if (d.itemId == null || d.processando) return false;
       if (d.itemId === item.id) return true;
-      return chaveDoItem(d.itemId) === item.chave && contem(d.compradores, item.comprador);
+      return chaveDoItem(d.itemId) === item.chave && contem(d.compradores, item.comprador) && contem(item.tipos, tipoDe(d));
     });
   }
 
@@ -401,17 +405,27 @@
     return melhor;
   }
 
-  function cobertura(docs) {
-    var min = null, max = null;
+  // tamanho da maior sequencia de meses seguidos que termina perto de hoje
+  function mesesSeguidos(docs, hojeISO) {
+    var h = partesData(hojeISO);
+    if (!h) return 0;
+    var limite = h.a * 12 + (h.m - 1) - MAX_ATRASO_EXTRATO;
+    var vistos = {}, meses = [];
     docs.forEach(function (d) {
       (d.leitura ? d.leitura.competencias : []).forEach(function (c) {
         var m = mesesDe(c);
-        if (m == null) return;
-        if (min == null || m < min) min = m;
-        if (max == null || m > max) max = m;
+        if (m != null && !vistos[m]) { vistos[m] = 1; meses.push(m); }
       });
     });
-    return min == null ? 0 : max - min + 1;
+    meses.sort(function (a, b) { return a - b; });
+    var melhor = 0, ini = 0;
+    for (var i = 0; i < meses.length; i++) {
+      if (i === meses.length - 1 || meses[i + 1] !== meses[i] + 1) {
+        if (meses[i] >= limite) melhor = Math.max(melhor, i - ini + 1);
+        ini = i + 1;
+      }
+    }
+    return melhor;
   }
 
   function fmtCompetencia(c) {
@@ -471,7 +485,7 @@
     // 4. validade sem data
     if (item.validadeDias != null) {
       for (i = 0; i < docs.length; i++) {
-        if (!(docs[i].leitura && docs[i].leitura.dataEmissao) && !docs[i].confirmado) {
+        if (!(docs[i].leitura && docs[i].leitura.dataEmissao)) {
           return duvida('Não achei a data de emissão. Informe a data.', 'confirmar a data do ' + tituloMin);
         }
       }
@@ -492,7 +506,7 @@
       }
       var perOk = false;
       if (item.periodoMeses != null && extratos.length) {
-        perOk = extratos.some(function (x) { return x.confirmado; }) || cobertura(extratos) >= item.periodoMeses;
+        perOk = extratos.some(function (x) { return x.confirmado; }) || mesesSeguidos(extratos, hojeISO) >= item.periodoMeses;
       }
       if (!qtOk && !perOk) {
         if (outros.length && item.quantidade > 1) {
@@ -526,8 +540,12 @@
       }
     }
 
-    // 9. RG sem CPF
+    // 9. o cartao do CPF nao identifica sozinho; RG sem CPF
     if (item.chave === 'id') {
+      if (docs.every(function (x) { return tipoDe(x) === 'cpf'; })) {
+        return duvida('O CPF sozinho não identifica o cliente. Envie também RG, CNH ou outro documento com foto.',
+          'falta documento de identificação além do CPF');
+      }
       var cpfDigitado = Leitura.validarCpf(comp.dados.cpf);
       var temCpfDoc = docs.some(function (x) { return tipoDe(x) === 'cpf' || (x.leitura && x.leitura.temCpf); });
       for (i = 0; i < docs.length; i++) {
@@ -537,7 +555,13 @@
       }
     }
 
-    // 10. comprovante em outro nome
+    // 10. a declaracao complementa o comprovante, nao o substitui
+    if (contem(item.tipos, 'decl_resid') && docs.every(function (x) { return tipoDe(x) === 'decl_resid'; })) {
+      return duvida('A declaração não substitui o comprovante. Envie também o comprovante de residência.',
+        'falta o comprovante de residência além da declaração');
+    }
+
+    // 11. comprovante em outro nome
     if (contem(item.tipos, 'decl_resid') && !docs.some(function (x) { return tipoDe(x) === 'decl_resid'; })) {
       for (i = 0; i < docs.length; i++) {
         d = docs[i];
@@ -549,6 +573,14 @@
     }
 
     return resultado('conferido', '', '');
+  }
+
+  // item com validade precisa de uma data: confirmar sem ela nao resolve
+  function faltaData(e, docId) {
+    var d = buscarDoc(e, docId);
+    if (!d || d.itemId == null) return false;
+    var it = achar(listarItens(e), function (x) { return x.id === d.itemId; });
+    return !!it && it.validadeDias != null && !(d.leitura && d.leitura.dataEmissao);
   }
 
   function estadoItem(e, item, hojeISO) {
@@ -591,6 +623,9 @@
         lista.push({ comprador: it.comprador, itemId: it.id, titulo: it.titulo, tipo: r.estado, motivo: r.motivo });
       }
     });
+    aClassificar(e).forEach(function (d, n) {
+      lista.push({ comprador: null, itemId: null, titulo: rotuloNaoClassificado(n + 1), tipo: 'duvida', motivo: MOTIVO_NAO_CLASSIFICADO });
+    });
     return lista;
   }
 
@@ -618,6 +653,9 @@
       });
       if (faltas.length) linhas.push(prefixo + (faltas.length === 1 ? 'falta ' : 'faltam ') + juntar(faltas));
     });
+    aClassificar(e).forEach(function (d, n) {
+      linhas.push(rotuloNaoClassificado(n + 1) + ': ' + minusculaInicial(MOTIVO_NAO_CLASSIFICADO));
+    });
     return linhas;
   }
 
@@ -628,7 +666,8 @@
     checklist: checklist, progresso: progresso, pendencias: pendencias,
     linhasPendencias: linhasPendencias, aClassificar: aClassificar,
     totalPaginas: totalPaginas, girarPagina: girarPagina, tirarPagina: tirarPagina,
-    dividirDocumento: dividirDocumento, definirTipo: definirTipo, rotuloNaoClassificado: rotuloNaoClassificado
+    dividirDocumento: dividirDocumento, definirTipo: definirTipo, rotuloNaoClassificado: rotuloNaoClassificado,
+    faltaData: faltaData
   };
 
   if (noNode) module.exports = API;
