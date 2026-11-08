@@ -161,3 +161,137 @@ test('endereco de 90 caracteres quebra em 2 linhas sem reticencias (dois comprad
   const d = await carregar(await D.montar(PDFLib, baseDe(e, {})));
   assert.equal(d.getPageCount(), 1);
 });
+
+// ---------- Task 6: pasta parcial e limite de 10 MB ----------
+
+const { PDFName, PDFHexString } = PDFLib;
+
+// JPEG valido com lixo apos o EOI, so para atingir um tamanho em bytes
+function jpegDeTamanho(n) {
+  const out = new Uint8Array(Math.max(n, JPEG.length));
+  out.set(JPEG);
+  return out;
+}
+const jpegPequeno = JPEG;
+
+async function mkBase() {
+  const b = await prepara2();
+  return { ...b, incluirMapa: false };
+}
+
+async function mkBaseComTexto() {
+  const b = await mkBase();
+  const e = JSON.parse(JSON.stringify(b.estado));
+  e.texto = 'TEXTO-BRUTO-ESTADO';
+  e.compradores[0].texto = 'TEXTO-BRUTO-COMPRADOR';
+  e.documentos[0].textoOcr = 'TEXTO-BRUTO-DOC';
+  e.documentos[0].leitura.texto = 'TEXTO-BRUTO-LEITURA';
+  e.documentos[0].paginas[0].texto = 'TEXTO-BRUTO-PAGINA';
+  return { ...b, estado: e };
+}
+
+function baseGrandeImagem(n) {
+  let e = estadoCom({ nome: 'Marina Exemplo' });
+  e = com(e, 'g', 'cnh', pagJpg('g'), { cpf: '529.982.247-25' });
+  return baseDe(e, { g: jpegDeTamanho(n) });
+}
+
+async function baseMistaGrande() {
+  let e = estadoCom({ nome: 'Marina Exemplo' });
+  e = com(e, 'g', 'cnh', pagJpg('g'), { cpf: '529.982.247-25' });
+  e = com(e, 'p', 'resid', pagPdf('p', 1), { dataEmissao: '2026-10-10' });
+  return baseDe(e, { g: jpegDeTamanho(11 * 1048576), p: await criarPdf(1, 595, 842) });
+}
+
+const pdfComum = (n) => criarPdf(n, 595, 842);
+
+async function pdfComMapa(json) {
+  const d = await PDFLib.PDFDocument.create();
+  d.addPage([595, 842]);
+  d.catalog.set(PDFName.of('PortalDocCliente'), PDFHexString.fromText(json));
+  return new Uint8Array(await d.save());
+}
+
+test('mapa volta com a pasta inteira', async () => {
+  const base = await mkBase();
+  const r = await D.restaurar(PDFLib, await D.montar(PDFLib, { ...base, incluirMapa: true }));
+  assert.deepEqual(r.estado.config, base.estado.config);
+  assert.equal(r.estado.compradores[0].dados.nome, 'Marina Exemplo');
+  assert.equal(r.estado.documentos.length, base.estado.documentos.length);
+  assert.ok(r.estado.documentos[0].paginas[0].envolvida);
+});
+test('resumo nao volta como documento', async () => {
+  const base = await mkBase();
+  const r = await D.restaurar(PDFLib, await D.montar(PDFLib, { ...base, incluirMapa: true }));
+  const d = await D.montar(PDFLib, { estado: r.estado, arquivos: r.arquivos, hojeISO: HOJE, incluirMapa: false });
+  assert.equal((await carregar(d)).getPageCount(), (await carregar(await D.montar(PDFLib, { ...base, incluirMapa: false }))).getPageCount());
+});
+test('rodape nao acumula em duas geracoes', async () => {
+  const base = await mkBase();
+  let b = await D.montar(PDFLib, { ...base, incluirMapa: true });
+  const g1 = await contarBT((await carregar(b)).getPage(1));
+  assert.ok(g1 > 0);
+  for (let i = 0; i < 2; i++) {
+    const r = await D.restaurar(PDFLib, b);
+    b = await D.montar(PDFLib, { estado: r.estado, arquivos: r.arquivos, hojeISO: HOJE, incluirMapa: true });
+  }
+  assert.equal(await contarBT((await carregar(b)).getPage(1)), g1);
+});
+test('pagina restaurada nao encolhe', async () => {
+  const base = await mkBase();
+  const a = await D.montar(PDFLib, { ...base, incluirMapa: true });
+  const r = await D.restaurar(PDFLib, a);
+  const b = await D.montar(PDFLib, { estado: r.estado, arquivos: r.arquivos, hojeISO: HOJE, incluirMapa: false });
+  assert.deepEqual((await carregar(b)).getPage(1).getSize(), (await carregar(a)).getPage(1).getSize());
+});
+test('PDF comum nao restaura', async () => assert.equal(await D.restaurar(PDFLib, await pdfComum(1)), null));
+test('mapa corrompido e tratado como PDF comum', async () => assert.equal(await D.restaurar(PDFLib, await pdfComMapa('{quebrado')), null));
+test('mapa nao guarda texto lido', async () => {
+  const base = await mkBaseComTexto();
+  const bytes = await D.montar(PDFLib, { ...base, incluirMapa: true });
+  const r = await D.restaurar(PDFLib, bytes);
+  assert.equal(JSON.stringify(r.estado).includes('TEXTO-BRUTO'), false);
+  // nem no proprio mapa gravado
+  const d = await carregar(bytes);
+  assert.equal(d.catalog.lookup(PDFName.of('PortalDocCliente')).decodeText().includes('TEXTO-BRUTO'), false);
+});
+test('mapa guarda a leitura estruturada que o resumo usa', async () => {
+  const base = await mkBase();
+  const r = await D.restaurar(PDFLib, await D.montar(PDFLib, { ...base, incluirMapa: true }));
+  assert.deepEqual(r.estado.documentos[0].leitura, base.estado.documentos[0].leitura);
+  assert.deepEqual(r.estado.compradores[0].origemDoc, base.estado.compradores[0].origemDoc);
+  assert.deepEqual(r.estado.compradores[0].origem, base.estado.compradores[0].origem);
+});
+test('sem compressao quando ja cabe', async () => {
+  const base = await mkBase();
+  const r = await D.comprimirAteCaber(PDFLib, base, async () => { throw new Error('nao deveria'); });
+  assert.equal(r.nivel, null);
+  assert.equal(r.excedeu, false);
+});
+test('desce os niveis ate caber', async () => {
+  const niveis = [];
+  const base = baseGrandeImagem(11 * 1048576);
+  const r = await D.comprimirAteCaber(PDFLib, base, async (p, n) => { niveis.push(n); return jpegDeTamanho(n === 1 ? 1000 : 11 * 1048576); });
+  assert.equal(r.nivel, 1);
+  assert.equal(r.excedeu, false);
+  assert.deepEqual(niveis, [0, 1]);
+  assert.equal(base.arquivos.g.length, 11 * 1048576); // arquivos do chamador intactos
+});
+test('avisa quando nem o ultimo nivel cabe', async () => {
+  const r = await D.comprimirAteCaber(PDFLib, baseGrandeImagem(11 * 1048576), async () => jpegDeTamanho(11 * 1048576));
+  assert.equal(r.excedeu, true);
+  assert.equal(r.nivel, 2);
+  assert.ok(r.bytes.length > D.LIMITE_BYTES);
+});
+test('so recomprime paginas de imagem', async () => {
+  const vistos = [];
+  await D.comprimirAteCaber(PDFLib, await baseMistaGrande(), async (p) => { vistos.push(p); return jpegPequeno; });
+  assert.ok(vistos.length > 0);
+  assert.ok(vistos.every(p => p.somenteImagem));
+});
+test('niveis de compressao', () => assert.deepEqual(D.NIVEIS, [{ maxLado: 2000, q: 0.82 }, { maxLado: 1600, q: 0.72 }, { maxLado: 1300, q: 0.6 }]));
+test('estimarBytes soma arquivos distintos mais 2 KB por pagina', async () => {
+  const e = (await baseCom(3)).estado;
+  assert.equal(D.estimarBytes(e, { a: JPEG }), JPEG.length + 3 * 2048);
+});
+test('formatarMB', () => assert.equal(D.formatarMB(7130316), '6,8 MB'));

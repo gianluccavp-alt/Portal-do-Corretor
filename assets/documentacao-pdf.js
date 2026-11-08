@@ -214,6 +214,138 @@
     return linhas;
   }
 
+  // ---------- mapa da pasta (retomar pasta parcial) ----------
+
+  var NOME_MAPA = 'PortalDocCliente';
+  var NIVEIS = [{ maxLado: 2000, q: 0.82 }, { maxLado: 1600, q: 0.72 }, { maxLado: 1300, q: 0.6 }];
+
+  function copiaJson(v) { return v == null ? v : JSON.parse(JSON.stringify(v)); }
+
+  function soTexto(o) {
+    var out = {};
+    Object.keys(o || {}).forEach(function (k) { if (typeof o[k] === 'string') out[k] = o[k]; });
+    return out;
+  }
+
+  // lista branca: so o que o Estado define entra no mapa; qualquer outra propriedade (texto lido, por exemplo) fica de fora
+  function estadoParaMapa(estado) {
+    var cfg = estado.config || {}, v = estado.venda || {};
+    return {
+      config: {
+        modalidade: cfg.modalidade,
+        compradores: (cfg.compradores || []).map(function (c) { return { perfil: c.perfil, civil: c.civil }; })
+      },
+      venda: { empreendimento: v.empreendimento || '', unidade: v.unidade || '', corretor: v.corretor || '' },
+      compradores: estado.compradores.map(function (c) {
+        return { dados: copiaJson(c.dados || {}), origem: soTexto(c.origem), origemDoc: soTexto(c.origemDoc) };
+      }),
+      documentos: estado.documentos.map(function (d) {
+        var l = d.leitura;
+        return {
+          id: d.id, nome: d.nome,
+          paginas: (d.paginas || []).map(function (p) {
+            return { formato: p.formato, indice: p.indice, rotacao: p.rotacao || 0, envolvida: !!p.envolvida, somenteImagem: !!p.somenteImagem };
+          }),
+          itemId: d.itemId == null ? null : d.itemId,
+          compradores: (d.compradores || []).slice(),
+          leitura: l ? {
+            tipo: l.tipo, confianca: l.confianca, dataEmissao: l.dataEmissao,
+            competencias: (l.competencias || []).slice(), nomeLido: l.nomeLido, temCpf: !!l.temCpf,
+            campos: copiaJson(l.campos || {})
+          } : null,
+          confirmado: !!d.confirmado,
+          qualidade: copiaJson(d.qualidade || []),
+          processando: !!d.processando
+        };
+      })
+    };
+  }
+
+  // devolve {estado, arquivos} ou null se o PDF nao traz um mapa valido
+  function restaurar(PDFLib, bytes) {
+    return PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true }).then(function (doc) {
+      try {
+        var cru = doc.catalog.lookup(PDFLib.PDFName.of(NOME_MAPA));
+        if (!cru || typeof cru.decodeText !== 'function') return null;
+        var mapa = JSON.parse(cru.decodeText());
+        if (!mapa || mapa.v !== 1 || !mapa.estado || !Array.isArray(mapa.paginas) || !Array.isArray(mapa.estado.documentos)) return null;
+        var nResumo = doc.getPageCount() - mapa.paginas.length;
+        if (nResumo < 0) return null;
+        var porId = {};
+        var estado = mapa.estado;
+        estado.documentos.forEach(function (d) { porId[d.id] = d; d.paginas = []; });
+        for (var k = 0; k < mapa.paginas.length; k++) {
+          var alvo = porId[mapa.paginas[k].docId];
+          if (!alvo) return null;
+          // a pagina ja leva a rotacao e o ajuste embutidos: nao gira nem recomprime de novo
+          alvo.paginas.push({ arquivo: 'restaurado', formato: 'pdf', indice: nResumo + k, rotacao: 0, envolvida: true, somenteImagem: false });
+        }
+        return { estado: estado, arquivos: { restaurado: bytes } };
+      } catch (e) {
+        return null;
+      }
+    });
+  }
+
+  // ---------- limite de tamanho ----------
+
+  function estimarBytes(estado, arquivos) {
+    var vistos = {}, total = 0;
+    estado.documentos.forEach(function (d) {
+      d.paginas.forEach(function (p) {
+        total += 2048;
+        if (!vistos[p.arquivo]) {
+          vistos[p.arquivo] = 1;
+          total += arquivos[p.arquivo] ? arquivos[p.arquivo].length : 0;
+        }
+      });
+    });
+    return total;
+  }
+
+  function formatarMB(bytes) {
+    return (bytes / 1048576).toFixed(1).replace('.', ',') + ' MB';
+  }
+
+  // monta; se passar do limite, recomprime so as paginas de imagem, nivel a nivel, sempre a partir do original
+  function comprimirAteCaber(PDFLib, entrada, recomprimir) {
+    var original = entrada.arquivos || {};
+    return montar(PDFLib, entrada).then(function (bytes) {
+      if (bytes.length <= LIMITE_BYTES) return { bytes: bytes, nivel: null, excedeu: false };
+      var imagens = [], vistas = {};
+      entrada.estado.documentos.forEach(function (d) {
+        d.paginas.forEach(function (p) {
+          if (p.somenteImagem && !vistas[p.arquivo]) { vistas[p.arquivo] = 1; imagens.push(p); }
+        });
+      });
+      if (!imagens.length) return { bytes: bytes, nivel: null, excedeu: true };
+
+      function nivel(n) {
+        var trabalho = {};
+        Object.keys(original).forEach(function (k) { trabalho[k] = original[k]; });
+        var estado = copiaJson(entrada.estado);
+        var seq = Promise.resolve();
+        imagens.forEach(function (p) {
+          seq = seq.then(function () { return recomprimir(p, n); }).then(function (novo) { trabalho[p.arquivo] = novo; });
+        });
+        return seq.then(function () {
+          estado.documentos.forEach(function (d) {
+            d.paginas.forEach(function (p) { if (p.somenteImagem) p.formato = 'jpg'; });
+          });
+          var opcoes = {};
+          Object.keys(entrada).forEach(function (k) { opcoes[k] = entrada[k]; });
+          opcoes.estado = estado;
+          opcoes.arquivos = trabalho;
+          return montar(PDFLib, opcoes);
+        }).then(function (b) {
+          if (b.length <= LIMITE_BYTES || n === NIVEIS.length - 1) return { bytes: b, nivel: n, excedeu: b.length > LIMITE_BYTES };
+          return nivel(n + 1);
+        });
+      }
+      return nivel(0);
+    });
+  }
+
   // ---------- montagem ----------
 
   function montar(PDFLib, opcoes) {
@@ -431,6 +563,7 @@
       }
 
       function desenhaPagina(entrada, pag) {
+        if (pag.envolvida) return paginaEnvolvida(entrada, pag);
         var fonte = pag.formato === 'pdf' ? paginaPdf(pag) : imagem(pag);
         return fonte.then(function (f) {
           var R = norm(f.rot + (pag.rotacao || 0));
@@ -452,30 +585,76 @@
           } else {
             pg.drawImage(f.obj, { x: pos.x, y: pos.y, width: f.l * e, height: f.a * e, rotate: rotacao });
           }
-          numero += 1;
-          // rodape na largura desta pagina
-          var yR = 11, dir = 'Página ' + numero + ' de ' + total, Wp = tamPg[0];
-          pg.drawLine({ start: { x: MARGEM_X, y: FAIXA_RODAPE - 3 }, end: { x: Wp - MARGEM_X, y: FAIXA_RODAPE - 3 }, thickness: 0.5, color: cor(COR.linha) });
-          texto(pg, cortar(regular, 7, entrada.rotulo, Wp - 2 * MARGEM_X - largura(regular, 7, dir) - 12), MARGEM_X, yR, 7, regular, COR.cinzaClaro);
-          textoDireita(pg, dir, Wp - MARGEM_X, yR, 7, regular, COR.cinzaClaro);
+          rodapeDocumento(pg, entrada, tamPg[0]);
         });
       }
 
+      // rodape na largura desta pagina
+      function rodapeDocumento(pg, entrada, Wp) {
+        numero += 1;
+        var yR = 11, dir = 'Página ' + numero + ' de ' + total;
+        pg.drawLine({ start: { x: MARGEM_X, y: FAIXA_RODAPE - 3 }, end: { x: Wp - MARGEM_X, y: FAIXA_RODAPE - 3 }, thickness: 0.5, color: cor(COR.linha) });
+        texto(pg, cortar(regular, 7, entrada.rotulo, Wp - 2 * MARGEM_X - largura(regular, 7, dir) - 12), MARGEM_X, yR, 7, regular, COR.cinzaClaro);
+        textoDireita(pg, dir, Wp - MARGEM_X, yR, 7, regular, COR.cinzaClaro);
+      }
+
+      // pagina de uma geracao anterior: ja tem o ajuste e o rodape; copia, tira o texto do rodape antigo e escreve o novo
+      function paginaEnvolvida(entrada, pag) {
+        var bytes = arquivos[pag.arquivo];
+        if (!bytes) return Promise.reject(new Error('Arquivo ausente: ' + pag.arquivo));
+        if (!cachePdf[pag.arquivo]) {
+          cachePdf[pag.arquivo] = PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true });
+        }
+        return cachePdf[pag.arquivo].then(function (src) {
+          return pdf.copyPages(src, [pag.indice]);
+        }).then(function (cp) {
+          var pg = cp[0];
+          tirarTexto(pdf, pg);
+          pdf.addPage(pg);
+          rodapeDocumento(pg, entrada, pg.getSize().width);
+        });
+      }
+
+      // a pagina envolvida so tem o Do do conteudo e o texto do rodape: tirar os blocos BT..ET remove so o rodape
+      function tirarTexto(doc, pg) {
+        var ctx = doc.context, c = pg.node.Contents();
+        if (!c) return;
+        var refs = c instanceof PDFLib.PDFArray ? c.asArray() : [c];
+        var partes = refs.map(function (r) {
+          var s = ctx.lookup(r);
+          var dados = s instanceof PDFLib.PDFRawStream ? PDFLib.decodePDFRawStream(s).decode() : s.getUnencodedContents();
+          var t = '';
+          for (var i = 0; i < dados.length; i++) t += String.fromCharCode(dados[i]);
+          return t;
+        });
+        var limpo = partes.join('\n').replace(/\bBT\b[\s\S]*?\bET\b/g, '');
+        var out = new Uint8Array(limpo.length);
+        for (var j = 0; j < limpo.length; j++) out[j] = limpo.charCodeAt(j) & 255;
+        pg.node.set(PDFLib.PDFName.of('Contents'), ctx.register(ctx.flateStream(out)));
+      }
+
       var seq = Promise.resolve();
+      var mapaPaginas = [];
       entradas.forEach(function (entrada) {
-        entrada.doc.paginas.forEach(function (pag) {
-          seq = seq.then(function () { return desenhaPagina(entrada, pag); });
+        entrada.doc.paginas.forEach(function (pag, ip) {
+          seq = seq.then(function () { mapaPaginas.push({ docId: entrada.doc.id, indiceDoc: ip }); return desenhaPagina(entrada, pag); });
         });
       });
-      // incluirMapa: a escrita do mapa da pasta pertence a Task 6; aqui nunca e escrito
-      return seq.then(function () { return pdf.save(); });
+      return seq.then(function () {
+        if (opcoes.incluirMapa) {
+          var json = JSON.stringify({ v: 1, estado: estadoParaMapa(estado), paginas: mapaPaginas });
+          pdf.catalog.set(PDFLib.PDFName.of(NOME_MAPA), PDFLib.PDFHexString.fromText(json));
+        }
+        return pdf.save();
+      });
     }
   }
 
   var API = {
     A4: A4, FAIXA_RODAPE: FAIXA_RODAPE, LIMITE_BYTES: LIMITE_BYTES,
     seguroWinAnsi: seguroWinAnsi, nomeArquivo: nomeArquivo,
-    ordemDocumentos: ordemDocumentos, posicionar: posicionar, montar: montar, quebrarValor: quebrarValor
+    ordemDocumentos: ordemDocumentos, posicionar: posicionar, montar: montar, quebrarValor: quebrarValor,
+    NIVEIS: NIVEIS, restaurar: restaurar, comprimirAteCaber: comprimirAteCaber, estimarBytes: estimarBytes, formatarMB: formatarMB
   };
 
   if (noNode) module.exports = API;
