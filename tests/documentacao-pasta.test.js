@@ -109,3 +109,82 @@ test('confirmar nao decide o comprador', () => {
   assert.deepEqual(e.documentos[0].compradores, []);
   assert.equal(P.estadoItem(e, R.listarItens(e.config).find(i => i.id === '0:ren1'), HOJE).estado, 'duvida');
 });
+
+// ---------- tela de documentos: girar, tirar pagina, dividir, tipo ----------
+const P3 = [0, 1, 2].map(i => ({ arquivo: 'f', formato: 'pdf', indice: i, rotacao: 0, envolvida: false, somenteImagem: false }));
+const com3 = () => P.aplicarLeitura(P.adicionarDocumento(P.novaPasta(CFG), { id: 'm', nome: 'multi.pdf', paginas: P3, qualidade: [] }), 'm', { tipo: 'cnh', confianca: 0.9, campos: { cpf: '529.982.247-25' } }, HOJE);
+
+test('girar soma 90 graus e volta a zero depois de 360', () => {
+  let e = com3();
+  e = P.girarPagina(e, 'm', 1); assert.equal(e.documentos[0].paginas[1].rotacao, 90);
+  e = P.girarPagina(P.girarPagina(P.girarPagina(e, 'm', 1), 'm', 1), 'm', 1); assert.equal(e.documentos[0].paginas[1].rotacao, 0);
+  assert.equal(e.documentos[0].paginas[0].rotacao, 0);
+});
+test('tirar pagina remove so aquela', () => {
+  const e = P.tirarPagina(com3(), 'm', 1);
+  assert.deepEqual(e.documentos[0].paginas.map(p => p.indice), [0, 2]);
+});
+test('tirar a ultima pagina remove o documento e o que ele preencheu', () => {
+  let e = P.aplicarLeitura(P.adicionarDocumento(P.novaPasta(CFG), { id: 'u', nome: 'u.jpg', paginas: pag, qualidade: [] }), 'u', { tipo: 'cnh', confianca: 0.9, campos: { nome: 'LIDO' } }, HOJE);
+  assert.equal(e.compradores[0].dados.nome, 'LIDO');
+  e = P.tirarPagina(e, 'u', 0);
+  assert.equal(e.documentos.length, 0);
+  assert.equal(e.compradores[0].dados.nome, undefined);
+});
+test('dividir cria um documento a classificar com as paginas do corte em diante', () => {
+  const e = P.dividirDocumento(com3(), 'm', 1, 'm2');
+  assert.deepEqual(e.documentos.map(d => d.id), ['m', 'm2']);
+  assert.deepEqual(e.documentos[0].paginas.map(p => p.indice), [0]);
+  assert.deepEqual(e.documentos[1].paginas.map(p => p.indice), [1, 2]);
+  assert.equal(e.documentos[1].leitura.tipo, null);
+  assert.equal(e.documentos[1].itemId, null);
+  assert.equal(P.aClassificar(e).length, 1);
+  assert.equal(P.aClassificar(e)[0].id, 'm2');
+  assert.match(e.documentos[1].nome, /multi/);
+});
+test('dividir na primeira pagina ou alem da ultima nao muda nada', () => {
+  const e = com3();
+  assert.deepEqual(P.dividirDocumento(e, 'm', 0, 'x'), e);
+  assert.deepEqual(P.dividirDocumento(e, 'm', 3, 'x'), e);
+});
+test('girar, tirar e dividir nao mutam o estado recebido', () => {
+  const e = com3(), antes = JSON.stringify(e);
+  P.girarPagina(e, 'm', 0); P.tirarPagina(e, 'm', 0); P.dividirDocumento(e, 'm', 1, 'x');
+  assert.equal(JSON.stringify(e), antes);
+});
+test('total de paginas soma todos os documentos', () => assert.equal(P.totalPaginas(P.dividirDocumento(com3(), 'm', 1, 'm2')), 3));
+test('definirTipo troca o tipo e leva o documento ao item que aceita', () => {
+  let e = com(P.novaPasta(CFG), 'd', null, {}, 0);
+  assert.equal(P.aClassificar(e).length, 1);
+  e = P.definirTipo(e, 'd', 'resid', HOJE);
+  assert.equal(e.documentos[0].leitura.tipo, 'resid');
+  assert.equal(e.documentos[0].itemId, '0:resid');
+  assert.equal(P.aClassificar(e).length, 0);
+  e = P.definirTipo(e, 'd', null, HOJE);
+  assert.equal(e.documentos[0].itemId, null);
+});
+test('definirTipo com dois compradores mantem os compradores ja escolhidos', () => {
+  let e = com(P.novaPasta(DOIS), 'd', null, {}, 0);
+  e = P.mover(e, 'd', { itemId: null, compradores: [1] });
+  e = P.definirTipo(e, 'd', 'cnh', HOJE);
+  assert.deepEqual(e.documentos[0].compradores, [1]);
+  assert.equal(e.documentos[0].itemId, '1:id');
+});
+test('pergunta de comprador nao repete "documento de"', () => {
+  const l = P.linhasPendencias(com(P.novaPasta(DOIS), 'd', 'cnh', { cpf: '529.982.247-25' }), HOJE).join('|');
+  assert.match(l, /confirmar de qual comprador é o documento de identificação/);
+  assert.equal(/documento de documento/.test(l), false);
+});
+test('baixa confianca nao repete "documento de"', () => {
+  const l = P.linhasPendencias(com(P.novaPasta(CFG), 'd', 'cnh', {}, 0.4), HOJE).join('|');
+  assert.match(l, /confirmar documento de identificação/);
+  assert.equal(/documento de documento/.test(l), false);
+});
+test('com FGTS, ctps vai ao item do FGTS enquanto faltar esse tipo', () => {
+  const C = { modalidade: 'direta', compradores: [{ perfil: 'assal', civil: 'solt', fgts: true }] };
+  let e = com(P.novaPasta(C), 'a', 'ctps', {}); assert.equal(e.documentos[0].itemId, '0:fgts');
+  e = com(e, 'b', 'fgts', {}); assert.equal(e.documentos[1].itemId, '0:fgts');
+  e = com(e, 'c', 'ir', {}); assert.equal(e.documentos[2].itemId, '0:fgts');
+  e = com(e, 'd', 'ctps', {}); assert.equal(e.documentos[3].itemId, '0:id');
+});
+test('sem FGTS a ctps nao vai ao item do FGTS', () => assert.notEqual(com(P.novaPasta(CFG), 'a', 'ctps', {}).documentos[0].itemId, '0:fgts'));

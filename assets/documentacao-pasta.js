@@ -176,6 +176,9 @@
       return it.comprador === comprador && contem(it.tipos, tipo);
     });
     if (!candidatos.length) return null;
+    // quem usa FGTS: ctps, extrato do FGTS e IR vao primeiro ao item do FGTS enquanto faltar aquele tipo
+    var fgts = achar(candidatos, function (it) { return it.chave === 'fgts' && it.todosOsTipos; });
+    if (fgts && !docsDoItem(e, fgts).some(function (d) { return tipoDe(d) === tipo; })) return fgts.id;
     var dedicado = achar(candidatos, function (it) { return it.tipos.length === 1 && it.tipos[0] === tipo; });
     if (dedicado) return dedicado.id;
     var pendente = achar(candidatos, function (it) { return estadoItem(e, it, hojeISO).estado !== 'conferido'; });
@@ -301,6 +304,66 @@
     return e;
   }
 
+  function totalPaginas(e) {
+    var n = 0;
+    e.documentos.forEach(function (d) { n += d.paginas.length; });
+    return n;
+  }
+
+  function girarPagina(estado, docId, indice) {
+    var e = clonar(estado);
+    var d = buscarDoc(e, docId);
+    if (!d || !d.paginas[indice]) return e;
+    d.paginas[indice].rotacao = ((d.paginas[indice].rotacao || 0) + 90) % 360;
+    return e;
+  }
+
+  // sem paginas o documento deixa de existir (e desfaz o que ele preencheu)
+  function tirarPagina(estado, docId, indice) {
+    var e = clonar(estado);
+    var d = buscarDoc(e, docId);
+    if (!d || !d.paginas[indice]) return e;
+    if (d.paginas.length === 1) return remover(e, docId);
+    d.paginas.splice(indice, 1);
+    return e;
+  }
+
+  // as paginas de `indice` em diante viram um documento novo, sem tipo, logo apos o original
+  function dividirDocumento(estado, docId, indice, novoId) {
+    var e = clonar(estado);
+    var d = buscarDoc(e, docId);
+    if (!d || indice < 1 || indice >= d.paginas.length) return e;
+    var novo = {
+      id: novoId, nome: d.nome + ' (parte 2)', paginas: d.paginas.splice(indice),
+      itemId: null, compradores: [],
+      leitura: { tipo: null, confianca: 0, dataEmissao: null, competencias: [], nomeLido: null, temCpf: false, campos: {} },
+      confirmado: false, qualidade: [], processando: false
+    };
+    e.documentos.splice(e.documentos.indexOf(d) + 1, 0, novo);
+    return e;
+  }
+
+  // o corretor diz o que o documento e; mantem os compradores escolhidos e leva ao item que aceita o tipo
+  function definirTipo(estado, docId, tipo, hojeISO) {
+    var e = clonar(estado);
+    var d = buscarDoc(e, docId);
+    if (!d) return e;
+    d.compradores.forEach(function (i) { limparDados(e, i, d.id); });
+    if (!d.leitura) d.leitura = { tipo: null, confianca: 0, dataEmissao: null, competencias: [], nomeLido: null, temCpf: false, campos: {} };
+    d.leitura.tipo = tipo || null;
+    d.leitura.campos = {};
+    d.confirmado = false;
+    if (!tipo) { d.itemId = null; d.compradores = []; return e; }
+    if (!d.compradores.length && e.compradores.length === 1) d.compradores = [0];
+    var principal = d.compradores.length ? d.compradores[0] : 0;
+    d.itemId = e.compradores.length ? sugerirItem(e, tipo, principal, hojeISO) : null;
+    if (TIPOS_COMPARTILHADOS[tipo]) {
+      d.compradores = [];
+      for (var i = 0; i < e.compradores.length; i++) d.compradores.push(i);
+    }
+    return e;
+  }
+
   function aClassificar(e) {
     return e.documentos.filter(function (d) { return d.itemId == null && !d.processando; });
   }
@@ -382,7 +445,7 @@
       var conf = d.leitura ? d.leitura.confianca : 0;
       if (conf < Leitura.LIMIAR_SEGURO && !d.confirmado) {
         return duvida('Não deu para ter certeza do documento. Confira e confirme.',
-          'confirmar o documento de ' + tituloMin);
+          'confirmar ' + tituloMin);
       }
     }
     // 2. comprador indefinido
@@ -390,7 +453,7 @@
       for (i = 0; i < docs.length; i++) {
         if (!docs[i].compradores.length) {
           return duvida('Confirme de qual comprador é este documento.',
-            'confirmar de qual comprador é o documento de ' + tituloMin);
+            'confirmar de qual comprador é o ' + tituloMin);
         }
       }
     }
@@ -560,7 +623,9 @@
     aplicarLeitura: aplicarLeitura, mover: mover, confirmar: confirmar, remover: remover,
     editarCampo: editarCampo, editarVenda: editarVenda, estadoItem: estadoItem,
     checklist: checklist, progresso: progresso, pendencias: pendencias,
-    linhasPendencias: linhasPendencias, aClassificar: aClassificar
+    linhasPendencias: linhasPendencias, aClassificar: aClassificar,
+    totalPaginas: totalPaginas, girarPagina: girarPagina, tirarPagina: tirarPagina,
+    dividirDocumento: dividirDocumento, definirTipo: definirTipo
   };
 
   if (noNode) module.exports = API;

@@ -260,6 +260,66 @@
     });
   }
 
+  // ---------- previa de pagina (conferencia) ----------
+
+  var LADO_PREVIA = 1100;
+  var previaPdf = null; // {chave, doc}: um unico PDF aberto por vez, para trocar de pagina sem reabrir
+
+  function liberarPrevia() {
+    var p = previaPdf;
+    previaPdf = null;
+    if (p) p.doc.then(function (d) { try { if (d.loadingTask) d.loadingTask.destroy(); } catch (e) { /* so libera memoria */ } }, function () {});
+  }
+
+  function docDaPrevia(chave, bytes) {
+    if (!previaPdf || previaPdf.chave !== chave) {
+      liberarPrevia();
+      previaPdf = {
+        chave: chave,
+        doc: pdfjs().then(function (m) {
+          return m.getDocument({ data: bytes.slice(), wasmUrl: url('assets/vendor/pdfjs/wasm/'), isEvalSupported: false }).promise;
+        })
+      };
+      previaPdf.doc.catch(function () { previaPdf = null; });
+    }
+    return previaPdf.doc;
+  }
+
+  function girarCanvas(canvas, graus) {
+    graus = ((graus % 360) + 360) % 360;
+    if (!graus) return canvas;
+    var troca = graus === 90 || graus === 270;
+    var c = novoCanvas(troca ? canvas.height : canvas.width, troca ? canvas.width : canvas.height);
+    var ctx = c.getContext('2d');
+    ctx.translate(c.width / 2, c.height / 2);
+    ctx.rotate(graus * Math.PI / 180);
+    ctx.drawImage(canvas, -canvas.width / 2, -canvas.height / 2);
+    return c;
+  }
+
+  // pagina da pasta -> URL blob: de uma imagem JPEG com a rotacao ja aplicada; quem chama revoga a URL
+  function previaPagina(pagina, bytes) {
+    var origem;
+    if (pagina.formato === 'pdf') {
+      origem = docDaPrevia(pagina.arquivo, bytes).then(function (doc) { return renderizarPagina(doc, pagina.indice, LADO_PREVIA); });
+    } else {
+      origem = raiz.createImageBitmap(new Blob([bytes]), { imageOrientation: 'from-image' }).then(function (bmp) {
+        var c = bitmapParaCanvas(bmp, LADO_PREVIA);
+        if (bmp.close) bmp.close();
+        return c;
+      });
+    }
+    return origem.then(function (c) {
+      var g = girarCanvas(c, pagina.rotacao || 0);
+      return new Promise(function (resolve, reject) {
+        g.toBlob(function (blob) {
+          if (!blob) return reject(new Error('previa'));
+          resolve(URL.createObjectURL(blob));
+        }, 'image/jpeg', 0.85);
+      });
+    });
+  }
+
   raiz.DocNavegador = {
     normalizarImagem: normalizarImagem,
     abrirPdf: abrirPdf,
@@ -268,6 +328,8 @@
     cancelarOcr: encerrarOcr,
     carregarScript: carregarScript,
     baixar: baixar,
-    recomprimir: recomprimir
+    recomprimir: recomprimir,
+    previaPagina: previaPagina,
+    liberarPrevia: liberarPrevia
   };
 })(this);

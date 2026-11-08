@@ -10,7 +10,12 @@
 
   var Pasta = raiz.DocPasta;
   var Ui = raiz.DocUi;
-  var Morph = raiz.FinanciamentoUI.morph;
+  var Fin = raiz.FinanciamentoUI;
+  var Morph = Fin.morph;
+  var Arquivos = raiz.DocArquivos;
+  var Regras = raiz.DocRegras;
+  var Pdf = raiz.DocPdf;
+  var Nav = raiz.DocNavegador;
 
   var TELAS = ['inicio', 'tabela', 'compradores', 'documentos', 'resumo', 'baixar', 'ferramentas'];
   var SEQUENCIA = ['inicio', 'tabela', 'compradores', 'documentos', 'resumo', 'baixar'];
@@ -24,10 +29,18 @@
 
   var App = {
     estado: { tela: 'inicio', pasta: Pasta.novaPasta(configPadrao()), baixado: false },
-    arquivos: {} // id do documento -> arquivo original, so em memoria
+    arquivos: {}, // id do arquivo -> bytes originais, so em memoria
+    avisos: [],   // qualidade e erros por arquivo, ate o corretor dispensar
+    lendo: null,  // {feitos, total} do lote em leitura
+    conferindo: null // {docId, pagina, previaUrl, previaErro, erro, data, info}
   };
 
-  var elMain, elPasso, elBarra;
+  var fila = Arquivos.criarFila();
+  var seqDoc = 0, seqArq = 0, emFila = 0, tokenPrevia = 0;
+  var cadeiaSenha = Promise.resolve();
+  var abridor = null;
+
+  var elMain, elPasso, elBarra, elConf;
 
   function desktop() { return !!(raiz.matchMedia && raiz.matchMedia(MQ_DESK).matches); }
 
@@ -43,7 +56,21 @@
       if (desktop()) return Ui.telaConfigurar(p);
       return tela === 'tabela' ? Ui.telaTabela(p) : Ui.telaCompradores(p);
     }
+    if (tela === 'documentos') return Ui.telaDocumentos(p, opcoesDocumentos());
     return Ui.telaEmBreve(tela);
+  }
+
+  function hoje() {
+    var d = new Date();
+    var m = d.getMonth() + 1, dia = d.getDate();
+    return d.getFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (dia < 10 ? '0' : '') + dia;
+  }
+
+  function opcoesDocumentos() {
+    return {
+      hojeISO: hoje(), avisos: App.avisos, lendo: App.lendo,
+      tamanhoBytes: Pdf.estimarBytes(App.estado.pasta, App.arquivos)
+    };
   }
 
   function progresso(tela) {
@@ -66,6 +93,7 @@
   function render(opcoes) {
     var tela = App.estado.tela;
     Morph(elMain, conteudo(tela), { suave: !!(opcoes && opcoes.suave) });
+    renderConferir();
     atualizarTopo();
     if (opcoes && opcoes.foco) {
       raiz.scrollTo(0, 0);
@@ -76,6 +104,7 @@
 
   function ir(tela) {
     if (!telaValida(tela)) return;
+    if (App.conferindo) fecharConferir(true);
     App.estado.tela = tela;
     render({ foco: true, suave: true });
   }
@@ -98,9 +127,354 @@
 
   function indice(el) { return parseInt(el.getAttribute('data-i'), 10) || 0; }
 
+
+  // ---------- anexos: fila de leitura, erros e senha ----------
+
+  function deps() {
+    return {
+      normalizarImagem: Nav.normalizarImagem, abrirPdf: Nav.abrirPdf, converter: Nav.converter,
+      ocr: Nav.ocr, cancelarOcr: Nav.cancelarOcr,
+      registrarArquivo: function (bytes) { var id = 'a' + (++seqArq); App.arquivos[id] = bytes; return id; }
+    };
+  }
+
+  function idsEmUso() {
+    var uso = {};
+    App.estado.pasta.documentos.forEach(function (d) { d.paginas.forEach(function (p) { uso[p.arquivo] = 1; }); });
+    return uso;
+  }
+
+  // so quando nada esta sendo lido: arquivos registrados pela leitura em andamento ainda nao constam nas paginas
+  function limparArquivos() {
+    if (emFila > 0) return;
+    var uso = idsEmUso();
+    Object.keys(App.arquivos).forEach(function (id) { if (!uso[id]) delete App.arquivos[id]; });
+  }
+
+  function existeDoc(id) {
+    return App.estado.pasta.documentos.some(function (d) { return d.id === id; });
+  }
+
+  function erroDoArquivo(nome, codigo) {
+    var m = Ui.mensagemErro(codigo, nome);
+    App.avisos.push({ nome: nome, titulo: m.titulo, texto: m.texto, erro: true });
+  }
+
+  function pedirSenha(file, errou) {
+    return new Promise(function (resolve) {
+      var digitada = '';
+      Fin.miniPopup({
+        titulo: errou ? 'Senha incorreta' : 'Arquivo com senha',
+        desc: Ui.esc(file.name) + (errou ? ': essa senha não abriu o arquivo. Tente de novo.' : ' está protegido. Digite a senha para abrir.'),
+        corpo: '<label class="fz-lab" for="dc-senha">Senha do arquivo</label><div class="fz-input"><input id="dc-senha" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></div>',
+        confirmar: 'Abrir',
+        aoConfirmar: function (raizPopup) {
+          digitada = raizPopup.querySelector('#dc-senha').value;
+          if (!digitada) return 'Digite a senha para abrir o arquivo.';
+        }
+      });
+      var veu = document.body.lastElementChild;
+      var obs = new MutationObserver(function () {
+        if (document.body.contains(veu)) return;
+        obs.disconnect();
+        resolve(digitada);
+      });
+      obs.observe(document.body, { childList: true });
+    });
+  }
+
+  function aposSenha(file, errou) {
+    cadeiaSenha = cadeiaSenha.then(function () { return pedirSenha(file, errou); }).then(function (senha) {
+      if (senha) entrar(file, senha);
+      else { erroDoArquivo(file.name, 'senha'); render(); }
+    });
+  }
+
+  function concluir(id, file, r, comSenha) {
+    emFila--;
+    if (App.lendo) App.lendo.feitos++;
+    if (emFila <= 0) { emFila = 0; App.lendo = null; }
+    var nome = file.name;
+    if (!existeDoc(id)) { limparArquivos(); render(); return; }
+    var pasta = Pasta.remover(App.estado.pasta, id);
+
+    if (r.erro) {
+      App.estado.pasta = pasta;
+      if (r.erro === 'senha') aposSenha(file, comSenha);
+      else erroDoArquivo(nome, r.erro);
+      limparArquivos(); render(); return;
+    }
+    if (Pasta.totalPaginas(pasta) + r.paginas.length > Arquivos.LIMITES.paginasPorPasta) {
+      App.estado.pasta = pasta;
+      erroDoArquivo(nome, 'paginas');
+      limparArquivos(); render(); return;
+    }
+    pasta = Pasta.adicionarDocumento(pasta, { id: id, nome: nome, paginas: r.paginas, qualidade: r.qualidade.problemas });
+    App.estado.pasta = Pasta.aplicarLeitura(pasta, id, r.leitura, hoje());
+    if (r.qualidade.mensagem) {
+      App.avisos.push({ nome: nome, titulo: r.qualidade.mensagem.titulo, texto: r.qualidade.mensagem.texto });
+    }
+    limparArquivos(); render();
+  }
+
+  // cada arquivo entra na fila na hora; a tela segue utilizavel enquanto o OCR roda
+  function entrar(file, senha) {
+    var id = 'd' + (++seqDoc);
+    App.estado.pasta = Pasta.adicionarDocumento(App.estado.pasta, { id: id, nome: file.name, paginas: [], qualidade: [] });
+    App.estado.baixado = false;
+    emFila++;
+    App.lendo = App.lendo || { feitos: 0, total: 0 };
+    App.lendo.total++;
+    render();
+    fila.adicionar(id, function () {
+      return file.arrayBuffer().then(function (buf) {
+        return Arquivos.processar({ nome: file.name, bytes: new Uint8Array(buf), senha: senha }, deps(), hoje());
+      });
+    }).then(function (r) { concluir(id, file, r, !!senha); }, function () {
+      concluir(id, file, { paginas: [], leitura: { tipo: null, confianca: 0, campos: {} }, qualidade: { problemas: [], mensagem: null }, erro: 'corrompido' }, !!senha);
+    });
+  }
+
+  function anexar(lista) {
+    var arquivos = Array.prototype.slice.call(lista || []);
+    arquivos.forEach(function (f) { entrar(f); });
+  }
+
+  // ---------- conferir documento ----------
+
+  function docAtual() {
+    var c = App.conferindo;
+    if (!c) return null;
+    var lista = App.estado.pasta.documentos;
+    for (var i = 0; i < lista.length; i++) { if (lista[i].id === c.docId) return lista[i]; }
+    return null;
+  }
+
+  function renderConferir() {
+    if (!elConf) return;
+    var doc = docAtual();
+    if (!App.conferindo || !doc) {
+      if (App.conferindo && !doc) { fecharConferir(false); return; }
+      if (elConf.firstChild) Morph(elConf, '');
+      return;
+    }
+    var c = App.conferindo;
+    Morph(elConf, Ui.conferir(doc, App.estado.pasta, {
+      pagina: c.pagina, previaUrl: c.previaUrl, previaErro: c.previaErro, erro: c.erro, data: c.data, info: c.info, hojeISO: hoje()
+    }));
+  }
+
+  function soltarPrevia() {
+    var c = App.conferindo;
+    tokenPrevia++;
+    if (c && c.previaUrl) { URL.revokeObjectURL(c.previaUrl); c.previaUrl = null; }
+  }
+
+  function carregarPrevia() {
+    var c = App.conferindo, doc = docAtual();
+    if (!c || !doc) return;
+    soltarPrevia();
+    c.previaErro = false;
+    var pagina = doc.paginas[c.pagina];
+    renderConferir();
+    if (!pagina || !App.arquivos[pagina.arquivo]) return;
+    var meu = tokenPrevia;
+    Nav.previaPagina(pagina, App.arquivos[pagina.arquivo]).then(function (u) {
+      if (meu !== tokenPrevia || !App.conferindo) { URL.revokeObjectURL(u); return; }
+      App.conferindo.previaUrl = u;
+      renderConferir();
+    }, function () {
+      if (meu !== tokenPrevia || !App.conferindo) return;
+      App.conferindo.previaErro = true;
+      renderConferir();
+    });
+  }
+
+  function abrirConferir(docId, origem) {
+    if (!App.conferindo) abridor = origem ? origem.getAttribute('data-d') : null;
+    soltarPrevia();
+    App.conferindo = { docId: docId, pagina: 0, previaUrl: null, previaErro: false, erro: null, data: null, info: null };
+    elMain.inert = true;
+    document.getElementById('dc-top').inert = true;
+    document.body.style.overflow = 'hidden';
+    renderConferir();
+    var t = elConf.querySelector('#dc-conf-t');
+    if (t) t.focus({ preventScroll: true });
+    carregarPrevia();
+  }
+
+  function fecharConferir(semFoco) {
+    if (!App.conferindo) return;
+    soltarPrevia();
+    Nav.liberarPrevia();
+    App.conferindo = null;
+    elMain.inert = false;
+    document.getElementById('dc-top').inert = false;
+    document.body.style.overflow = '';
+    Morph(elConf, '');
+    limparArquivos();
+    if (semFoco) return;
+    render();
+    var volta = abridor ? elMain.querySelector('[data-a="abrir"][data-d="' + abridor + '"]') : null;
+    var alvo = volta || elMain.querySelector('#dc-drop') || elMain.querySelector('h1');
+    if (alvo) alvo.focus({ preventScroll: true });
+  }
+
+  function itemAlvo(doc, compradores) {
+    var tipo = doc.leitura ? doc.leitura.tipo : null;
+    if (!tipo || !compradores.length) return null;
+    var chaveAtual = doc.itemId ? String(doc.itemId).split(':').slice(1).join(':') : '';
+    var itens = Regras.listarItens(App.estado.pasta.config).filter(function (it) { return it.comprador === compradores[0]; });
+    var alvo = null;
+    itens.forEach(function (it) { if (!alvo && chaveAtual && it.chave === chaveAtual && it.tipos.indexOf(tipo) >= 0) alvo = it; });
+    itens.forEach(function (it) { if (!alvo && it.tipos.indexOf(tipo) >= 0) alvo = it; });
+    return alvo ? alvo.id : null;
+  }
+
+  function dataParaISO(txt) {
+    var m = /^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/.exec(String(txt || '').trim());
+    if (!m) return null;
+    var d = +m[1], mes = +m[2], a = +m[3];
+    var dt = new Date(a, mes - 1, d);
+    if (dt.getFullYear() !== a || dt.getMonth() !== mes - 1 || dt.getDate() !== d) return null;
+    var iso = a + '-' + (mes < 10 ? '0' : '') + mes + '-' + (d < 10 ? '0' : '') + d;
+    return iso > hoje() ? null : iso;
+  }
+
+  function alterar(fn) {
+    fn();
+    if (App.conferindo) { App.conferindo.erro = null; App.conferindo.info = null; }
+    render();
+  }
+
+  function confirmarDoc() {
+    var doc = docAtual(), c = App.conferindo;
+    if (!doc) return;
+    var tipo = doc.leitura ? doc.leitura.tipo : null;
+    var campo = elConf.querySelector('#dc-data');
+    var texto = campo ? campo.value.trim() : '';
+    var extra = null;
+    if (!tipo) { c.erro = 'Escolha o tipo do documento antes de confirmar.'; renderConferir(); return; }
+    if (App.estado.pasta.compradores.length > 1 && !doc.compradores.length) { c.erro = 'Escolha de quem é o documento.'; renderConferir(); return; }
+    if (texto) {
+      var iso = dataParaISO(texto);
+      if (!iso) { c.data = texto; c.erro = 'Digite uma data que já passou, como 25/10/2026.'; renderConferir(); return; }
+      extra = { dataEmissao: iso };
+    }
+    App.estado.pasta = Pasta.confirmar(App.estado.pasta, doc.id, extra || {});
+    fecharConferir(false);
+  }
+
+  function aoMudarConferir(ev) {
+    var el = ev.target, doc = docAtual();
+    if (!doc || !el || el.id !== 'dc-tipo') return;
+    alterar(function () {
+      App.estado.pasta = Pasta.definirTipo(App.estado.pasta, doc.id, el.value || null, hoje());
+    });
+  }
+
+  function aoDigitarConferir(ev) {
+    if (App.conferindo && ev.target && ev.target.id === 'dc-data') App.conferindo.data = ev.target.value;
+  }
+
+  var ACOES_CONF = {
+    'fechar-conf': function () { fecharConferir(false); },
+    'confirmar': confirmarDoc,
+    'remover-doc': function () {
+      var doc = docAtual();
+      if (!doc) return;
+      App.estado.pasta = Pasta.remover(App.estado.pasta, doc.id);
+      fecharConferir(false);
+    },
+    'pag-ant': function () { if (App.conferindo.pagina > 0) { App.conferindo.pagina--; App.conferindo.info = null; carregarPrevia(); } },
+    'pag-prox': function () {
+      var doc = docAtual();
+      if (doc && App.conferindo.pagina < doc.paginas.length - 1) { App.conferindo.pagina++; App.conferindo.info = null; carregarPrevia(); }
+    },
+    'girar': function () {
+      var doc = docAtual();
+      if (!doc) return;
+      App.estado.pasta = Pasta.girarPagina(App.estado.pasta, doc.id, App.conferindo.pagina);
+      App.conferindo.info = null;
+      carregarPrevia();
+    },
+    'tirar': function () {
+      var doc = docAtual();
+      if (!doc) return;
+      App.estado.pasta = Pasta.tirarPagina(App.estado.pasta, doc.id, App.conferindo.pagina);
+      var depois = docAtual();
+      if (!depois) { fecharConferir(false); return; }
+      App.conferindo.pagina = Math.min(App.conferindo.pagina, depois.paginas.length - 1);
+      App.conferindo.info = 'Página tirada da pasta.';
+      render();
+      carregarPrevia();
+    },
+    'dividir': function () {
+      var doc = docAtual(), c = App.conferindo;
+      if (!doc || c.pagina < 1) return;
+      App.estado.pasta = Pasta.dividirDocumento(App.estado.pasta, doc.id, c.pagina, 'd' + (++seqDoc));
+      c.pagina = Math.min(c.pagina, docAtual().paginas.length - 1);
+      c.info = 'Dividido: as páginas seguintes foram para "A classificar".';
+      render();
+      carregarPrevia();
+    },
+    'dono': function (el) {
+      var doc = docAtual();
+      if (!doc) return;
+      var v = el.getAttribute('data-v'), n = App.estado.pasta.compradores.length, cs = [];
+      if (v === 'todos') { for (var i = 0; i < n; i++) cs.push(i); } else cs = [parseInt(v, 10) || 0];
+      alterar(function () {
+        App.estado.pasta = Pasta.mover(App.estado.pasta, doc.id, { itemId: itemAlvo(doc, cs), compradores: cs });
+      });
+    }
+  };
+
+  function aoClicarConferir(ev) {
+    if (ev.target === ev.target.closest('.dc-modal-fundo') && ev.target.getAttribute('data-a') === 'fundo') { fecharConferir(false); return; }
+    var el = ev.target.closest && ev.target.closest('[data-a]');
+    if (!el || el.disabled || el.tagName === 'SELECT') return;
+    var a = el.getAttribute('data-a');
+    if (a === 'abrir') { abrirConferir(el.getAttribute('data-d'), null); return; }
+    var f = ACOES_CONF[a];
+    if (f) f(el);
+  }
+
+  function aoTeclar(ev) {
+    if (!App.conferindo) return;
+    if (ev.key === 'Escape') { ev.preventDefault(); fecharConferir(false); }
+    else if (ev.key === 'Enter' && ev.target && ev.target.id === 'dc-data') { ev.preventDefault(); confirmarDoc(); }
+  }
+
+  // arrastar e soltar: fora da area o navegador abriria o arquivo no lugar da pagina
+  function temArquivos(ev) {
+    var t = ev.dataTransfer && ev.dataTransfer.types;
+    return !!t && Array.prototype.indexOf.call(t, 'Files') >= 0;
+  }
+  function aoArrastar(ev) {
+    if (!temArquivos(ev)) return;
+    ev.preventDefault();
+    var drop = elMain.querySelector('#dc-drop');
+    if (drop && App.estado.tela === 'documentos') drop.classList.toggle('arrastando', ev.type === 'dragover');
+  }
+  function aoSoltar(ev) {
+    if (!temArquivos(ev)) return;
+    ev.preventDefault();
+    var drop = elMain.querySelector('#dc-drop');
+    if (drop) drop.classList.remove('arrastando');
+    if (App.estado.tela === 'documentos' && !App.conferindo) anexar(ev.dataTransfer.files);
+  }
+
   var ACOES = {
     comecar: function () { ir('tabela'); },
     continuar: function () { ir('documentos'); },
+    anexar: function () { var i = elMain.querySelector('#dc-arquivo'); if (i) i.click(); },
+    abrir: function (el) { abrirConferir(el.getAttribute('data-d'), el); },
+    'usar-assim': function (el) {
+      var i = parseInt(el.getAttribute('data-i'), 10);
+      if (i >= 0 && i < App.avisos.length) App.avisos.splice(i, 1);
+      render();
+    },
+    baixar: function () { ir('baixar'); },
     ferramentas: function () { ir('ferramentas'); },
     voltar: function () { ir(anterior(App.estado.tela)); },
     sair: function () { ir('inicio'); },
@@ -141,6 +515,7 @@
 
   function aoMudar(ev) {
     var el = ev.target;
+    if (el && el.id === 'dc-arquivo') { var lista = el.files; anexar(lista); el.value = ''; return; }
     if (!el || el.tagName !== 'SELECT' || !el.getAttribute('data-a')) return;
     var f = ACOES[el.getAttribute('data-a')];
     if (f) f(el);
@@ -155,11 +530,21 @@
     elMain = document.getElementById('dc-main');
     elPasso = document.getElementById('dc-passo');
     elBarra = document.getElementById('dc-barra-p');
+    elConf = document.getElementById('dc-conferir');
     if (!elMain) return;
 
     elMain.addEventListener('click', aoClicar);
     elMain.addEventListener('change', aoMudar);
     document.getElementById('dc-top').addEventListener('click', aoClicar);
+    if (elConf) {
+      elConf.addEventListener('click', aoClicarConferir);
+      elConf.addEventListener('change', aoMudarConferir);
+      elConf.addEventListener('input', aoDigitarConferir);
+    }
+    document.addEventListener('keydown', aoTeclar);
+    raiz.addEventListener('dragover', aoArrastar);
+    raiz.addEventListener('dragleave', aoArrastar);
+    raiz.addEventListener('drop', aoSoltar);
 
     if (raiz.matchMedia) {
       var mq = raiz.matchMedia(MQ_DESK);
