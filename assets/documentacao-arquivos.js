@@ -16,6 +16,7 @@
   var LIMITES = { arquivoBytes: 41943040, paginasPorPasta: 150 };
   var OCR_PAGINAS = 2;
   var OCR_TIMEOUT_MS = 60000;
+  var OCR_PARTIDA_MS = 180000; // baixar motor e idioma pode demorar no celular: conta a parte
   var CONFIANCA_BOA = 0.6;
 
   // ---------- tipo pelos bytes ----------
@@ -48,6 +49,13 @@
       return m ? m[1].toLowerCase() : 'desconhecido';
     }
     return 'desconhecido';
+  }
+
+  // ---------- texto do pdf.js ----------
+
+  // o pdf.js marca o fim de cada linha em hasEOL; sem isso a leitura por rotulo nao acha inicio de linha
+  function textoDosItens(itens) {
+    return itens.map(function (it) { return it.str + (it.hasEOL ? '\n' : ' '); }).join('');
   }
 
   // ---------- lote ----------
@@ -99,7 +107,8 @@
   // ---------- qualidade ----------
 
   // media de cinza, variancia do Laplaciano (nitidez) e menor lado
-  function avaliarQualidade(img) {
+  // pagina de PDF e branca de proposito: "muito brilho" so vale para foto
+  function avaliarQualidade(img, opcoes) {
     var l = img.largura, a = img.altura, c = img.cinza, out = [];
     if (Math.min(l, a) < 700) out.push('pequena');
     if (!c || !c.length || l < 3 || a < 3) return out;
@@ -108,7 +117,7 @@
     for (var i = 0; i < n; i++) soma += c[i];
     var media = soma / n;
     if (media < 70) out.push('escura');
-    else if (media > 235) out.push('estourada');
+    else if (media > 235 && !(opcoes && opcoes.paginaPdf)) out.push('estourada');
 
     var linhas = Math.min(a, Math.floor(c.length / l));
     var s = 0, s2 = 0, k = 0;
@@ -170,22 +179,36 @@
     return r;
   }
 
-  // falha ou tempo esgotado viram texto vazio; no tempo esgotado o trabalho e cancelado (deps.cancelarOcr)
-  // para nao deixar o reconhecimento preso no mesmo worker e travar as paginas seguintes
-  function ocrSeguro(deps, jpeg) {
-    var ms = deps.tempoOcrMs || OCR_TIMEOUT_MS;
+  // devolve {ok, valor}; nunca rejeita. Ao esgotar o tempo chama aoEsgotar e devolve ok=false
+  function comTempo(trabalho, ms, aoEsgotar) {
     return new Promise(function (resolve) {
       var fim = false;
       var t = setTimeout(function () {
         if (fim) return;
         fim = true;
-        try { if (deps.cancelarOcr) deps.cancelarOcr(); } catch (e) { /* cancelar e melhor esforco */ }
-        resolve('');
+        try { aoEsgotar(); } catch (e) { /* cancelar e melhor esforco */ }
+        resolve({ ok: false });
       }, ms);
-      function acabar(v) { if (fim) return; fim = true; clearTimeout(t); resolve(v); }
+      function acabar(ok, v) { if (fim) return; fim = true; clearTimeout(t); resolve({ ok: ok, valor: v }); }
       try {
-        Promise.resolve(deps.ocr(jpeg)).then(function (x) { acabar(String(x || '')); }, function () { acabar(''); });
-      } catch (e) { acabar(''); }
+        Promise.resolve(trabalho()).then(function (x) { acabar(true, x); }, function () { acabar(false); });
+      } catch (e) { acabar(false); }
+    });
+  }
+
+  // falha ou tempo esgotado viram texto vazio; no tempo esgotado o trabalho e cancelado (deps.cancelarOcr)
+  // para nao deixar o reconhecimento preso no mesmo worker e travar as paginas seguintes.
+  // A partida do worker tem tempo proprio: o limite de reconhecimento so comeca com ele pronto
+  function ocrSeguro(deps, jpeg) {
+    function cancelar() { if (deps.cancelarOcr) deps.cancelarOcr(); }
+    var partida = deps.prepararOcr
+      ? comTempo(function () { return deps.prepararOcr(); }, deps.tempoPartidaMs || OCR_PARTIDA_MS, cancelar)
+      : Promise.resolve({ ok: true });
+    return partida.then(function (p) {
+      if (!p.ok) return '';
+      return comTempo(function () { return deps.ocr(jpeg); }, deps.tempoOcrMs || OCR_TIMEOUT_MS, cancelar).then(function (r) {
+        return r.ok ? String(r.valor || '') : '';
+      });
     });
   }
 
@@ -195,9 +218,9 @@
     return { tipo: cl.tipo, confianca: cl.confianca, campos: campos };
   }
 
-  function fechar(entrada, paginas, textos, imagemParaQualidade, hojeISO) {
+  function fechar(entrada, paginas, textos, imagemParaQualidade, hojeISO, opcoesQualidade) {
     var leitura = ler(textos.join('\n'), hojeISO);
-    var problemas = imagemParaQualidade ? avaliarQualidade(imagemParaQualidade) : [];
+    var problemas = imagemParaQualidade ? avaliarQualidade(imagemParaQualidade, opcoesQualidade) : [];
     var corte = !!(imagemParaQualidade && leitura.tipo && leitura.confianca >= CONFIANCA_BOA && !camposEsperados(leitura.tipo, leitura.campos));
     return resultado(null, {
       paginas: paginas,
@@ -217,8 +240,15 @@
   }
 
   function processarPdf(entrada, bytes, deps, hojeISO) {
+    var aberto = null;
+    function liberar() {
+      try { if (aberto && aberto.fechar) aberto.fechar(); } catch (e) { /* so libera memoria */ }
+      aberto = null;
+    }
     return Promise.resolve().then(function () { return deps.abrirPdf(bytes, entrada.senha); }).then(function (pdf) {
-      var n = Math.min(pdf.paginas, LIMITES.paginasPorPasta);
+      aberto = pdf;
+      if (pdf.paginas > LIMITES.paginasPorPasta) return resultado('paginas');
+      var n = pdf.paginas;
       var raster = !!pdf.criptografado;
       var idPdf = raster ? null : deps.registrarArquivo(bytes);
       var paginas = [], textos = [], semTexto = [], seq = Promise.resolve();
@@ -258,11 +288,11 @@
         return Promise.resolve(pdf.cinza(primeiraImagem)).catch(function () { return null; });
       }).then(function (cinza) {
         imagemQualidade = cinza;
-        return fechar(entrada, paginas, textos, imagemQualidade, hojeISO);
+        return fechar(entrada, paginas, textos, imagemQualidade, hojeISO, { paginaPdf: true });
       });
     }).catch(function (e) {
       return resultado(e && (e.codigo === 'senha' || e.name === 'PasswordException') ? 'senha' : 'corrompido');
-    });
+    }).then(function (r) { liberar(); return r; });
   }
 
   function processar(entrada, deps, hojeISO) {
@@ -284,6 +314,7 @@
   var API = {
     LIMITES: LIMITES,
     detectarTipo: detectarTipo,
+    textoDosItens: textoDosItens,
     ehPdf: ehPdf,
     separarLote: separarLote,
     criarFila: criarFila,

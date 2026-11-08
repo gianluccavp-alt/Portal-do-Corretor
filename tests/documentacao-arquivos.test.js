@@ -195,3 +195,69 @@ test('C2: no lote os PDFs vem antes dos demais arquivos', () => {
   const a = { name: 'a.jpg', type: 'image/jpeg' }, c = { name: 'c.PDF', type: '' }, d = { name: 'd', type: 'application/pdf' }, e = { name: 'e.docx', type: '' };
   assert.deepEqual(A.separarLote([a, c, e, d]), { pdfs: [c, d], outros: [a, e] });
 });
+
+// ---------- revisao final: leitura ----------
+test('I2: texto do pdf.js respeita o fim de linha', () => {
+  const t = A.textoDosItens([{ str: 'Nome:', hasEOL: false }, { str: 'MARIA', hasEOL: true }, { str: 'Endereco', hasEOL: false }]);
+  assert.equal(t.split('\n')[0].trim(), 'Nome: MARIA');
+  assert.equal(t.split('\n')[1].trim(), 'Endereco');
+});
+function depsContaFechar(o) {
+  const d = depsPdfAberto(o);
+  const antes = d.abrirPdf;
+  d.fechou = 0;
+  d.abrirPdf = async () => { const p = await antes(); p.fechar = () => { d.fechou++; }; if (o && o.mexer) o.mexer(p); return p; };
+  return d;
+}
+test('I8: documento do pdf.js e fechado ao terminar', async () => {
+  const d = depsContaFechar({ texto: 'CARTEIRA NACIONAL DE HABILITACAO' });
+  await A.processar(entradaPdf, d, HOJE);
+  assert.equal(d.fechou, 1);
+});
+test('I8: documento e fechado tambem na falha', async () => {
+  const d = depsContaFechar({ criptografado: true, mexer: (p) => { p.renderizar = async () => { throw new Error('sem memoria'); }; } });
+  const r = await A.processar(entradaPdf, d, HOJE);
+  assert.equal(r.erro, 'corrompido');
+  assert.equal(d.fechou, 1);
+});
+test('I8: navegador destroi a tarefa do pdf.js', () => {
+  const src = fs.readFileSync(path.join(__dirname, '../assets/documentacao-navegador.js'), 'utf8');
+  assert.ok(src.includes('fechar:'));
+  assert.ok(/tarefa\.destroy\(\)/.test(src));
+});
+test('M1: PDF acima do limite de paginas e recusado inteiro', async () => {
+  const d = depsContaFechar({ paginas: A.LIMITES.paginasPorPasta + 1 });
+  const r = await A.processar(entradaPdf, d, HOJE);
+  assert.equal(r.erro, 'paginas');
+  assert.deepEqual(r.paginas, []);
+  assert.deepEqual(d.mapa, {});
+  assert.equal(d.fechou, 1);
+});
+test('I11: pagina branca de PDF nao acusa muito brilho; foto acusa', async () => {
+  const d = depsContaFechar({ paginas: 1, mexer: (p) => { p.cinza = async () => img(250, 'liso'); } });
+  const r = await A.processar(entradaPdf, d, HOJE);
+  assert.equal(r.qualidade.problemas.includes('estourada'), false);
+  const foto = depsBase({ normalizarImagem: async () => Object.assign({ bytes: JPEG_FAKE }, img(250, 'liso')), ocr: async () => '' });
+  assert.ok((await A.processar(entradaJpg, foto, HOJE)).qualidade.problemas.includes('estourada'));
+});
+test('M4: partida lenta do OCR nao consome o tempo limite', async () => {
+  let cancelou = 0;
+  const deps = depsImagem({ ocr: async () => 'CARTEIRA NACIONAL DE HABILITACAO' });
+  deps.tempoOcrMs = 15;
+  deps.prepararOcr = () => new Promise(r => setTimeout(r, 50));
+  deps.cancelarOcr = () => { cancelou++; };
+  const r = await A.processar(entradaJpg, deps, HOJE);
+  assert.equal(cancelou, 0);
+  assert.equal(r.leitura.tipo, 'cnh');
+});
+test('M4: partida travada cancela e o documento segue', async () => {
+  let cancelou = 0, ocr = 0;
+  const deps = depsImagem({ ocr: async () => { ocr++; return ''; } });
+  deps.tempoPartidaMs = 15;
+  deps.prepararOcr = () => new Promise(() => {});
+  deps.cancelarOcr = () => { cancelou++; };
+  const r = await A.processar(entradaJpg, deps, HOJE);
+  assert.equal(cancelou, 1);
+  assert.equal(ocr, 0);
+  assert.equal(r.erro, null);
+});

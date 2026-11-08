@@ -109,7 +109,7 @@
     });
   }
 
-  // devolve {paginas, criptografado, texto(i), renderizar(i, maxLado, q), cinza(i)}
+  // devolve {paginas, criptografado, texto(i), renderizar(i, maxLado, q), cinza(i), fechar()}
   function abrirPdf(bytes, senha) {
     return pdfjs().then(function (m) {
       var tarefa = m.getDocument({
@@ -118,6 +118,9 @@
         wasmUrl: url('assets/vendor/pdfjs/wasm/'),
         isEvalSupported: false
       });
+      function destruir() {
+        try { var d = tarefa.destroy(); if (d && d.catch) d.catch(function () {}); } catch (e) { /* so libera memoria */ }
+      }
       return tarefa.promise.then(function (doc) {
         // pdf-lib que nao abre o arquivo (protegido): as paginas viram JPEG
         return pdfLib().then(function (PDFLib) {
@@ -128,7 +131,7 @@
             criptografado: !!senha || naoAbre,
             texto: function (i) {
               return doc.getPage(i + 1).then(function (p) { return p.getTextContent(); }).then(function (c) {
-                return c.items.map(function (it) { return it.str; }).join(' ');
+                return raiz.DocArquivos.textoDosItens(c.items);
               });
             },
             renderizar: function (i, maxLado, q) {
@@ -136,10 +139,11 @@
             },
             cinza: function (i) {
               return renderizarPagina(doc, i, 1400).then(cinzaDoCanvas);
-            }
+            },
+            fechar: destruir
           };
-        });
-      });
+        }, function (e) { destruir(); throw e; });
+      }, function (e) { destruir(); throw e; }); // senha errada tambem libera o worker
     }).catch(function (e) {
       if (e && e.name === 'PasswordException') e.codigo = 'senha';
       throw e;
@@ -325,6 +329,7 @@
     abrirPdf: abrirPdf,
     converter: converter,
     ocr: ocr,
+    prepararOcr: function () { return obterTrabalhador(); },
     cancelarOcr: encerrarOcr,
     carregarScript: carregarScript,
     baixar: baixar,

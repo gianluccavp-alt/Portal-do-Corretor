@@ -169,7 +169,7 @@
   function deps() {
     return {
       normalizarImagem: Nav.normalizarImagem, abrirPdf: Nav.abrirPdf, converter: Nav.converter,
-      ocr: Nav.ocr, cancelarOcr: Nav.cancelarOcr,
+      ocr: Nav.ocr, prepararOcr: Nav.prepararOcr, cancelarOcr: Nav.cancelarOcr,
       registrarArquivo: function (bytes) { var id = 'a' + (++seqArq); App.arquivos[id] = bytes; return id; }
     };
   }
@@ -724,12 +724,16 @@
   // PDF protegido: o pdf-lib nao abre; pedimos a senha e viramos as paginas em imagem (como na pasta)
   function abrirProtegido(file, bytes, senha) {
     return Nav.abrirPdf(bytes, senha).then(function (pdf) {
-      if (pdf.paginas > Arquivos.LIMITES.paginasPorPasta) throw erroFerr('paginas');
+      function liberar() { try { pdf.fechar(); } catch (e) { /* so libera memoria */ } }
+      if (pdf.paginas > Arquivos.LIMITES.paginasPorPasta) { liberar(); throw erroFerr('paginas'); }
       var jpgs = [], seq = Promise.resolve();
       for (var i = 0; i < pdf.paginas; i++) (function (k) {
         seq = seq.then(function () { return pdf.renderizar(k, 2000, 0.85); }).then(function (j) { jpgs.push({ bytes: j, formato: 'jpg' }); });
       })(i);
-      return seq.then(function () { return Ferr.juntar(raiz.PDFLib, jpgs); }).then(function (b) { return { bytes: b, formato: 'pdf', paginas: jpgs.length }; });
+      return seq.then(function () { return Ferr.juntar(raiz.PDFLib, jpgs); }).then(function (b) {
+        liberar();
+        return { bytes: b, formato: 'pdf', paginas: jpgs.length };
+      }, function (e) { liberar(); throw e; });
     }, function (e) {
       if (e && e.codigo === 'senha') {
         if (!Fin.miniPopup) throw erroFerr('senha');

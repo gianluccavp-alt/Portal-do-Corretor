@@ -196,21 +196,25 @@
     return a + '-' + p2(m) + '-' + p2(d);
   }
 
-  // todas as datas validas do trecho (numericas e por extenso)
-  function listarDatas(up) {
+  // todas as datas validas do trecho (numericas e por extenso), com a posicao de cada uma
+  function varrerDatas(up) {
     var achadas = [], m;
     var re = /(^|\D)(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})(?!\d)/g;
     while ((m = re.exec(up))) {
       var iso = montarData(m[2], m[3], m[4]);
-      if (iso) achadas.push(iso);
+      if (iso) achadas.push({ iso: iso, pos: m.index + m[1].length });
       re.lastIndex = m.index + m[0].length - 1;
     }
     var re2 = new RegExp('(^|\\D)(\\d{1,2}) DE (' + RE_MES_NOME + ') DE (\\d{4})(?!\\d)', 'g');
     while ((m = re2.exec(up))) {
       var iso2 = montarData(m[2], MESES[m[3]], m[4]);
-      if (iso2) achadas.push(iso2);
+      if (iso2) achadas.push({ iso: iso2, pos: m.index + m[1].length });
     }
     return achadas;
+  }
+
+  function listarDatas(up) {
+    return varrerDatas(up).map(function (d) { return d.iso; });
   }
 
   function primeiraDataValida(trecho, hoje) {
@@ -246,9 +250,52 @@
     return filtrarCompetencias(set, hoje);
   }
 
+  // primeiro mes/ano do trecho, na ordem em que aparece; data completa so se nao houver mes/ano
+  function primeiroMesAno(trecho, hoje) {
+    var lim = hoje.slice(0, 7), melhor = null, pos = Infinity, m;
+    var re = /(^|[^\d\/.\-])(0?[1-9]|1[0-2])\/(\d{4})(?![\d\/])/g;
+    while ((m = re.exec(trecho))) {
+      var c = m[3] + '-' + p2(Number(m[2]));
+      if (c <= lim) { melhor = c; pos = m.index; break; }
+    }
+    var re2 = new RegExp('(?:^|[^A-Z])(' + RE_MES_NOME + ')\\.?\\s*(?:[\\/\\-]|DE)?\\s*(\\d{4})(?!\\d)', 'g');
+    while ((m = re2.exec(trecho))) {
+      var c2 = m[2] + '-' + p2(MESES[m[1]]);
+      if (c2 <= lim) { if (m.index < pos) melhor = c2; break; }
+    }
+    if (melhor) return melhor;
+    var d = primeiraDataValida(trecho, hoje);
+    return d ? d.slice(0, 7) : null;
+  }
+
+  // holerite: vale o mes ao lado do rotulo; sem rotulo, no maximo um mes (o mais recente)
+  function competenciasHolerite(linhas, hoje) {
+    var set = {}, m;
+    for (var i = 0; i < linhas.up.length; i++) {
+      var re = /(?:^|[^A-Z])(?:COMPETENCIA|REFERENCIA|MES\s*[\/\-]?\s*ANO)(?![A-Z])/g;
+      while ((m = re.exec(linhas.up[i]))) {
+        var resto = linhas.up[i].slice(m.index + m[0].length, m.index + m[0].length + 40);
+        var c = primeiroMesAno(resto, hoje);
+        if (!c && /^[\s:.\-]*$/.test(resto)) c = primeiroMesAno(linhas.up[i + 1] || '', hoje);
+        if (c) set[c] = 1;
+      }
+    }
+    var rotuladas = filtrarCompetencias(set, hoje);
+    if (rotuladas.length) return rotuladas;
+    var todas = competenciasMesAno(linhas.up_todo, hoje);
+    return todas.length ? [todas[todas.length - 1]] : [];
+  }
+
+  // datas com rotulo de cadastro ou de impressao nao sao lancamento (ex.: "Cliente desde 03/05/2019")
+  var RE_FORA_DE_LANCAMENTO = /(?:DESDE|ABERTURA|NASCIMENTO|NASC|EMISSAO|EMITID[OA]|EXPEDICAO|GERAD[OA]|IMPRESS[OA]|ADMISSAO|VENCIMENTO|VALIDADE|ATUALIZAD[OA]|CONSULTA)[^0-9\n]{0,12}$/;
+
   function competenciasDasDatas(up, hoje) {
-    var set = {}, l = listarDatas(up);
-    for (var i = 0; i < l.length; i++) if (l[i] <= hoje) set[l[i].slice(0, 7)] = 1;
+    var set = {}, l = varrerDatas(up);
+    for (var i = 0; i < l.length; i++) {
+      if (l[i].iso > hoje) continue;
+      if (RE_FORA_DE_LANCAMENTO.test(up.slice(Math.max(0, l[i].pos - 40), l[i].pos))) continue;
+      set[l[i].iso.slice(0, 7)] = 1;
+    }
     return filtrarCompetencias(set, hoje);
   }
 
@@ -365,7 +412,7 @@
     }
     if (emi) c.dataEmissao = emi;
 
-    if (tipo === 'holerite' || tipo === 'prolabore') c.competencias = competenciasMesAno(todo, hoje);
+    if (tipo === 'holerite' || tipo === 'prolabore') c.competencias = competenciasHolerite(linhas, hoje);
     else if (tipo === 'extrato') c.competencias = competenciasDasDatas(todo, hoje);
 
     return c;

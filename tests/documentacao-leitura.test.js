@@ -63,3 +63,23 @@ test('texto vazio nao quebra', () => {
   assert.deepEqual(c.competencias, []);
   assert.equal(c.cpf, undefined);
 });
+
+// ---------- revisao final: competencia ancorada ----------
+test('C3: holerite usa o mes do rotulo e ignora outras datas', () => {
+  assert.deepEqual(L.extrairCampos('HOLERITE\nCompetencia: 10/2026\nFerias periodo 01/2026\nTotal de vencimentos 3.000,00', 'holerite', HOJE).competencias, ['2026-10']);
+  assert.deepEqual(L.extrairCampos('MES/ANO 09/2026\nFerias 01/2026', 'holerite', HOJE).competencias, ['2026-09']);
+  assert.deepEqual(L.extrairCampos('Mês de Referência: Outubro de 2026', 'prolabore', HOJE).competencias, ['2026-10']);
+});
+test('C3: rotulo com o valor na linha seguinte', () => assert.deepEqual(L.extrairCampos('Competência\n08/2026\nFerias 01/2026', 'holerite', HOJE).competencias, ['2026-08']));
+test('C3: PDF com dois holerites rotulados conta os dois meses', () => assert.deepEqual(L.extrairCampos('Competencia 10/2026\nx\nCompetencia 09/2026', 'holerite', HOJE).competencias, ['2026-09', '2026-10']));
+test('C3: sem rotulo pega no maximo um mes, o mais recente', () => assert.deepEqual(L.extrairCampos('HOLERITE\n10/2026\nFerias 01/2026', 'holerite', HOJE).competencias, ['2026-10']));
+test('C3: competencia futura nao conta', () => assert.deepEqual(L.extrairCampos('Competencia 12/2030', 'holerite', HOJE).competencias, []));
+test('C3: extrato ignora datas fora de lancamento', () => {
+  assert.deepEqual(L.extrairCampos('EXTRATO BANCARIO\nCliente desde 03/05/2019\n02/10/2026 PIX 10,00\n28/10/2026 PIX 20,00', 'extrato', HOJE).competencias, ['2026-10']);
+  assert.deepEqual(L.extrairCampos('Data de emissao: 05/11/2026\n02/10/2026 PIX', 'extrato', HOJE).competencias, ['2026-10']);
+});
+test('I2: nome e endereco saem de PDF digital quando o texto traz as quebras', () => {
+  const c = L.extrairCampos('COMPANHIA DE ENERGIA\nNome: MARIA DA SILVA SOUZA\nEndereco: RUA DAS FLORES 100 CENTRO', 'resid', HOJE);
+  assert.equal(c.nome, 'MARIA DA SILVA SOUZA');
+  assert.equal(c.endereco, 'RUA DAS FLORES 100 CENTRO');
+});
