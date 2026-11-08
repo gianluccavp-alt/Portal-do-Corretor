@@ -1,0 +1,76 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const P = require('../assets/documentacao-pasta.js');
+const R = require('../assets/documentacao-regras.js');
+
+const HOJE = '2026-11-08', CFG = { modalidade: 'direta', compradores: [{ perfil: 'assal', civil: 'cas', fgts: false }] };
+const pag = [{ arquivo: 'a', formato: 'jpg', indice: 0, rotacao: 0, envolvida: false, somenteImagem: true }];
+const com = (e, id, tipo, campos = {}, conf = 0.9) => P.aplicarLeitura(P.adicionarDocumento(e, { id, nome: id + '.jpg', paginas: pag, qualidade: [] }), id, { tipo, confianca: conf, campos }, HOJE);
+const item = (e, k) => R.listarItens(e.config).find(i => i.chave === k);
+const st = (e, k) => P.estadoItem(e, item(e, k), HOJE).estado;
+
+test('item sem documento falta', () => assert.equal(st(P.novaPasta(CFG), 'resid'), 'falta'));
+test('leitura segura confere sem toque do corretor', () => assert.equal(st(com(P.novaPasta(CFG), 'd', 'cnh', { nome: 'A', cpf: '529.982.247-25' }), 'id'), 'conferido'));
+test('confianca baixa pede confirmacao e confirmar resolve', () => { const e = com(P.novaPasta(CFG), 'd', 'cnh', { cpf: '529.982.247-25' }, 0.5); assert.equal(st(e, 'id'), 'duvida'); assert.equal(st(P.confirmar(e, 'd', {}), 'id'), 'conferido'); });
+test('tipo nulo vai para a classificar', () => { const e = com(P.novaPasta(CFG), 'd', null, {}, 0); assert.equal(P.aClassificar(e).length, 1); });
+test('residencia: 90 dias ok, 91 vencido', () => { assert.equal(st(com(P.novaPasta(CFG), 'd', 'resid', { dataEmissao: '2026-08-10' }), 'resid'), 'conferido'); assert.equal(st(com(P.novaPasta(CFG), 'd', 'resid', { dataEmissao: '2026-08-09' }), 'resid'), 'vencido'); });
+test('residencia sem data pede confirmar', () => assert.equal(st(com(P.novaPasta(CFG), 'd', 'resid', {}), 'resid'), 'duvida'));
+test('residencia em outro nome avisa declaracao', () => { let e = P.editarCampo(P.novaPasta(CFG), 0, 'nome', 'Marina Exemplo'); e = com(e, 'd', 'resid', { dataEmissao: '2026-10-10', nome: 'Joao Terceiro' }); const r = P.estadoItem(e, item(e, 'resid'), HOJE); assert.equal(r.estado, 'duvida'); assert.match(r.motivo, /declaração/); });
+test('declaracao de residencia anexada resolve o outro nome', () => { let e = P.editarCampo(P.novaPasta(CFG), 0, 'nome', 'Marina Exemplo'); e = com(e, 'd', 'resid', { dataEmissao: '2026-10-10', nome: 'Joao Terceiro' }); e = com(e, 'x', 'decl_resid', { dataEmissao: '2026-10-10' }); assert.equal(st(e, 'resid'), 'conferido'); });
+test('nome do comprovante com primeiro e ultimo iguais confere', () => { let e = P.editarCampo(P.novaPasta(CFG), 0, 'nome', 'Marina Exemplo'); e = com(e, 'd', 'resid', { dataEmissao: '2026-10-10', nome: 'MARINA DA SILVA EXEMPLO' }); assert.equal(st(e, 'resid'), 'conferido'); });
+test('confirmar nao resolve vencimento', () => { const e = P.confirmar(com(P.novaPasta(CFG), 'd', 'resid', { dataEmissao: '2026-01-01' }), 'd', {}); assert.equal(st(e, 'resid'), 'vencido'); });
+test('confirmar com data corrige a emissao', () => { const e = P.confirmar(com(P.novaPasta(CFG), 'd', 'resid', {}), 'd', { dataEmissao: '2026-10-01' }); assert.equal(st(e, 'resid'), 'conferido'); });
+test('certidao sempre pede confirmar ate o toque', () => { const e = com(P.novaPasta(CFG), 'd', 'cert_casamento', { dataEmissao: '2026-10-10' }); assert.equal(st(e, 'civil'), 'duvida'); assert.equal(st(P.confirmar(e, 'd', {}), 'civil'), 'conferido'); });
+test('2 holerites exigem 2 competencias', () => { let e = com(P.novaPasta(CFG), 'a', 'holerite', { competencias: ['2026-10'] }); assert.equal(st(e, 'ren1'), 'duvida'); e = com(e, 'b', 'holerite', { competencias: ['2026-09'] }); assert.equal(st(e, 'ren1'), 'conferido'); });
+test('holerite antigo alerta', () => { let e = com(P.novaPasta(CFG), 'a', 'holerite', { competencias: ['2026-05'] }); e = com(e, 'b', 'holerite', { competencias: ['2026-04'] }); assert.equal(st(e, 'ren1'), 'duvida'); });
+test('RG sem CPF pede o CPF', () => assert.equal(st(com(P.novaPasta(CFG), 'd', 'rg', {}), 'id'), 'duvida'));
+test('RG sem CPF e resolvido por CPF digitado', () => assert.equal(st(com(P.editarCampo(P.novaPasta(CFG), 0, 'cpf', '529.982.247-25'), 'd', 'rg', {}), 'id'), 'conferido'));
+test('RG com CPF lido confere', () => assert.equal(st(com(P.novaPasta(CFG), 'd', 'rg', { cpf: '529.982.247-25' }), 'id'), 'conferido'));
+test('digitado a mao nao e sobrescrito pela leitura', () => { const e = com(P.editarCampo(P.novaPasta(CFG), 0, 'nome', 'Digitado'), 'd', 'cnh', { nome: 'LIDO' }); assert.equal(e.compradores[0].dados.nome, 'Digitado'); assert.equal(e.compradores[0].origem.nome, 'manual'); });
+test('campo lido registra a origem', () => assert.equal(com(P.novaPasta(CFG), 'd', 'cnh', { nome: 'LIDO' }).compradores[0].origem.nome, 'Lido da CNH'));
+test('origem usa o artigo certo', () => assert.equal(com(P.novaPasta(CFG), 'd', 'holerite', { empregador: 'Empresa Exemplo' }).compradores[0].origem.empregador, 'Lido do holerite'));
+test('nao guarda texto bruto nem dado do comprovante em outro nome', () => { const e = com(P.novaPasta(CFG), 'd', 'resid', { nome: 'Joao Terceiro', dataEmissao: '2026-10-10' }); assert.equal(e.compradores[0].dados.nome, undefined); assert.deepEqual(Object.keys(e.documentos[0].leitura).sort(), ['competencias', 'confianca', 'dataEmissao', 'nomeLido', 'temCpf', 'tipo']); });
+const DOIS = { modalidade: 'direta', compradores: [{ perfil: 'assal', civil: 'cas' }, { perfil: 'aut', civil: 'cas' }] };
+test('certidao de casamento vale para os dois', () => { const e = com(P.novaPasta(DOIS), 'd', 'cert_casamento', {}); assert.deepEqual(e.documentos[0].compradores, [0, 1]); });
+test('certidao compartilhada conta no item dos dois', () => { const e = P.confirmar(com(P.novaPasta(DOIS), 'd', 'cert_casamento', {}), 'd', {}); assert.equal(P.estadoItem(e, R.listarItens(e.config).find(i => i.id === '1:civil'), HOJE).estado, 'conferido'); });
+test('comprador sugerido pelo CPF', () => { let e = P.editarCampo(P.novaPasta(DOIS), 1, 'cpf', '529.982.247-25'); e = com(e, 'd', 'cnh', { cpf: '529.982.247-25' }); assert.deepEqual(e.documentos[0].compradores, [1]); assert.equal(e.documentos[0].itemId, '1:id'); });
+test('sem pista de comprador com dois fica em duvida', () => { const e = com(P.novaPasta(DOIS), 'd', 'holerite', { competencias: ['2026-10'] }); assert.equal(e.documentos[0].confirmado, false); assert.equal(P.pendencias(e, HOJE).some(p => p.tipo === 'duvida'), true); });
+test('duvida e vencido entram nas pendencias', () => { const e = com(com(P.novaPasta(CFG), 'a', 'resid', { dataEmissao: '2026-01-01' }), 'b', 'cert_casamento', {}); const t = P.pendencias(e, HOJE).map(p => p.tipo); assert.ok(t.includes('vencido') && t.includes('duvida') && t.includes('falta')); });
+test('progresso conta so conferidos', () => { const r = P.progresso(com(P.novaPasta(CFG), 'd', 'cnh', { cpf: '529.982.247-25' }), HOJE); assert.deepEqual(r, { prontos: 1, total: 5, pct: 20 }); });
+test('trocar perfil nao perde documento', () => { let e = com(P.novaPasta(CFG), 'd', 'holerite', { competencias: ['2026-10'] }); e = P.reconfigurar(e, { modalidade: 'direta', compradores: [{ perfil: 'emp', civil: 'cas' }] }); assert.equal(e.documentos.length, 1); assert.equal(e.documentos[0].itemId, null); assert.equal(P.aClassificar(e).length, 1); });
+test('tirar o comprador 2 devolve o documento dele', () => { let e = P.editarCampo(P.novaPasta(DOIS), 1, 'cpf', '529.982.247-25'); e = com(e, 'd', 'cnh', { cpf: '529.982.247-25' }); e = P.reconfigurar(e, CFG); assert.equal(P.aClassificar(e).length, 1); assert.equal(e.compradores.length, 1); });
+test('estado e JSON puro', () => { const e = com(P.novaPasta(CFG), 'd', 'cnh', {}); assert.deepEqual(JSON.parse(JSON.stringify(e)), e); });
+test('funcoes nao mutam o estado recebido', () => { const e = P.novaPasta(CFG); const antes = JSON.stringify(e); com(e, 'd', 'cnh', {}); P.editarCampo(e, 0, 'nome', 'X'); P.editarVenda(e, 'unidade', '1'); assert.equal(JSON.stringify(e), antes); });
+test('editarVenda grava o campo', () => assert.equal(P.editarVenda(P.novaPasta(CFG), 'unidade', 'Bloco A, 105').venda.unidade, 'Bloco A, 105'));
+test('mover e remover', () => {
+  let e = com(P.novaPasta(CFG), 'd', 'cnh', { cpf: '529.982.247-25' });
+  e = P.mover(e, 'd', { itemId: null, compradores: [] }); assert.equal(P.aClassificar(e).length, 1);
+  e = P.mover(e, 'd', { itemId: '0:id', compradores: [0] }); assert.equal(st(e, 'id'), 'conferido');
+  e = P.remover(e, 'd'); assert.equal(e.documentos.length, 0);
+});
+test('CTPS prefere o item dedicado no Associativo', () => { const e = com(P.novaPasta({ modalidade: 'assoc', compradores: [{ perfil: 'assal', civil: 'solt' }] }), 'd', 'ctps', {}); assert.equal(e.documentos[0].itemId, '0:ctps'); });
+test('sugestao prefere item ainda nao conferido', () => { let e = com(P.novaPasta(CFG), 'a', 'cnh', { cpf: '529.982.247-25' }); e = com(e, 'b', 'ctps', {}); assert.equal(e.documentos[1].itemId, '0:ren2'); });
+test('documento em leitura nao conta como anexado', () => { const e = P.adicionarDocumento(P.novaPasta(CFG), { id: 'x', nome: 'x.jpg', paginas: pag, qualidade: [] }); assert.equal(e.documentos[0].processando, true); assert.equal(P.aClassificar(e).length, 0); assert.equal(st(e, 'id'), 'falta'); });
+test('extrato precisa cobrir o periodo', () => {
+  const C = { modalidade: 'direta', compradores: [{ perfil: 'aut', civil: 'solt' }] };
+  let e = com(P.novaPasta(C), 'x', 'extrato', { competencias: ['2026-09', '2026-10'] }); assert.equal(st(e, 'ren2'), 'duvida');
+  e = com(P.novaPasta(C), 'x', 'extrato', { competencias: ['2026-05', '2026-10'] }); assert.equal(st(e, 'ren2'), 'conferido');
+});
+test('FGTS exige todos os tipos', () => {
+  const C = { modalidade: 'direta', compradores: [{ perfil: 'assal', civil: 'solt', fgts: true }] };
+  const no = (e, id) => P.mover(e, id, { itemId: '0:fgts', compradores: [0] });
+  let e = no(com(P.novaPasta(C), 'x', 'fgts', {}), 'x'); assert.equal(st(e, 'fgts'), 'duvida');
+  e = no(com(e, 'y', 'ctps', {}), 'y'); e = no(com(e, 'z', 'ir', {}), 'z'); assert.equal(st(e, 'fgts'), 'conferido');
+});
+test('checklist agrupa por comprador e grupo', () => {
+  const c = P.checklist(com(P.novaPasta(CFG), 'd', 'cnh', { cpf: '529.982.247-25' }), HOJE);
+  assert.deepEqual(c.map(g => [g.comprador, g.grupo, g.itens.length]), [[0, 'pessoais', 3], [0, 'financeiros', 2]]);
+  assert.equal(c[0].itens[0].status.estado, 'conferido'); assert.equal(c[0].itens[0].documentos.length, 1);
+});
+test('linhas de pendencias seguem o resumo do canvas', () => {
+  let e = com(com(P.novaPasta(DOIS), 'a', 'resid', { dataEmissao: '2026-07-07' }), 'b', 'cert_casamento', {});
+  const l = P.linhasPendencias(e, HOJE);
+  assert.ok(l.includes('Comprador 1: comprovante de residência vencido (emitido há 124 dias)'), l.join('|'));
+  assert.ok(l.includes('Comprador 1: confirmar a data da certidão de casamento'), l.join('|'));
+  assert.ok(l.some(x => /^Comprador 2: faltam identificação, /.test(x)), l.join('|'));
+});
