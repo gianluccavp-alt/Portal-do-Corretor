@@ -72,8 +72,8 @@
     }
     if (p === 'aut') {
       return [
-        renda('ren1', 'imposto', 'Imposto de Renda', 'Declaração completa com recibo', ['ir']),
-        renda('ren2', 'extrato', '6 meses de movimentação', 'Extratos bancários', ['extrato'], { periodoMeses: 6 })
+        renda('ren1', 'imposto', 'IR ou 6 meses de movimentação', 'Declaração completa com recibo ou extratos bancários',
+          ['ir', 'extrato'], { periodoMeses: 6 })
       ];
     }
     return [
@@ -148,7 +148,7 @@
       var civil = CIVIL_DOC[c.civil] || CIVIL_DOC.solt;
 
       add('pessoais', { chave: 'id', icone: 'identidade', titulo: 'Documento de identificação',
-        detalhe: 'RG e CPF, CNH, Passaporte ou RNE', tipos: TIPOS_ID.slice(0, 5) });
+        detalhe: 'RG e CPF, CNH, Passaporte ou RNE', tipos: TIPOS_ID.slice() });
       add('pessoais', { chave: 'civil', icone: 'alianca', titulo: civil.titulo, detalhe: civil.detalhe,
         tipos: civil.tipos, confirmarAtualizada: true });
       add('pessoais', { chave: 'resid', icone: 'casa', titulo: 'Comprovante de residência',

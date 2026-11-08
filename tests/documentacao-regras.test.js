@@ -10,6 +10,7 @@ test('base pessoal e renda da Tabela Direta assalariado', () => {
   assert.deepEqual(ch(l, 'ren1').tipos, ['holerite']);
   assert.deepEqual(ch(l, 'ren2').tipos, ['ctps', 'extrato', 'ir', 'fgts']);
 });
+test('identificacao aceita Carteira Profissional', () => { assert.ok(ch(itens('direta', 'serv'), 'id').tipos.includes('ctps')); });
 test('residencia 90 dias; certidao pede confirmacao', () => { const l = itens('direta', 'serv'); assert.equal(ch(l, 'resid').validadeDias, 90); assert.equal(ch(l, 'civil').confirmarAtualizada, true); assert.ok(ch(l, 'resid').tipos.includes('decl_resid')); });
 test('titulo da certidao segue o estado civil', () => {
   assert.equal(ch(itens('direta', 'serv', 'solt'), 'civil').titulo, 'Certidão de nascimento');
@@ -28,9 +29,10 @@ test('associativo por perfil: empresario com pro-labore e autonomo com extrato d
   assert.equal(ch(e, 'ren2').quantidade, 3);
   assert.deepEqual(ch(e, 'ren3').tipos, ['ir']);
   const a = itens('assoc', 'aut');
-  assert.deepEqual(ch(a, 'ren1').tipos, ['ir']);
-  assert.deepEqual(ch(a, 'ren2').tipos, ['extrato']);
-  assert.equal(ch(a, 'ren2').periodoMeses, 6);
+  assert.equal(a.filter(i => i.grupo === 'financeiros').length, 1);
+  assert.equal(ch(a, 'ren1').titulo, 'IR ou 6 meses de movimentação');
+  assert.deepEqual(ch(a, 'ren1').tipos, ['ir', 'extrato']);
+  assert.equal(ch(a, 'ren1').periodoMeses, 6);
 });
 test('FGTS vale por comprador e exige os tres', () => { const l = R.listarItens({ modalidade: 'direta', compradores: [{ perfil: 'assal', civil: 'cas', fgts: true }, { perfil: 'aut', civil: 'cas', fgts: false }] }); const f = l.filter(i => i.chave === 'fgts'); assert.equal(f.length, 1); assert.equal(f[0].comprador, 0); assert.equal(f[0].todosOsTipos, true); assert.deepEqual(f[0].tipos, ['ctps', 'fgts', 'ir']); });
 test('avisos gerais cobrem FID, exterior e estrangeiro', () => { const t = R.AVISOS_GERAIS.join(' '); for (const r of [/FID/, /exterior/, /juramentada/, /CPF válido/]) assert.match(t, r); });
