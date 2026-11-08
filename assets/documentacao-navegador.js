@@ -1,0 +1,271 @@
+/* ============================================================
+   DOCUMENTACAO DO CLIENTE - ponte com o navegador
+   ------------------------------------------------------------
+   Imagem (createImageBitmap + canvas), PDF (pdf.js), OCR
+   (Tesseract), conversao de Office e download. Tudo local: nada
+   sai do navegador, nenhum cache (Cache API/IndexedDB) e nenhum CDN.
+   Bibliotecas pesadas so carregam quando usadas.
+   So roda no navegador; a logica testavel esta em documentacao-arquivos.js.
+   ============================================================ */
+(function (raiz) {
+  'use strict';
+
+  var MAX_LADO = 2000;
+  var QUALIDADE_JPEG = 0.85;
+  var OCIOSO_MS = 30000;
+  var carregados = {};
+
+  function url(rel) { return new URL(rel, raiz.document.baseURI).href; }
+
+  function carregarScript(src) {
+    if (!carregados[src]) {
+      carregados[src] = new Promise(function (resolve, reject) {
+        var s = raiz.document.createElement('script');
+        s.src = url(src);
+        s.onload = function () { resolve(); };
+        s.onerror = function () { delete carregados[src]; reject(new Error('falha ao carregar ' + src)); };
+        raiz.document.head.appendChild(s);
+      });
+    }
+    return carregados[src];
+  }
+
+  function lib(src, global) {
+    if (raiz[global]) return Promise.resolve(raiz[global]);
+    return carregarScript(src).then(function () { return raiz[global]; });
+  }
+  var pdfLib = function () { return lib('assets/vendor/pdf-lib/pdf-lib.min.js', 'PDFLib'); };
+
+  // ---------- canvas ----------
+
+  function novoCanvas(l, a) {
+    var c = raiz.document.createElement('canvas');
+    c.width = l; c.height = a;
+    return c;
+  }
+  function canvasParaJpeg(canvas, q) {
+    return new Promise(function (resolve, reject) {
+      canvas.toBlob(function (blob) {
+        if (!blob) return reject(new Error('jpeg'));
+        blob.arrayBuffer().then(function (ab) { resolve(new Uint8Array(ab)); }, reject);
+      }, 'image/jpeg', q);
+    });
+  }
+  function cinzaDoCanvas(canvas) {
+    var d = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    var n = canvas.width * canvas.height, g = new Uint8Array(n);
+    for (var i = 0; i < n; i++) g[i] = (d[i * 4] * 299 + d[i * 4 + 1] * 587 + d[i * 4 + 2] * 114) / 1000;
+    return { cinza: g, largura: canvas.width, altura: canvas.height };
+  }
+  function bitmapParaCanvas(bmp, maxLado) {
+    var esc = Math.min(1, maxLado / Math.max(bmp.width, bmp.height));
+    var l = Math.max(1, Math.round(bmp.width * esc)), a = Math.max(1, Math.round(bmp.height * esc));
+    var c = novoCanvas(l, a), ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, l, a);
+    ctx.drawImage(bmp, 0, 0, l, a);
+    return c;
+  }
+
+  // imagem -> JPEG de ate 2000 px, com a orientacao do EXIF aplicada
+  function normalizarImagem(bytes) {
+    var blob = new Blob([bytes]);
+    return raiz.createImageBitmap(blob, { imageOrientation: 'from-image' }).then(function (bmp) {
+      var canvas = bitmapParaCanvas(bmp, MAX_LADO);
+      if (bmp.close) bmp.close();
+      return canvasParaJpeg(canvas, QUALIDADE_JPEG).then(function (jpeg) {
+        var c = cinzaDoCanvas(canvas);
+        return { bytes: jpeg, cinza: c.cinza, largura: c.largura, altura: c.altura };
+      });
+    });
+  }
+
+  // ---------- pdf.js ----------
+
+  var pdfjsPromessa = null;
+  function pdfjs() {
+    if (!pdfjsPromessa) {
+      pdfjsPromessa = import(url('assets/vendor/pdfjs/pdf.min.mjs')).then(function (m) {
+        m.GlobalWorkerOptions.workerSrc = url('assets/vendor/pdfjs/pdf.worker.min.mjs');
+        return m;
+      });
+    }
+    return pdfjsPromessa;
+  }
+
+  function renderizarPagina(doc, i, maxLado) {
+    return doc.getPage(i + 1).then(function (pag) {
+      var v1 = pag.getViewport({ scale: 1 });
+      var esc = Math.min(4, maxLado / Math.max(v1.width, v1.height));
+      var v = pag.getViewport({ scale: esc });
+      var canvas = novoCanvas(Math.ceil(v.width), Math.ceil(v.height));
+      var ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      return pag.render({ canvasContext: ctx, canvas: canvas, viewport: v }).promise.then(function () {
+        pag.cleanup();
+        return canvas;
+      });
+    });
+  }
+
+  // devolve {paginas, criptografado, texto(i), renderizar(i, maxLado, q), cinza(i)}
+  function abrirPdf(bytes, senha) {
+    return pdfjs().then(function (m) {
+      var tarefa = m.getDocument({
+        data: bytes.slice(),
+        password: senha || undefined,
+        wasmUrl: url('assets/vendor/pdfjs/wasm/'),
+        isEvalSupported: false
+      });
+      return tarefa.promise.then(function (doc) {
+        // pdf-lib que nao abre o arquivo (protegido): as paginas viram JPEG
+        return pdfLib().then(function (PDFLib) {
+          return PDFLib.PDFDocument.load(bytes).then(function () { return false; }, function () { return true; });
+        }).then(function (naoAbre) {
+          return {
+            paginas: doc.numPages,
+            criptografado: !!senha || naoAbre,
+            texto: function (i) {
+              return doc.getPage(i + 1).then(function (p) { return p.getTextContent(); }).then(function (c) {
+                return c.items.map(function (it) { return it.str; }).join(' ');
+              });
+            },
+            renderizar: function (i, maxLado, q) {
+              return renderizarPagina(doc, i, maxLado || MAX_LADO).then(function (c) { return canvasParaJpeg(c, q || QUALIDADE_JPEG); });
+            },
+            cinza: function (i) {
+              return renderizarPagina(doc, i, 1400).then(cinzaDoCanvas);
+            }
+          };
+        });
+      });
+    }).catch(function (e) {
+      if (e && e.name === 'PasswordException') e.codigo = 'senha';
+      throw e;
+    });
+  }
+
+  // ---------- Office -> PDF ----------
+
+  function converter(tipo, bytes) {
+    return Promise.all([
+      pdfLib(),
+      lib('assets/documentacao-conversao.js', 'DocConversao')
+    ]).then(function (r) {
+      var PDFLib = r[0], Conv = r[1];
+      var blocos;
+      if (tipo === 'docx') {
+        blocos = lib('assets/vendor/mammoth/mammoth.browser.min.js', 'mammoth').then(function (mammoth) {
+          return mammoth.convertToHtml({ arrayBuffer: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) });
+        }).then(function (res) { return Conv.htmlParaBlocos(res.value); });
+      } else if (tipo === 'xlsx') {
+        blocos = lib('assets/vendor/sheetjs/xlsx.full.min.js', 'XLSX').then(function (XLSX) {
+          var wb = XLSX.read(bytes, { type: 'array' }), todos = [];
+          wb.SheetNames.forEach(function (nome) {
+            XLSX.utils.sheet_to_json(wb.Sheets[nome], { header: 1, raw: false, defval: '' }).forEach(function (l) { todos.push(l); });
+          });
+          return Conv.planilhaParaBlocos(todos);
+        });
+      } else {
+        blocos = lib('assets/vendor/jszip/jszip.min.js', 'JSZip').then(function (JSZip) { return Conv.pptxParaBlocos(JSZip, bytes); });
+      }
+      return blocos.then(function (b) { return Conv.blocosParaPdf(PDFLib, b); });
+    });
+  }
+
+  // ---------- OCR ----------
+
+  var trabalhador = null, timerOcioso = null;
+
+  // o Tesseract 7 escolheria a variante relaxedsimd, que nao esta em vendor; apontamos direto para o arquivo
+  function nucleoOcr() {
+    var simd = false;
+    try {
+      simd = raiz.WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
+    } catch (e) { simd = false; }
+    return url('assets/vendor/tesseract/core/' + (simd ? 'tesseract-core-simd-lstm.wasm.js' : 'tesseract-core-lstm.wasm.js'));
+  }
+
+  function obterTrabalhador() {
+    if (!trabalhador) {
+      trabalhador = lib('assets/vendor/tesseract/tesseract.min.js', 'Tesseract').then(function (T) {
+        return T.createWorker('por', 1, {
+          workerPath: url('assets/vendor/tesseract/worker.min.js'),
+          corePath: nucleoOcr(),
+          langPath: url('assets/vendor/tesseract/lang'),
+          workerBlobURL: false,
+          cacheMethod: 'none'
+        });
+      });
+      trabalhador.catch(function () { trabalhador = null; });
+    }
+    return trabalhador;
+  }
+  function encerrarOcr() {
+    var t = trabalhador;
+    trabalhador = null;
+    if (t) t.then(function (w) { return w.terminate(); }).catch(function () {});
+  }
+
+  function ocr(jpegBytes) {
+    clearTimeout(timerOcioso);
+    return obterTrabalhador().then(function (w) {
+      return w.recognize(new Blob([jpegBytes], { type: 'image/jpeg' }));
+    }).then(function (r) {
+      timerOcioso = setTimeout(encerrarOcr, OCIOSO_MS);
+      return r.data.text;
+    }, function (e) {
+      encerrarOcr();
+      throw e;
+    });
+  }
+
+  // ---------- download ----------
+
+  function baixar(bytes, nome) {
+    var a = raiz.document.createElement('a');
+    var href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+    a.href = href;
+    a.download = nome;
+    raiz.document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(href); }, 10000);
+  }
+
+  // ---------- recompressao (limite de 10 MB) ----------
+
+  // pagina de imagem (jpg, ou pdf sem texto) -> novo JPEG no nivel pedido; a rotacao e aplicada na montagem
+  function recomprimir(pagina, nivel, arquivos) {
+    var N = raiz.DocPdf.NIVEIS[nivel];
+    var bytes = arquivos[pagina.arquivo];
+    if (pagina.formato === 'pdf') {
+      return pdfjs().then(function (m) {
+        return m.getDocument({ data: bytes.slice(), wasmUrl: url('assets/vendor/pdfjs/wasm/'), isEvalSupported: false }).promise;
+      }).then(function (doc) {
+        return renderizarPagina(doc, pagina.indice, N.maxLado).then(function (c) {
+          return canvasParaJpeg(c, N.q).then(function (j) {
+          try { if (doc.loadingTask) doc.loadingTask.destroy(); } catch (e) { /* libera memoria, sem efeito no resultado */ }
+          return j;
+        });
+        });
+      });
+    }
+    return raiz.createImageBitmap(new Blob([bytes]), { imageOrientation: 'from-image' }).then(function (bmp) {
+      var c = bitmapParaCanvas(bmp, N.maxLado);
+      if (bmp.close) bmp.close();
+      return canvasParaJpeg(c, N.q);
+    });
+  }
+
+  raiz.DocNavegador = {
+    normalizarImagem: normalizarImagem,
+    abrirPdf: abrirPdf,
+    converter: converter,
+    ocr: ocr,
+    carregarScript: carregarScript,
+    baixar: baixar,
+    recomprimir: recomprimir
+  };
+})(this);

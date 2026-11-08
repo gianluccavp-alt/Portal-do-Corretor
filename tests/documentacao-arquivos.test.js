@@ -1,0 +1,181 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const A = require('../assets/documentacao-arquivos.js');
+
+const HOJE = '2026-11-08';
+const b = (...x) => Uint8Array.from(x);
+const txt = (s) => new TextEncoder().encode(s);
+const heicHeader = b(0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63, 0, 0, 0, 0);
+
+// imagem sintetica em tons de cinza (dados ficticios)
+function img(media, padrao) {
+  const l = 800, a = 800, cinza = new Uint8Array(l * a);
+  for (let y = 0; y < a; y++) for (let x = 0; x < l; x++) {
+    cinza[y * l + x] = padrao === 'xadrez' ? (((x + y) % 2) ? 255 : 0) : media;
+  }
+  return { cinza, largura: l, altura: a };
+}
+
+const entradaPdf = { id: 'p1', nome: 'doc.pdf', bytes: txt('%PDF-1.7 fake') };
+const entradaJpg = { id: 'j1', nome: 'foto.jpg', bytes: b(0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3) };
+const entradaDoc = { id: 'd1', nome: 'x.doc', bytes: b(0xD0, 0xCF, 0x11, 0xE0, 1) };
+const entradaVazia = { id: 'v1', nome: 'x.jpg', bytes: b() };
+const entradaGrande = { id: 'g1', nome: 'x.pdf', bytes: new Uint8Array(A.LIMITES.arquivoBytes + 1) };
+
+const JPEG_FAKE = b(0xFF, 0xD8, 0xFF, 0xE0, 9, 9);
+let seq;
+const novoRegistro = () => { seq = 0; const mapa = {}; return { mapa, registrarArquivo: (by) => { const id = 'arq' + (++seq); mapa[id] = by; return id; } }; };
+
+function depsBase(extra) {
+  const reg = novoRegistro();
+  const falha = () => { throw new Error('nao deveria chamar'); };
+  return Object.assign({ normalizarImagem: falha, abrirPdf: falha, converter: falha, ocr: falha }, reg, extra);
+}
+// PDF aberto com N paginas; opcoes: texto, criptografado, ocr
+function depsPdfAberto(o) {
+  o = o || {};
+  const pdf = {
+    paginas: o.paginas || 2,
+    criptografado: !!o.criptografado,
+    texto: async () => o.texto || '',
+    renderizar: async () => JPEG_FAKE,
+    cinza: async () => img(150, 'xadrez')
+  };
+  return depsBase({ abrirPdf: async () => pdf, ocr: async () => { if (o.ocr) o.ocr(); return ''; } });
+}
+const depsSenha = () => depsBase({ abrirPdf: async () => { const e = new Error('senha'); e.codigo = 'senha'; throw e; } });
+function depsImagem(o) {
+  o = o || {};
+  return depsBase({
+    normalizarImagem: async () => Object.assign({ bytes: JPEG_FAKE }, img(150, 'xadrez')),
+    ocr: o.ocr || (async () => '')
+  });
+}
+const depsQueFalham = depsBase();
+
+test('bytes valem mais que a extensao', () => {
+  assert.equal(A.detectarTipo('foto.pdf', b(0xFF, 0xD8, 0xFF, 0xE0)), 'jpg');
+  assert.equal(A.detectarTipo('a.jpg', txt('%PDF-1.7')), 'pdf');
+  assert.equal(A.detectarTipo('a.pdf', b(0x89, 0x50, 0x4E, 0x47)), 'png');
+  assert.equal(A.detectarTipo('a.pdf', txt('RIFF\0\0\0\0WEBPVP8 ')), 'webp');
+});
+test('HEIC, formatos antigos e vazio', () => {
+  assert.equal(A.detectarTipo('x.heic', heicHeader), 'heic');
+  assert.equal(A.detectarTipo('x.doc', b(0xD0, 0xCF, 0x11, 0xE0)), 'antigo');
+  assert.equal(A.detectarTipo('x.jpg', b()), 'vazio');
+  assert.equal(A.detectarTipo('x.exe', b(1, 2, 3, 4)), 'desconhecido');
+});
+test('zip do Office pela extensao', () => {
+  for (const [n, t] of [['a.docx', 'docx'], ['a.xlsx', 'xlsx'], ['a.pptx', 'pptx']]) assert.equal(A.detectarTipo(n, b(0x50, 0x4B, 3, 4)), t);
+  assert.equal(A.detectarTipo('a.zip', b(0x50, 0x4B, 3, 4)), 'desconhecido');
+});
+test('fila roda em ordem e continua apos erro', async () => {
+  const f = A.criarFila(), o = [];
+  const p = [f.adicionar('1', async () => { o.push(1); throw new Error('x'); }).catch(() => {}), f.adicionar('2', async () => o.push(2))];
+  await Promise.all(p);
+  assert.deepEqual(o, [1, 2]);
+});
+test('um trabalho por vez', async () => {
+  const f = A.criarFila(); let ativos = 0, max = 0;
+  const j = async () => { ativos++; max = Math.max(max, ativos); await new Promise(r => setTimeout(r, 5)); ativos--; };
+  await Promise.all([f.adicionar('a', j), f.adicionar('b', j), f.adicionar('c', j)]);
+  assert.equal(max, 1);
+  assert.equal(f.tamanho(), 0);
+});
+test('cancelar tira da fila', async () => {
+  const f = A.criarFila(); let rodou = false;
+  const p = f.adicionar('a', () => new Promise(r => setTimeout(r, 5)));
+  const q = f.adicionar('b', async () => { rodou = true; });
+  f.cancelar('b');
+  await p; await q.catch(() => {});
+  assert.equal(rodou, false);
+});
+test('imagem escura', () => assert.ok(A.avaliarQualidade(img(30, 'liso')).includes('escura')));
+test('imagem estourada', () => assert.ok(A.avaliarQualidade(img(250, 'liso')).includes('estourada')));
+test('imagem lisa e borrada; com contraste nao', () => {
+  assert.ok(A.avaliarQualidade(img(150, 'liso')).includes('borrada'));
+  assert.equal(A.avaliarQualidade(img(150, 'xadrez')).includes('borrada'), false);
+});
+test('imagem pequena', () => assert.ok(A.avaliarQualidade({ ...img(150, 'xadrez'), largura: 400, altura: 300 }).includes('pequena')));
+test('imagem boa nao tem problema', () => assert.deepEqual(A.avaliarQualidade(img(150, 'xadrez')), []));
+test('campos esperados ausentes sugerem corte', () => {
+  assert.equal(A.camposEsperados('holerite', { competencias: [] }), false);
+  assert.equal(A.camposEsperados('holerite', { competencias: ['2026-10'], rendaBruta: 'R$ 1,00' }), true);
+});
+test('mensagem de corte fala em pode estar cortado', () => assert.match(A.mensagemQualidade([], 'a.jpg', true).titulo, /cortad/));
+test('mensagem de foto escura ensina a refazer', () => assert.match(A.mensagemQualidade(['escura'], 'a.jpg', false).texto, /janela/));
+test('sem problema nao ha mensagem', () => assert.equal(A.mensagemQualidade([], 'a.jpg', false), null));
+
+test('PDF com senha devolve erro proprio', async () => assert.equal((await A.processar(entradaPdf, depsSenha(), HOJE)).erro, 'senha'));
+test('com a senha, segue em imagem', async () => {
+  const r = await A.processar({ ...entradaPdf, senha: 'x' }, depsPdfAberto({ criptografado: true }), HOJE);
+  assert.equal(r.erro, null);
+  assert.equal(r.paginas.length, 2);
+  assert.ok(r.paginas.every(p => p.formato === 'jpg' && p.somenteImagem === true));
+});
+test('PDF com texto nao chama OCR e fica como pdf', async () => {
+  let ocr = 0;
+  const r = await A.processar(entradaPdf, depsPdfAberto({ texto: 'CARTEIRA NACIONAL DE HABILITACAO', ocr: () => ocr++ }), HOJE);
+  assert.equal(ocr, 0);
+  assert.equal(r.leitura.tipo, 'cnh');
+  assert.ok(r.paginas.every(p => p.formato === 'pdf' && p.somenteImagem === false));
+  assert.deepEqual(r.paginas.map(p => p.indice), [0, 1]);
+});
+test('PDF sem texto vira pagina so de imagem e passa por OCR nas 2 primeiras', async () => {
+  let ocr = 0;
+  const r = await A.processar(entradaPdf, depsPdfAberto({ paginas: 4, ocr: () => ocr++ }), HOJE);
+  assert.equal(ocr, 2);
+  assert.ok(r.paginas.every(p => p.formato === 'pdf' && p.somenteImagem === true));
+});
+test('imagem: pagina jpg registrada e OCR classifica', async () => {
+  const deps = depsImagem({ ocr: async () => 'CARTEIRA NACIONAL DE HABILITACAO' });
+  const r = await A.processar(entradaJpg, deps, HOJE);
+  assert.equal(r.erro, null);
+  assert.equal(r.paginas.length, 1);
+  assert.deepEqual({ ...r.paginas[0], arquivo: 'x' }, { arquivo: 'x', formato: 'jpg', indice: 0, rotacao: 0, envolvida: false, somenteImagem: true });
+  assert.equal(deps.mapa[r.paginas[0].arquivo], JPEG_FAKE);
+  assert.equal(r.leitura.tipo, 'cnh');
+  assert.ok(r.leitura.confianca > 0);
+  assert.ok(r.leitura.campos);
+  assert.equal('texto' in r, false);
+});
+test('Office e convertido em PDF e lido como PDF', async () => {
+  const deps = depsBase({ converter: async () => txt('%PDF-conv'), abrirPdf: async () => ({ paginas: 1, criptografado: false, texto: async () => 'DECLARACAO DE RESIDENCIA', renderizar: async () => JPEG_FAKE, cinza: async () => img(150, 'xadrez') }) });
+  const r = await A.processar({ id: 'w', nome: 'a.docx', bytes: b(0x50, 0x4B, 3, 4) }, deps, HOJE);
+  assert.equal(r.erro, null);
+  assert.equal(r.paginas.length, 1);
+  assert.equal(r.paginas[0].formato, 'pdf');
+});
+test('foto escura aparece na qualidade', async () => {
+  const deps = depsBase({ normalizarImagem: async () => Object.assign({ bytes: JPEG_FAKE }, img(20, 'liso')), ocr: async () => '' });
+  const r = await A.processar(entradaJpg, deps, HOJE);
+  assert.ok(r.qualidade.problemas.includes('escura'));
+});
+test('falha do OCR nao derruba o documento', async () => {
+  const r = await A.processar(entradaJpg, depsImagem({ ocr: async () => { throw new Error('sem memoria'); } }), HOJE);
+  assert.equal(r.erro, null);
+  assert.equal(r.leitura.tipo, null);
+  assert.ok(r.paginas.length);
+});
+test('formatos recusados nao chamam nada', async () => {
+  for (const [e, t] of [[entradaDoc, 'antigo'], [entradaVazia, 'vazio'], [entradaGrande, 'grande'], [{ id: 'z', nome: 'a.exe', bytes: b(1, 2, 3, 4) }, 'desconhecido']]) {
+    assert.equal((await A.processar(e, depsQueFalham, HOJE)).erro, t);
+  }
+});
+test('HEIC que o navegador nao abre vira erro heic', async () => {
+  const deps = depsBase({ normalizarImagem: async () => { throw new Error('nao abre'); } });
+  assert.equal((await A.processar({ id: 'h', nome: 'x.heic', bytes: heicHeader }, deps, HOJE)).erro, 'heic');
+});
+test('arquivo que nao abre vira corrompido', async () => {
+  const deps = depsBase({ abrirPdf: async () => { throw new Error('invalido'); } });
+  assert.equal((await A.processar(entradaPdf, deps, HOJE)).erro, 'corrompido');
+});
+
+test('Tesseract usa caminhos locais e nenhum cache nem CDN', () => {
+  const src = fs.readFileSync(path.join(__dirname, '../assets/documentacao-navegador.js'), 'utf8');
+  for (const s of ['workerPath', 'corePath', 'langPath', "cacheMethod: 'none'", 'workerBlobURL: false']) assert.ok(src.includes(s), s);
+  assert.ok(!src.includes('cdn.jsdelivr'));
+  assert.ok(!src.includes('tessdata.projectnaptha'));
+});
