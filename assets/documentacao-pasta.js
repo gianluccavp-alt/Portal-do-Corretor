@@ -445,7 +445,7 @@
       var conf = d.leitura ? d.leitura.confianca : 0;
       if (conf < Leitura.LIMIAR_SEGURO && !d.confirmado) {
         return duvida('Não deu para ter certeza do documento. Confira e confirme.',
-          'confirmar ' + tituloMin);
+          'confirmar: ' + tituloMin);
       }
     }
     // 2. comprador indefinido
@@ -453,7 +453,7 @@
       for (i = 0; i < docs.length; i++) {
         if (!docs[i].compradores.length) {
           return duvida('Confirme de qual comprador é este documento.',
-            'confirmar de qual comprador é o ' + tituloMin);
+            'confirmar de qual comprador é: ' + tituloMin);
         }
       }
     }

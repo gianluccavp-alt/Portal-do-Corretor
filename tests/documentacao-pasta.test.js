@@ -172,12 +172,12 @@ test('definirTipo com dois compradores mantem os compradores ja escolhidos', () 
 });
 test('pergunta de comprador nao repete "documento de"', () => {
   const l = P.linhasPendencias(com(P.novaPasta(DOIS), 'd', 'cnh', { cpf: '529.982.247-25' }), HOJE).join('|');
-  assert.match(l, /confirmar de qual comprador é o documento de identificação/);
+  assert.match(l, /confirmar de qual comprador é: documento de identificação/);
   assert.equal(/documento de documento/.test(l), false);
 });
 test('baixa confianca nao repete "documento de"', () => {
   const l = P.linhasPendencias(com(P.novaPasta(CFG), 'd', 'cnh', {}, 0.4), HOJE).join('|');
-  assert.match(l, /confirmar documento de identificação/);
+  assert.match(l, /confirmar: documento de identificação/);
   assert.equal(/documento de documento/.test(l), false);
 });
 test('com FGTS, ctps vai ao item do FGTS enquanto faltar esse tipo', () => {
@@ -188,3 +188,10 @@ test('com FGTS, ctps vai ao item do FGTS enquanto faltar esse tipo', () => {
   e = com(e, 'd', 'ctps', {}); assert.equal(e.documentos[3].itemId, '0:id');
 });
 test('sem FGTS a ctps nao vai ao item do FGTS', () => assert.notEqual(com(P.novaPasta(CFG), 'a', 'ctps', {}).documentos[0].itemId, '0:fgts'));
+test('linhas de duvida de item feminino ou plural ficam sem artigo', () => {
+  const CAS = { modalidade: 'assoc', compradores: [{ perfil: 'assal', civil: 'cas' }, { perfil: 'assal', civil: 'cas' }] };
+  let l = P.linhasPendencias(com(P.novaPasta(CAS), 'd', 'ctps', {}), HOJE);
+  assert.ok(l.includes('Comprador 1: confirmar de qual comprador é: carteira de Trabalho'), l.join('|'));
+  l = P.linhasPendencias(com(P.novaPasta({ modalidade: 'direta', compradores: [{ perfil: 'assal', civil: 'cas' }] }), 'c', 'cert_casamento', {}, 0.4), HOJE);
+  assert.ok(l.includes('Comprador 1: confirmar: certidão de casamento'), l.join('|'));
+});
