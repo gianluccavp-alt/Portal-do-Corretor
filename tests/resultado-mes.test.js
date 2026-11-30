@@ -42,6 +42,19 @@ test('fases antes de Proposta Aprovada e perdidas ficam fora', () => {
   for (const f of ['Proposta Aprovada', 'Aprovado SAFI', 'Em cessão', 'Contrato comunicado', 'Fechado e ganho']) assert.equal(R.faseConta(f), true, f);
 });
 
+test('so contam as fases da lista, de Proposta Aprovada em diante', () => {
+  const entram = ['Proposta Aprovada', 'Enviado Aprovação Comissões', 'Reprovado Comissões', 'Aprovado Comissões',
+    'Análise SAFI', 'Aprovado SAFI', 'Rejeitado SAFI', 'Enviado Aprovação Pró Soluto', 'Aprovado Pró soluto',
+    'Rejeitado Pro Soluto', 'Contrato gerado', 'Contrato comunicado', 'Contrato com pendência comercial',
+    'Enviado para Aprovação', 'Repassado', 'Fechado e ganho', 'Em cessão'];
+  const fora = ['Análise de Crédito Realizada', 'Fase nova qualquer', '', 'Em atendimento', 'Visita Realizada',
+    'Em elaboração', 'Proposta Reprovada', 'Cancelado', 'Reprovado', 'Rejeitado', 'Fechado e perdido', 'Distratado'];
+  for (const f of entram) assert.equal(R.faseConta(f), true, f);
+  for (const f of fora) assert.equal(R.faseConta(f), false, f);
+  assert.equal(R.faseConta('  APROVADO PRÓ SOLUTO '), true);
+  assert.equal(R.faseConta('Rejeitado Pró Soluto'), true);
+});
+
 test('comercial + facilitada conta como comercial', () => {
   const [v] = R.vendasDoMes([aba([{ op: 7, venda: '2026-11-01', com: true, fac: true }])], '2026-11');
   assert.equal(v.tipo, 'comercial');
