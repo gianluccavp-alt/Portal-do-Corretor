@@ -32,7 +32,11 @@
     geral: geralVazio(), // mantidos ao trocar de mes
     filtro: filtroVazio(),
     verOps: Infinity,
-    verImob: PAGINA_IMOB
+    verImob: PAGINA_IMOB,
+    marcas: null,    // null = o Web App ainda nao envia marcacoes
+    aberta: '',      // OP aberta na sidebar
+    abertaPos: 0,    // posicao dela na lista, para as setas
+    salvando: false
   };
 
   function geralVazio() { return { emps: [], cidades: [], canal: '' }; }
@@ -124,13 +128,21 @@
 
   function chamar(mes) {
     if (MODO_DEMO) return chamarDemo(mes);
+    return pedir({ acao: 'mes', mes: mes }).then(function (json) {
+      /* o Web App antigo ignora trimestre/ano e devolve o mes atual */
+      if (json.mes !== mes && R.tipoPeriodo(mes) !== 'mes') throw falha('versao', 'O filtro por trimestre e ano precisa da versão nova do Web App no Apps Script.');
+      return json;
+    });
+  }
+
+  function pedir(corpo) {
     var ctrl = new AbortController();
     var timer = setTimeout(function () { ctrl.abort(); }, TIMEOUT);
     /* text/plain evita o preflight de CORS; o Apps Script le e.postData.contents */
     return fetch(URL_API, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ senha: estado.senha, acao: 'mes', mes: mes }),
+      body: JSON.stringify(Object.assign({ senha: estado.senha }, corpo)),
       signal: ctrl.signal
     }).then(function (r) { return r.text(); }, function () {
       throw falha('rede', 'A planilha não respondeu. Verifique a conexão e tente de novo.');
@@ -138,13 +150,12 @@
       var json;
       try { json = JSON.parse(texto); } catch (e) { throw falha('formato', 'O Web App não respondeu no formato esperado.'); }
       if (!json.ok) throw falha(json.erro || 'interno', json.mensagem || 'Erro no Web App.');
-      /* o Web App antigo ignora trimestre/ano e devolve o mes atual */
-      if (json.mes !== mes && R.tipoPeriodo(mes) !== 'mes') throw falha('versao', 'O filtro por trimestre e ano precisa da versão nova do Web App no Apps Script.');
       return json;
     }).finally(function () { clearTimeout(timer); });
   }
 
   var demo = null;
+  var demoMarcas = {}; // no modo demonstracao as marcacoes ficam so na memoria
   function chamarDemo(mes) {
     var carga = demo ? Promise.resolve(demo) : fetch('dados-locais/resultado-mes.json')
       .then(function (r) {
@@ -166,7 +177,7 @@
           })
         };
       });
-      return { ok: true, mes: mes, meses: Object.keys(meses).sort().reverse(), atualizadoEm: d.atualizadoEm, intervaloMinutos: 30, abas: abas, d4sign: d4 };
+      return { ok: true, mes: mes, meses: Object.keys(meses).sort().reverse(), atualizadoEm: d.atualizadoEm, intervaloMinutos: 30, abas: abas, d4sign: d4, marcas: JSON.parse(JSON.stringify(demoMarcas)) };
     });
   }
 
@@ -201,6 +212,7 @@
     estado.cache = {};
     estado.geral = geralVazio();
     $('av').close();
+    $('gv').close();
     mostrarGate(msg);
   }
   function iniciarGate() {
@@ -286,7 +298,8 @@
     estado.cache[res.mes] = res;
     estado.mes = res.mes;
     if (res.meses && res.meses.length) estado.meses = res.meses.filter(function (m) { return m >= '2015-01'; });
-    estado.todas = R.vendasDoMes(res.abas, res.mes, res.d4sign);
+    estado.marcas = res.marcas || null;
+    estado.todas = R.vendasDoMes(res.abas, res.mes, res.d4sign, estado.marcas);
     estado.filtro = filtroVazio();
     estado.verImob = PAGINA_IMOB;
     $('busca').value = '';
@@ -303,6 +316,10 @@
     estado.resumo = R.resumo(estado.vendas);
     estado.verOps = paginaOps();
     estado.verImob = PAGINA_IMOB;
+    desenharTudo();
+  }
+
+  function desenharTudo() {
     desenharResumo();
     desenharMatriz();
     desenharPendencias();
@@ -633,7 +650,7 @@
 
   /* ---------- lista de OPs ---------- */
   function preencherSelects() {
-    var imobs = estado.resumo.imobiliarias.map(function (e) { return e.nome; }).sort();
+    var imobs = unicos(estado.vendas, 'imob'); // inclui equipe que so tem RTC
     if (imobs.indexOf(estado.filtro.imob) < 0) estado.filtro.imob = '';
     encher($('f-imob'), 'Todas as equipes', imobs, limparImob);
     $('f-imob').value = estado.filtro.imob;
@@ -644,10 +661,7 @@
     var f = estado.filtro;
     var b = f.busca.trim().toLowerCase();
     return estado.vendas.filter(function (v) {
-      if (f.tipo && v.tipo !== f.tipo) return false;
-      if (f.conf === 'ok' && !v.confirmada) return false;
-      if (f.conf === 'sem' && v.confirmada) return false;
-      if (!R.temAlguma(v, f.pend)) return false;
+      if (!R.passaTipo(v, f.tipo, f.conf, f.pend)) return false;
       if (f.imob && v.imob !== f.imob) return false;
       if (!R.passaAvancado(v, f.av)) return false;
       if (b && [v.op, v.cliente, v.unidade, v.emp, v.imob, v.corretor, v.fase, v.fid].join(' ').toLowerCase().indexOf(b) < 0) return false;
@@ -679,14 +693,22 @@
     var corpo = $('ops-corpo');
     corpo.textContent = '';
     lista.slice(0, estado.verOps).forEach(function (v) {
-      var tr = el('tr');
+      var tr = el('tr', v.rtc ? 'rtc' : null);
+      tr.dataset.op = v.op;
+      if (v.op === estado.aberta) tr.classList.add('aberta');
+      tr.addEventListener('click', function () {
+        if (String(window.getSelection())) return; // so copiando um texto
+        abrirVenda(v.op);
+      });
       var td = el('td', 'num nw');
       td.appendChild(el('div', null, dm(v.dataConta))).style.fontWeight = '700';
       td.appendChild(el('div', 'fraco', v.pelaConfirmacao ? 'Confirmação 2.0' : 'Data da venda'));
       tr.appendChild(td);
 
       td = el('td', 'op-cli');
-      td.appendChild(el('div', 'num nw', v.op)).style.fontWeight = '700';
+      var abrir = td.appendChild(el('div')).appendChild(el('button', 'abrir num', v.op));
+      abrir.type = 'button';
+      abrir.setAttribute('aria-haspopup', 'dialog');
       if (v.cliente) td.appendChild(el('div', 'cli', titulo(v.cliente)));
       tr.appendChild(td);
 
@@ -696,8 +718,9 @@
       tr.appendChild(td);
 
       td = el('td');
-      td.appendChild(v.tipo === 'comercial' ? tag('t-com', 'Comercial') : tag('t-fac', 'Facilitada'));
-      if (v.virouComercial) td.appendChild(el('div', 'fraco nw', 'era facilitada')).style.marginTop = '.25rem';
+      td.appendChild(tagTipo(v));
+      var nota = v.rtc ? 'fora do resultado' : v.virouComercial ? 'era facilitada' : '';
+      if (nota) td.appendChild(el('div', 'fraco', nota)).style.marginTop = '.25rem';
       tr.appendChild(td);
 
       tr.appendChild(el('td', null, v.fase));
@@ -718,8 +741,8 @@
       tr.appendChild(td);
 
       td = el('td');
-      var sinal = td.appendChild(v.sinalPago ? tag('t-ok', 'Pago') : tag('t-sem', 'Pendente'));
-      if (v.sinalPago) sinal.title = v.boleto && v.cartao ? 'Boleto/PIX e cartão' : v.boleto ? 'Boleto/PIX' : 'Cartão';
+      var sinal = td.appendChild(tagSinal(v));
+      if (v.sinalPago) sinal.title = meioSinal(v);
       tr.appendChild(td);
 
       td = el('td');
@@ -727,31 +750,36 @@
       td.appendChild(el('div', 'fraco', titulo(v.corretor)));
       tr.appendChild(td);
 
-      tr.appendChild(el('td', 'num r nw', fmtReal.format(v.valor))).style.fontWeight = '700';
+      tr.appendChild(el('td', 'num r nw valor', fmtReal.format(v.valor))).style.fontWeight = '700';
       corpo.appendChild(tr);
     });
     $('ops-vazio').hidden = lista.length > 0;
-    var total = estado.vendas.length;
-    $('ops-sub').textContent = lista.length === total
+    /* a RTC e contada a parte: nunca entra no numero nem no VGV */
+    var total = estado.resumo.total.n;
+    var contam = lista.filter(function (v) { return !v.rtc; });
+    var rtc = lista.length - contam.length;
+    var foraTxt = rtc ? plural(rtc, 'RTC', 'RTC') + ' fora do resultado' : '';
+    var txt = contam.length === total
       ? plural(total, 'venda', 'vendas') + ' ' + noTexto()
-      : plural(lista.length, 'venda', 'vendas') + ' de ' + fmtInt.format(total) + ' · ' + mi(lista.reduce(function (s, v) { return s + v.valor; }, 0));
+      : plural(contam.length, 'venda', 'vendas') + ' de ' + fmtInt.format(total) + ' · ' + mi(contam.reduce(function (s, v) { return s + v.valor; }, 0));
+    $('ops-sub').textContent = !contam.length && rtc ? foraTxt : txt + (rtc ? ' + ' + foraTxt : '');
     var mais = $('ops-mais');
     mais.hidden = lista.length <= estado.verOps;
-    mais.textContent = 'Ver todas as ' + plural(lista.length, 'venda', 'vendas');
+    mais.textContent = 'Ver todas as ' + plural(lista.length, 'OP', 'OPs');
     $('exportar').disabled = !lista.length;
   }
 
   function exportar() {
     var cols = ['Data', 'Conta por', 'OP', 'Cliente', 'Unidade', 'Empreendimento', 'Cidade', 'Tipo', 'Era facilitada', 'Fase',
-      'Data da venda', 'Data Confirmação 2.0', 'FID', 'Número do FID', 'Assinatura (D4Sign)', 'Boleto/PIX pago', 'Cartão pago', 'Imobiliária', 'House/Canal Imob', 'Corretor', 'Valor'];
+      'Data da venda', 'Data Confirmação 2.0', 'FID', 'Número do FID', 'Assinatura (D4Sign)', 'Boleto/PIX pago', 'Cartão pago', 'Ato pago não vinculado', 'Conta no resultado', 'Imobiliária', 'House/Canal Imob', 'Corretor', 'Valor'];
     /* celula que comeca com = + - @ vira formula no Excel: prefixa com ' */
     function q(v) { var s = String(v === undefined || v === null ? '' : v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
     function br(iso) { return iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : ''; }
     var linhas = filtradas().map(function (v) {
       return [br(v.dataConta), v.pelaConfirmacao ? 'Confirmação 2.0' : 'Data da venda', v.op, v.cliente, v.unidade, v.emp, v.cidade,
-        v.tipo === 'comercial' ? 'Comercial' : 'Facilitada', v.virouComercial ? 'Sim' : 'Não', v.fase, br(v.venda), br(v.conf),
+        nomeTipo(v), v.virouComercial ? 'Sim' : 'Não', v.fase, br(v.venda), br(v.conf),
         v.fidOk ? 'Aprovado' : 'Pendente', v.fid, ASSINATURA[v.assinatura] ? ASSINATURA[v.assinatura].txt : '',
-        v.boleto ? 'Sim' : 'Não', v.cartao ? 'Sim' : 'Não', v.imob, CANAIS[v.canal] || '', v.corretor,
+        v.boleto ? 'Sim' : 'Não', v.cartao ? 'Sim' : 'Não', v.naoVinculado ? 'Sim' : 'Não', v.rtc ? 'Não' : 'Sim', v.imob, CANAIS[v.canal] || '', v.corretor,
         v.valor.toFixed(2).replace('.', ',')].map(q).join(';');
     });
     var csv = '﻿' + [cols.join(';')].concat(linhas).join('\r\n');
@@ -761,6 +789,188 @@
     document.body.appendChild(a);
     a.click();
     setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 0);
+  }
+
+  /* ---------- sidebar da venda ---------- */
+  function nomeTipo(v) { return v.rtc ? 'RTC' : v.tipo === 'comercial' ? 'Comercial' : 'Facilitada'; }
+  function tagTipo(v) { return tag(v.rtc ? 't-roxo' : v.tipo === 'comercial' ? 't-com' : 't-fac', nomeTipo(v)); }
+  function tagSinal(v) {
+    if (v.sinalPago) return tag('t-ok', 'Pago');
+    return v.naoVinculado ? tag('t-roxo', 'Pago, não Vinculado') : tag('t-sem', 'Pendente');
+  }
+  function meioSinal(v) { return v.boleto && v.cartao ? 'Boleto/PIX e cartão' : v.boleto ? 'Boleto/PIX' : 'Cartão'; }
+  function dma(iso) { return iso ? dm(iso) + '/' + iso.slice(0, 4) : '—'; }
+  /* 'yyyy-MM-dd HH:mm' -> '30/11 às 14:20' */
+  function quandoTxt(t) {
+    var m = String(t).match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/);
+    return m ? ' em ' + dm(m[1]) + ' às ' + m[2] : '';
+  }
+
+  function vendaAberta() {
+    return estado.vendas.filter(function (v) { return v.op === estado.aberta; })[0];
+  }
+
+  function abrirVenda(op) {
+    estado.aberta = op;
+    desenharGaveta();
+    marcarLinha();
+    if (!$('gv').open) $('gv').showModal();
+    $('gv-corpo').scrollTop = 0;
+  }
+
+  function marcarLinha() {
+    Array.prototype.forEach.call($('ops-corpo').children, function (tr) {
+      tr.classList.toggle('aberta', tr.dataset.op === estado.aberta);
+    });
+  }
+
+  function desenharMarca(k, ligada, bloqueada, ajuda, nota, notaOk) {
+    var chave = $('gv-' + k);
+    chave.setAttribute('aria-checked', ligada ? 'true' : 'false');
+    /* aria-disabled em vez de disabled: salvando, o foco nao se perde */
+    chave.setAttribute('aria-disabled', bloqueada ? 'true' : 'false');
+    $('gv-' + k + '-caixa').classList.toggle('ligada', ligada);
+    $('gv-' + k + '-ajuda').textContent = ajuda;
+    var p = $('gv-' + k + '-nota');
+    p.hidden = !nota;
+    p.textContent = nota;
+    p.classList.toggle('ok', !!notaOk);
+  }
+
+  function linhasDl(id, itens) {
+    var dl = $(id);
+    dl.textContent = '';
+    itens.forEach(function (x) {
+      var d = dl.appendChild(el('div'));
+      d.appendChild(el('dt', null, x[0]));
+      d.appendChild(el('dd', null, x[1] || '—'));
+    });
+  }
+
+  function desenharGaveta() {
+    var v = vendaAberta();
+    if (!v) return;
+    var lista = filtradas().map(function (x) { return x.op; });
+    var pos = lista.indexOf(v.op);
+    if (pos >= 0) estado.abertaPos = pos;
+    $('gv-ant').disabled = !lista.length || (pos >= 0 ? pos === 0 : estado.abertaPos === 0);
+    $('gv-prox').disabled = !lista.length || (pos >= 0 ? pos === lista.length - 1 : estado.abertaPos >= lista.length);
+
+    $('gv-cliente').textContent = v.cliente ? titulo(v.cliente) : v.op;
+    $('gv-sub').textContent = [v.op, v.unidade, v.emp].join(' · ');
+    $('gv-valor').textContent = fmtReal.format(v.valor);
+    var tags = $('gv-tags');
+    tags.textContent = '';
+    tags.appendChild(tagTipo(v));
+    tags.appendChild(tag('t-fase', v.fase));
+
+    var semSuporte = estado.marcas === null;
+    var aviso = semSuporte ? 'Para marcar, é preciso publicar a versão nova do script no Google Apps Script.' : '';
+    desenharMarca('ato', v.naoVinculado, semSuporte || v.sinalPago || estado.salvando,
+      'Use quando o sinal já foi pago, mas o sistema ainda não mostra.',
+      v.sinalPago ? 'O sistema já identificou o ato: a tag é “Pago” e não precisa marcar.'
+        : v.naoVinculado ? 'Marcado' + quandoTxt(v.atoEm) + '. Vira “Pago” sozinho quando o sistema identificar o ato.' : aviso, v.sinalPago);
+    desenharMarca('rtc', v.rtc, semSuporte || estado.salvando,
+      'Venda sendo refeita, que já contou no resultado antes.',
+      v.rtc ? 'Fora do resultado do mês, trimestre e ano, dos empreendimentos, das imobiliárias e das pendências. Continua na lista de oportunidades. Marcada' + quandoTxt(v.rtcEm) + '.' : aviso);
+
+    var a = ASSINATURA[v.assinatura];
+    var sit = $('gv-sit');
+    sit.textContent = '';
+    [['Confirmação 2.0', v.confirmada ? tag('t-ok', 'Confirmada ' + dm(v.conf)) : tag('t-sem', 'Pendente')],
+      ['FID' + (v.fidOk ? ' · ' + v.fid : ''), v.fidOk ? tag('t-ok', 'Aprovado') : tag('t-sem', 'Pendente')],
+      ['Assinatura (D4Sign)', a ? tag(a.cls, a.txt) : el('span', null, 'Indisponível')],
+      ['Sinal' + (v.sinalPago ? ' · ' + meioSinal(v) : ''), tagSinal(v)]
+    ].forEach(function (x) {
+      var c = sit.appendChild(el('div'));
+      c.appendChild(el('span', null, x[0]));
+      c.appendChild(x[1]);
+    });
+
+    linhasDl('gv-venda', [
+      ['Unidade', v.unidade], ['Empreendimento', v.emp], ['Cidade', v.cidade],
+      ['Data da venda', dma(v.venda)], ['Data Confirmação 2.0', dma(v.conf)],
+      ['Conta no resultado por', v.rtc ? 'Não conta (RTC)' : v.pelaConfirmacao ? 'Confirmação 2.0' : 'Data da venda'],
+      ['Era facilitada', v.virouComercial ? 'Sim' : 'Não'],
+      ['Cliente assinou PCV', dma(v.pcv)], ['1º envio à secretaria', dma(v.secretaria)],
+      ['Ranking', v.ranking], ['Origem do cliente', v.origem]
+    ]);
+    linhasDl('gv-atend', [
+      ['Imobiliária / equipe', limparImob(v.imob)], ['Canal', CANAIS[v.canal] || 'Outro'], ['Corretor', titulo(v.corretor)]
+    ]);
+  }
+
+  function andarVenda(passo) {
+    var lista = filtradas().map(function (x) { return x.op; });
+    var pos = lista.indexOf(estado.aberta);
+    /* a venda pode ter saido do filtro ao ser marcada: segue de onde ela estava */
+    var alvo = pos >= 0 ? pos + passo : passo > 0 ? estado.abertaPos : estado.abertaPos - 1;
+    if (!lista[alvo]) return;
+    $('gv-erro').hidden = true;
+    abrirVenda(lista[alvo]);
+  }
+
+  function salvarMarca(op, campo, valor) {
+    if (!MODO_DEMO) return pedir({ acao: 'marcar', op: op, campo: campo, valor: valor }).then(function (r) { return r.marca; });
+    var m = demoMarcas[op] || { ato: '', rtc: '' };
+    var agora = new Intl.DateTimeFormat('sv-SE', { timeZone: FUSO, dateStyle: 'short', timeStyle: 'short' }).format(new Date());
+    m[campo] = valor ? agora : '';
+    demoMarcas[op] = m;
+    return Promise.resolve({ ato: m.ato, rtc: m.rtc });
+  }
+
+  function alternarMarca(campo) {
+    var chave = $('gv-' + campo);
+    var v = vendaAberta();
+    if (!v || estado.salvando || chave.getAttribute('aria-disabled') === 'true') return;
+    var valor = chave.getAttribute('aria-checked') !== 'true';
+    var op = v.op;
+    estado.salvando = true;
+    $('gv-erro').hidden = true;
+    $('gv-status').textContent = 'Salvando…';
+    desenharGaveta();
+    salvarMarca(op, campo, valor).then(function (marca) {
+      estado.salvando = false;
+      /* vale para todos os periodos ja carregados */
+      Object.keys(estado.cache).forEach(function (k) {
+        if (estado.cache[k].marcas) estado.cache[k].marcas[op] = marca;
+      });
+      if (!estado.senha && !MODO_DEMO) return; // saiu no meio
+      if (estado.marcas) estado.marcas[op] = marca;
+      R.aplicarMarcas(estado.todas, estado.marcas);
+      estado.resumo = R.resumo(estado.vendas);
+      desenharTudo(); // mantem os filtros e o tamanho da lista
+      $('gv-status').textContent = 'Marcação salva.';
+      desenharGaveta();
+    }, function (f) {
+      estado.salvando = false;
+      if (f.codigo === 'senha') { sair(MSG_SENHA); return; }
+      $('gv-status').textContent = '';
+      $('gv-erro').textContent = 'Não foi possível salvar a marcação. ' + (f.mensagem || '');
+      $('gv-erro').hidden = false;
+      desenharGaveta();
+    });
+  }
+
+  function iniciarGaveta() {
+    var janela = $('gv');
+    $('gv-fechar').addEventListener('click', function () { janela.close(); });
+    $('gv-ant').addEventListener('click', function () { andarVenda(-1); });
+    $('gv-prox').addEventListener('click', function () { andarVenda(1); });
+    $('gv-ato').addEventListener('click', function () { alternarMarca('ato'); });
+    $('gv-rtc').addEventListener('click', function () { alternarMarca('rtc'); });
+    /* clique no fundo escuro fecha */
+    janela.addEventListener('click', function (ev) { if (ev.target === janela) janela.close(); });
+    janela.addEventListener('close', function () {
+      if (janela.open) return; // o aviso pode chegar depois de reabrirem
+      var op = estado.aberta;
+      estado.aberta = '';
+      $('gv-erro').hidden = true;
+      $('gv-status').textContent = '';
+      marcarLinha();
+      var linha = $('ops-corpo').querySelector('tr[data-op="' + CSS.escape(op) + '"] .abrir');
+      if (linha) linha.focus({ preventScroll: true });
+    });
   }
 
   /* ---------- filtros avancados (popup): so vale depois de Aplicar ---------- */
@@ -855,6 +1065,7 @@
     seletores['f-pend'] = window.Seletor.criar($('f-pend'), { vazio: 'Todas as situações' });
     iniciarPeriodo();
     iniciarAvancados();
+    iniciarGaveta();
     $('tentar').addEventListener('click', function () { carregar(estado.mes); });
 
     Array.prototype.forEach.call(document.querySelectorAll('#matriz .cel'), function (b) {

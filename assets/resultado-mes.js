@@ -27,6 +27,12 @@
      Riva) = House. O resto so aparece em "Todas".
    - Contrato distratado (coluna "Oportunidade: Status Contrato") nao
      conta, mesmo que a fase continue "Fechado e ganho" (2026-11-27).
+   Regras de 2026-11-30 (marcacoes do comercial, guardadas na aba
+   "Marcacoes" da planilha):
+   - "Ato pago, nao vinculado": conta como sinal pago ate o sistema mostrar
+     boleto/PIX ou cartao; ai vale a tag normal "Pago".
+   - RTC (venda refeita, ja contou no passado): aparece so na lista de OPs;
+     fica fora de todos os numeros e das pendencias.
    - Cidade vem do empreendimento (o relatorio nao traz cidade).
    Funciona no navegador (window.ResultadoMes) e no Node (testes).
    ============================================================ */
@@ -51,7 +57,8 @@
     facilitada: 'Venda facilitada',
     origem: 'Origem da Conta',
     fid: 'FID',
-    contrato: 'Oportunidade: Status Contrato'
+    contrato: 'Oportunidade: Status Contrato',
+    secretaria: 'Data 1º envio secretaria'
   };
 
   var D4_INICIO = '2025-09-18';
@@ -201,6 +208,8 @@
       fid: texto(o.fid),
       fidOk: !!texto(o.fid),
       assinatura: '',
+      secretaria: dataIso(o.secretaria),
+      rtc: false, rtcEm: '', naoVinculado: false, atoEm: '',
       cidade: cidadeDe(o.emp),
       canal: canalDe(o.imob),
       venda: venda,
@@ -327,8 +336,10 @@
       (r.abas || []).forEach(function (a, i) { (abas[i] || (abas[i] = [])).push(a); });
     });
     var temD4 = respostas.every(function (r) { return r.d4sign && r.d4sign.linhas; });
+    var temMarcas = respostas.every(function (r) { return !!r.marcas; });
     return {
       ok: true,
+      marcas: temMarcas ? respostas.reduce(function (m, r) { return Object.assign(m, r.marcas); }, {}) : null,
       mes: periodo,
       meses: respostas[0].meses,
       atualizadoEm: respostas.map(function (r) { return r.atualizadoEm || ''; }).sort()[0],
@@ -339,9 +350,9 @@
   }
 
   /* d4sign ausente (Web App antigo): assinatura fica '' (desconhecida) */
-  function vendasDoMes(abas, mes, d4sign) {
+  function vendasDoMes(abas, mes, d4sign, marcas) {
     var envios = d4sign && d4sign.linhas ? lerD4sign(d4sign) : null;
-    return cruzar(abas)
+    var lista = cruzar(abas)
       .filter(function (v) { return !v.distratado && faseConta(v.fase); })
       .map(classificar)
       .filter(function (v) { return noPeriodo(v.mesConta, mes); })
@@ -354,6 +365,19 @@
         return v;
       })
       .sort(function (a, b) { return b.dataConta.localeCompare(a.dataConta) || a.op.localeCompare(b.op); });
+    return aplicarMarcas(lista, marcas);
+  }
+
+  /* marcas: { 'OP-1': { ato: 'yyyy-MM-dd HH:mm', rtc: '...' } }; vazio = sem marca */
+  function aplicarMarcas(vendas, marcas) {
+    vendas.forEach(function (v) {
+      var m = (marcas && marcas[v.op]) || {};
+      v.rtcEm = m.rtc || '';
+      v.rtc = !!m.rtc;
+      v.atoEm = m.ato || '';
+      v.naoVinculado = !!m.ato && !v.sinalPago;
+    });
+    return vendas;
   }
 
   function soma(lista) {
@@ -380,13 +404,26 @@
   function temPendencia(v, qual) {
     if (qual === 'assinatura') return !!v.assinatura && v.assinatura !== 'assinado';
     if (qual === 'fid') return !v.fidOk;
-    if (qual === 'sinal') return !v.sinalPago;
-    return v.assinatura === 'assinado' && v.fidOk && v.sinalPago;
+    var pago = v.sinalPago || v.naoVinculado;
+    if (qual === 'sinal') return !pago;
+    return v.assinatura === 'assinado' && v.fidOk && pago;
   }
 
   /* filtro com varias marcadas: basta ter uma delas; nenhuma marcada = todas */
   function temAlguma(v, quais) {
     return !quais.length || quais.some(function (q) { return temPendencia(v, q); });
+  }
+
+  /* filtros de tipo, confirmacao e pendencia da lista. A RTC aparece em
+     "Todas" e no filtro RTC; nos filtros que repetem um numero da pagina ela
+     sai, para a lista bater com o numero clicado. */
+  function passaTipo(v, tipo, conf, pend) {
+    if (tipo === 'rtc') { if (!v.rtc) return false; }
+    else if (v.rtc && (tipo || conf || pend.length)) return false;
+    else if (tipo && v.tipo !== tipo) return false;
+    if (conf === 'ok' && !v.confirmada) return false;
+    if (conf === 'sem' && v.confirmada) return false;
+    return !(v.rtc && pend.length) && temAlguma(v, pend);
   }
 
   /* filtros do topo: valem para a pagina inteira */
@@ -396,7 +433,8 @@
     });
   }
 
-  function resumo(vendas) {
+  function resumo(lista) {
+    var vendas = lista.filter(function (v) { return !v.rtc; });
     function f(tipo, conf) {
       return soma(vendas.filter(function (v) {
         return (tipo === null || v.tipo === tipo) && (conf === null || v.confirmada === conf);
@@ -407,6 +445,7 @@
     var temD4 = vendas.some(function (v) { return !!v.assinatura; });
     return {
       total: total,
+      rtc: soma(lista.filter(function (v) { return v.rtc; })),
       matriz: {
         comercial: { ok: f('comercial', true), sem: f('comercial', false), total: f('comercial', null) },
         facilitada: { ok: f('facilitada', true), sem: f('facilitada', false), total: f('facilitada', null) },
@@ -446,7 +485,7 @@
     function entre(lista, valor) { return !lista.length || lista.indexOf(valor) >= 0; }
     if (!entre(a.fases, v.fase) || !entre(a.corretores, v.corretor) || !entre(a.emps, v.emp)) return false;
     if (!entre(a.assinaturas, v.assinatura) || !entre(a.rankings, v.ranking || SEM) || !entre(a.origens, v.origem || SEM)) return false;
-    if (a.sinais.length && !a.sinais.some(function (q) { return q === 'pendente' ? !v.sinalPago : !!v[q]; })) return false;
+    if (a.sinais.length && !a.sinais.some(function (q) { return q === 'pendente' ? !v.sinalPago && !v.naoVinculado : !!v[q]; })) return false;
     if (a.dataDe || a.dataAte) {
       var data = v[a.dataBase];
       if (!data || !noIntervalo(data, a.dataDe, a.dataAte)) return false;
@@ -482,6 +521,8 @@
     cruzar: cruzar,
     classificar: classificar,
     vendasDoMes: vendasDoMes,
+    aplicarMarcas: aplicarMarcas,
+    passaTipo: passaTipo,
     resumo: resumo,
     lerD4sign: lerD4sign,
     temPendencia: temPendencia,

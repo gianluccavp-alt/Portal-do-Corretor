@@ -7,6 +7,9 @@
    Le as abas "VENDAS SPI XIMENES" e "VENDAS SPI 2.0 XIMENES" e devolve so
    as linhas do mes pedido, mais os envios D4Sign dessas OPs (aba "Envios D4Sign"). A senha e conferida AQUI, no servidor: sem ela
    nenhum dado sai da planilha.
+   Tambem grava as marcacoes do comercial ("ato pago, nao vinculado" e RTC)
+   na aba "Marcacoes", criada sozinha na primeira marcacao. Nao apague a aba:
+   as vendas RTC voltariam a contar no resultado.
 
    ---------- COMO PUBLICAR (uma vez) ----------
    1. No editor do Apps Script: Arquivos > "+" > Script > nome "ResultadoMes"
@@ -27,6 +30,8 @@
 
 var RES_PROP_SENHA = 'RESULTADO_MES_SENHA';
 var RES_CACHE_MIN = 10;
+var RES_ABA_MARCAS = 'Marcacoes';
+var RES_CAB_MARCAS = ['OP', 'Ato pago nao vinculado em', 'RTC em'];
 
 /* O repositorio e PUBLICO: a senha real NAO fica aqui. No editor do Apps
    Script, troque o texto abaixo pela senha, rode uma vez e apague de novo
@@ -52,18 +57,77 @@ function doPost(e) {
     var req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     var senha = PropertiesService.getScriptProperties().getProperty(RES_PROP_SENHA);
     if (!senha || req.senha !== senha) throw new ResFalha('senha', 'Senha incorreta.');
+    if (req.acao === 'marcar') {
+      resposta = resMarcar_(String(req.op || ''), String(req.campo || ''), req.valor === true);
+      resposta.ok = true;
+      return resJson_(resposta);
+    }
     if (req.acao !== 'mes') throw new ResFalha('interno', 'Acao desconhecida.');
     var mes = String(req.mes || '');
     // mes (2026-11), trimestre (2026-T4) ou ano (2026)
     if (!/^\d{4}(-(\d{2}|T[1-4]))?$/.test(mes)) mes = Utilities.formatDate(new Date(), CONFIG.fuso, 'yyyy-MM');
     resposta = resMesComCache_(mes);
+    // fora do cache: uma marcacao nova aparece na hora para todo mundo
+    resposta.marcas = resLerMarcas_();
     resposta.ok = true;
   } catch (err) {
     resposta = err instanceof ResFalha
       ? { ok: false, erro: err.codigo, mensagem: err.message }
       : { ok: false, erro: 'interno', mensagem: String((err && err.message) || err) };
   }
+  return resJson_(resposta);
+}
+
+function resJson_(resposta) {
   return ContentService.createTextOutput(JSON.stringify(resposta)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/* { 'OP-1': { ato: 'yyyy-MM-dd HH:mm', rtc: '' } } */
+function resLerMarcas_() {
+  var sh = SpreadsheetApp.openById(CONFIG.planilhaId).getSheetByName(RES_ABA_MARCAS);
+  var marcas = {};
+  if (!sh || sh.getLastRow() < 2) return marcas;
+  sh.getRange(2, 1, sh.getLastRow() - 1, RES_CAB_MARCAS.length).getDisplayValues().forEach(function (l) {
+    var op = resOp_(l[0]);
+    if (op && (l[1] || l[2])) marcas[op] = { ato: l[1], rtc: l[2] };
+  });
+  return marcas;
+}
+
+/* Liga ou desliga uma marcacao (uma linha por OP). Usa o UserLock porque o
+   ScriptLock fica preso durante a carga do Salesforce, que leva minutos; o
+   Web App roda sempre como o dono, entao ele serializa as gravacoes. */
+function resMarcar_(op, campo, valor) {
+  if (!/^OP-\d+$/.test(op)) throw new ResFalha('interno', 'OP invalida.');
+  var coluna = campo === 'ato' ? 2 : campo === 'rtc' ? 3 : 0;
+  if (!coluna) throw new ResFalha('interno', 'Marcacao desconhecida.');
+  var lock = LockService.getUserLock();
+  if (!lock.tryLock(20000)) throw new ResFalha('interno', 'Outra marcacao esta sendo salva. Tente de novo.');
+  try {
+    var planilha = SpreadsheetApp.openById(CONFIG.planilhaId);
+    var sh = planilha.getSheetByName(RES_ABA_MARCAS);
+    if (!sh) {
+      sh = planilha.insertSheet(RES_ABA_MARCAS);
+      sh.getRange('A:C').setNumberFormat('@'); // a data fica como texto
+      sh.appendRow(RES_CAB_MARCAS);
+      sh.setFrozenRows(1);
+    }
+    var ultima = sh.getLastRow();
+    var ops = ultima > 1 ? sh.getRange(2, 1, ultima - 1, 1).getDisplayValues() : [];
+    var linha = 0;
+    for (var i = 0; i < ops.length; i++) if (ops[i][0] === op) { linha = i + 2; break; }
+    if (!linha) {
+      linha = ultima + 1;
+      sh.getRange(linha, 1, 1, 3).setNumberFormat('@').setValues([[op, '', '']]);
+    }
+    var agora = valor ? Utilities.formatDate(new Date(), CONFIG.fuso, 'yyyy-MM-dd HH:mm') : '';
+    sh.getRange(linha, coluna).setNumberFormat('@').setValue(agora);
+    var atual = sh.getRange(linha, 1, 1, 3).getDisplayValues()[0];
+    SpreadsheetApp.flush();
+    return { op: op, marca: { ato: atual[1], rtc: atual[2] } };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function doGet() {

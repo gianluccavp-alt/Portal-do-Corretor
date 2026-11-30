@@ -323,3 +323,77 @@ test('ranking de imobiliaria e por VGV; no empate, quantidade', () => {
   assert.deepEqual(r.imobiliarias.map((x) => x.nome), ['B', 'A', 'C']);
   assert.equal(r.empreendimentos[0].n, 6);
 });
+
+/* ---------- marcacoes do comercial: ato nao vinculado e RTC ---------- */
+const baseMarcas = () => [aba([
+  { op: 1, venda: '2026-11-01', valor: 300000, emp: 'Village Gaia', imob: 'Equipe A' },
+  { op: 2, venda: '2026-11-02', valor: 200000, emp: 'Village Park', imob: 'Equipe B' },
+  { op: 3, venda: '2026-11-03', valor: 100000, boleto: 'Sim' }
+])];
+const porOp = (lista) => Object.fromEntries(lista.map((v) => [v.op, v]));
+
+test('ato nao vinculado vale ate o sistema identificar o pagamento', () => {
+  const m = { 'OP-1': { ato: '2026-11-30 14:20' }, 'OP-3': { ato: '2026-11-30 14:20' } };
+  const v = porOp(R.vendasDoMes(baseMarcas(), '2026-11', null, m));
+  assert.equal(v['OP-1'].naoVinculado, true);
+  assert.equal(v['OP-1'].atoEm, '2026-11-30 14:20');
+  assert.equal(v['OP-2'].naoVinculado, false);
+  assert.equal(v['OP-3'].naoVinculado, false); // boleto pago: tag normal
+  assert.equal(R.temPendencia(v['OP-1'], 'sinal'), false);
+  assert.equal(R.temPendencia(v['OP-2'], 'sinal'), true);
+  const comD4 = Object.assign({}, v['OP-1'], { assinatura: 'assinado', fidOk: true });
+  assert.equal(R.temPendencia(comD4, 'nenhuma'), true);
+});
+
+test('RTC fica na lista e fora de todo o resultado', () => {
+  const lista = R.vendasDoMes(baseMarcas(), '2026-11', null, { 'OP-2': { rtc: '2026-11-30 14:22' } });
+  assert.equal(lista.length, 3);
+  const r = R.resumo(lista);
+  assert.equal(r.total.n, 2);
+  assert.equal(r.total.vgv, 400000);
+  assert.equal(r.rtc.n, 1);
+  assert.equal(r.matriz.total.total.n, 2);
+  assert.equal(r.pendencias.total, 2);
+  assert.equal(r.pendencias.fid, 2);
+  assert.ok(!r.empreendimentos.some((e) => e.nome === 'Village Park'));
+  assert.ok(!r.imobiliarias.some((e) => e.nome === 'Equipe B'));
+});
+
+test('desmarcar devolve a venda ao resultado', () => {
+  const lista = R.vendasDoMes(baseMarcas(), '2026-11', null, { 'OP-2': { rtc: 'x', ato: 'x' } });
+  R.aplicarMarcas(lista, {});
+  assert.equal(R.resumo(lista).total.n, 3);
+  assert.ok(lista.every((v) => !v.rtc && !v.naoVinculado));
+});
+
+test('filtros da lista com RTC batem com os numeros da pagina', () => {
+  const v = porOp(R.vendasDoMes(baseMarcas(), '2026-11', null, { 'OP-2': { rtc: 'x' } }));
+  const passa = (op, tipo, conf, pend) => R.passaTipo(v[op], tipo, conf, pend || []);
+  assert.equal(passa('OP-2', '', ''), true);            // "Todas" mostra a RTC
+  assert.equal(passa('OP-2', 'rtc', ''), true);
+  assert.equal(passa('OP-1', 'rtc', ''), false);
+  assert.equal(passa('OP-2', 'comercial', ''), false);
+  assert.equal(passa('OP-2', '', 'sem'), false);
+  assert.equal(passa('OP-2', '', '', ['fid']), false);
+  assert.equal(passa('OP-1', 'comercial', 'sem', ['fid']), true);
+  assert.equal(passa('OP-1', 'facilitada', ''), false);
+});
+
+test('filtro avancado de sinal separa o nao vinculado do pendente', () => {
+  const v = porOp(R.vendasDoMes(baseMarcas(), '2026-11', null, { 'OP-1': { ato: 'x' } }));
+  const a = (q) => Object.assign(R.avancadoVazio(), { sinais: [q] });
+  assert.equal(R.passaAvancado(v['OP-1'], a('pendente')), false);
+  assert.equal(R.passaAvancado(v['OP-1'], a('naoVinculado')), true);
+  assert.equal(R.passaAvancado(v['OP-2'], a('pendente')), true);
+});
+
+test('varios meses juntam as marcacoes; sem elas em algum mes ficam desconhecidas', () => {
+  const r = (marcas) => ({ abas: baseMarcas(), meses: [], atualizadoEm: '', marcas });
+  assert.deepEqual(R.juntarRespostas([r({ 'OP-1': { rtc: 'a' } }), r({ 'OP-2': { ato: 'b' } })], '2026-10+2026-11').marcas,
+    { 'OP-1': { rtc: 'a' }, 'OP-2': { ato: 'b' } });
+  assert.equal(R.juntarRespostas([r({}), r(undefined)], '2026-10+2026-11').marcas, null);
+});
+
+test('le a data do primeiro envio a secretaria', () => {
+  assert.equal(R.lerLinha(['Data 1º envio secretaria'], ['23/11/2026']).secretaria, '2026-11-23');
+});

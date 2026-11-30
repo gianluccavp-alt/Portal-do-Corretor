@@ -20,7 +20,8 @@
   --warn:#8A5700;--warn-bg:#FFF7E6;--warn-line:#F1DCAE;
   --err:#C4001C;--err-bg:#FDEEF0;
   --foco:0 0 0 3px rgba(228,3,43,.10);
-  --com:#E4032B;--fac:#8A9094
+  --com:#E4032B;--fac:#8A9094;
+  --roxo:#53309F;--roxo-bg:#F3EEFF;--roxo-line:#D9CBF7
 }
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
@@ -258,6 +259,53 @@ h1,h2,p{margin:0}
 .av-par{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.9rem 1rem}
 @media (max-width:640px){.av{width:100vw;height:100dvh;border:0;border-radius:0}.av-corpo{grid-template-columns:minmax(0,1fr)}}
 
+.t-roxo{background:var(--roxo-bg);color:var(--roxo);border-color:var(--roxo-line)}
+
+/* ---------- sidebar da venda ---------- */
+.gv{position:fixed;inset:0 0 0 auto;margin:0;width:min(460px,100vw);height:100dvh;max-width:none;max-height:none;padding:0;border:0;color:var(--ink);background:#fff;box-shadow:-18px 0 48px rgba(20,26,30,.22);overflow:hidden;font-size:14px;line-height:1.45}
+.gv::backdrop{background:rgba(20,26,30,.38)}
+.gv-caixa{height:100%;display:flex;flex-direction:column}
+.gv-topo{flex:none;padding:1rem 1.25rem 1.1rem;display:flex;flex-direction:column;gap:.75rem;border-bottom:1px solid var(--hair)}
+.gv-nav{display:flex;gap:.35rem}
+.gv-nav .btn{width:44px;min-height:44px;padding:0}
+.gv-topo h2{font-size:1.35rem;font-weight:800;letter-spacing:-.3px;line-height:1.2}
+.gv-sub{font-size:.8rem;color:var(--slate-2)}
+.gv-valor{display:flex;flex-wrap:wrap;gap:.5rem .75rem;align-items:center;justify-content:space-between}
+.gv-valor b{font-size:1.6rem;font-weight:800;letter-spacing:-.5px}
+.gv-valor div{display:flex;flex-wrap:wrap;gap:.35rem}
+.t-fase{background:var(--bg);border-color:var(--hair)}
+.gv-corpo{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:1.1rem 1.25rem 1.5rem;display:flex;flex-direction:column;gap:1.35rem}
+.gv-corpo section{display:flex;flex-direction:column;gap:.6rem}
+.gv-corpo h3{margin:0;font-size:.75rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--slate-2)}
+.gv-marca{padding:.75rem .75rem .75rem .9rem;border:1px solid var(--hair);border-radius:12px}
+.gv-marca.ligada{border-color:var(--roxo-line);background:#FAF8FF}
+.gv-marca-l{display:flex;align-items:flex-start;justify-content:space-between;gap:.9rem}
+.gv-marca-l div{display:flex;flex-direction:column;gap:.2rem}
+.gv-marca-l div span{font-size:.8rem;color:var(--slate-2)}
+.gv-marca-nota{margin-top:.6rem;padding-top:.6rem;border-top:1px dashed var(--roxo-line);font-size:.76rem;color:var(--roxo)}
+.gv-marca-nota.ok{border-top-color:var(--ok-line);color:var(--ok);font-weight:500}
+.chave{flex:none;width:52px;height:44px;padding:0;border:0;background:none;cursor:pointer;display:flex;align-items:center;justify-content:center;border-radius:9px}
+.chave:focus-visible{outline:none;box-shadow:var(--foco)}
+.chave span{position:relative;width:44px;height:26px;border-radius:999px;background:#8A9094;transition:background .15s}
+.chave span::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .15s}
+.chave[aria-checked="true"] span{background:#7C52D9}
+.chave[aria-checked="true"] span::after{left:21px}
+.chave:disabled,.chave[aria-disabled="true"]{cursor:default;opacity:.4}
+.gv-sit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+.gv-sit div{padding:.65rem .75rem;border:1px solid var(--hair);border-radius:10px;display:flex;flex-direction:column;align-items:flex-start;gap:.35rem}
+.gv-sit div > span:first-child{font-size:.76rem;color:var(--slate-2)}
+.gv-corpo dl{margin:0}
+.gv-corpo dl div{display:flex;justify-content:space-between;gap:1rem;padding:.5rem 0;border-bottom:1px dashed var(--hair)}
+.gv-corpo dl div:last-child{border-bottom:0}
+.gv-corpo dt{color:var(--slate-2);flex:none}
+.gv-corpo dd{margin:0;font-weight:500;text-align:right;overflow-wrap:anywhere}
+.tbl-ops tbody tr{cursor:pointer}
+.tbl-ops tbody tr.aberta td,.tbl-ops tbody tr.aberta:hover td{background:var(--err-bg)}
+.tbl-ops .abrir{border:0;background:none;padding:0;font-weight:700;cursor:pointer;border-radius:4px;white-space:nowrap}
+.tbl-ops .abrir:hover{color:var(--red);text-decoration:underline;text-underline-offset:2px}
+.tbl-ops .abrir:focus-visible{outline:none;box-shadow:var(--foco)}
+.tbl-ops tr.rtc .valor{color:var(--slate)}
+
 .vazio{padding:2rem;text-align:center;color:var(--slate);font-size:.9rem}
 </style>
 </head>
@@ -458,6 +506,7 @@ h1,h2,p{margin:0}
               <button type="button" data-seg="tipo" data-v="">Todas</button>
               <button type="button" data-seg="tipo" data-v="comercial">Comerciais</button>
               <button type="button" data-seg="tipo" data-v="facilitada">Facilitadas</button>
+              <button type="button" data-seg="tipo" data-v="rtc">RTC</button>
             </div>
           </div>
           <div class="grupo">
@@ -507,7 +556,7 @@ h1,h2,p{margin:0}
       <div class="campo"><label class="lab" for="av-emp">Empreendimento</label><select class="inp" id="av-emp" multiple></select></div>
       <div class="campo"><label class="lab" for="av-corretor">Corretor</label><select class="inp" id="av-corretor" multiple></select></div>
       <div class="campo"><label class="lab" for="av-assin">Assinatura</label><select class="inp" id="av-assin" multiple><option value="assinado">Assinado</option><option value="aguardando">Aguardando</option><option value="sem_envio">Não enviado</option><option value="cancelado">Cancelado</option><option value="nao_assinado">Não assinado</option></select></div>
-      <div class="campo"><label class="lab" for="av-sinal">Sinal</label><select class="inp" id="av-sinal" multiple><option value="boleto">Boleto/PIX pago</option><option value="cartao">Cartão pago</option><option value="pendente">Pendente</option></select></div>
+      <div class="campo"><label class="lab" for="av-sinal">Sinal</label><select class="inp" id="av-sinal" multiple><option value="boleto">Boleto/PIX pago</option><option value="cartao">Cartão pago</option><option value="naoVinculado">Pago, não vinculado</option><option value="pendente">Pendente</option></select></div>
       <div class="campo"><label class="lab" for="av-ranking">Ranking</label><select class="inp" id="av-ranking" multiple></select></div>
       <div class="campo"><label class="lab" for="av-origem">Origem do cliente</label><select class="inp" id="av-origem" multiple></select></div>
       <div class="campo"><label class="lab" for="av-data-base">Data usada no intervalo</label><select class="inp" id="av-data-base"><option value="venda">Data da venda</option><option value="conf">Data Confirmação 2.0</option></select></div>
@@ -523,6 +572,52 @@ h1,h2,p{margin:0}
         <button class="btn btn-p" id="av-aplicar" type="submit">Aplicar filtros</button>
       </div>
     </form>
+  </dialog>
+  <dialog class="gv" id="gv" aria-labelledby="gv-cliente">
+    <div class="gv-caixa">
+      <div class="gv-topo">
+        <div class="cab" style="flex-wrap:nowrap;align-items:center">
+          <span class="step">Detalhes da venda</span>
+          <div class="gv-nav">
+            <button class="btn btn-ico" id="gv-ant" type="button" aria-label="Venda anterior"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+            <button class="btn btn-ico" id="gv-prox" type="button" aria-label="Próxima venda"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+            <button class="btn btn-ico" id="gv-fechar" type="button" aria-label="Fechar detalhes" autofocus><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+          </div>
+        </div>
+        <div>
+          <h2 id="gv-cliente"></h2>
+          <p class="gv-sub" id="gv-sub"></p>
+        </div>
+        <div class="gv-valor">
+          <b class="num" id="gv-valor"></b>
+          <div id="gv-tags"></div>
+        </div>
+      </div>
+      <div class="gv-corpo" id="gv-corpo">
+        <section aria-labelledby="gv-t-marcas">
+          <h3 id="gv-t-marcas">Marcações do comercial</h3>
+      <div class="gv-marca" id="gv-ato-caixa">
+        <div class="gv-marca-l">
+          <div><b>Ato pago, ainda não vinculado</b><span id="gv-ato-ajuda"></span></div>
+          <button class="chave" id="gv-ato" type="button" role="switch" aria-checked="false" aria-label="Ato pago, ainda não vinculado" aria-describedby="gv-ato-ajuda"><span></span></button>
+        </div>
+        <p class="gv-marca-nota" id="gv-ato-nota" hidden></p>
+      </div>
+      <div class="gv-marca" id="gv-rtc-caixa">
+        <div class="gv-marca-l">
+          <div><b>Venda RTC</b><span id="gv-rtc-ajuda"></span></div>
+          <button class="chave" id="gv-rtc" type="button" role="switch" aria-checked="false" aria-label="Venda RTC" aria-describedby="gv-rtc-ajuda"><span></span></button>
+        </div>
+        <p class="gv-marca-nota" id="gv-rtc-nota" hidden></p>
+      </div>
+          <p class="msg-erro" id="gv-erro" role="alert" hidden></p>
+          <p class="sr" id="gv-status" role="status"></p>
+        </section>
+        <section aria-labelledby="gv-t-sit"><h3 id="gv-t-sit">Situação</h3><div class="gv-sit" id="gv-sit"></div></section>
+        <section aria-labelledby="gv-t-venda"><h3 id="gv-t-venda">Venda</h3><dl id="gv-venda"></dl></section>
+        <section aria-labelledby="gv-t-atend"><h3 id="gv-t-atend">Atendimento</h3><dl id="gv-atend"></dl></section>
+      </div>
+    </div>
   </dialog>
 </div>
 
