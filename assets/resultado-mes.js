@@ -6,8 +6,8 @@
    /resultado-mes. Regras combinadas com o comercial em 2026-11-24:
    - Mes da venda: com Data Confirmacao 2.0 -> mes dela;
      sem ela -> mes da Data da venda.
-   - Fases: de Proposta Aprovada em diante. Ficam fora as etapas
-     anteriores (atendimento, visita, elaboracao) e as perdidas.
+   - Fases: de Proposta Aprovada em diante, pela lista FASES_CONTAM
+     (2026-11-30). Qualquer outra fica fora.
    - Venda com check comercial E facilitada comecou facilitada e
      virou comercial: conta como COMERCIAL.
    Regras de 2026-11-25:
@@ -122,7 +122,21 @@
     'Parque das Cerejeiras - Condomínio 5 - Mod. 1': 'Bragança Paulista'
   };
 
-  var FASES_ANTES = ['em atendimento', 'visita agendada', 'visita realizada', 'em elaboração', 'em elaboracao', 'em análise', 'em analise', 'proposta reprovada'];
+  /* So contam estas fases (lista do comercial, 2026-11-30). Fase que nao
+     estiver aqui fica fora, inclusive uma nova criada no Salesforce.
+     Fora de proposito: Cancelado, Reprovado, Rejeitado, Fechado e perdido e
+     Distratado. As recusas internas (Comissoes, SAFI, Pro Soluto) contam. */
+  var FASES_CONTAM = [
+    'Proposta Aprovada',
+    'Enviado Aprovação Comissões', 'Reprovado Comissões', 'Aprovado Comissões',
+    'Análise SAFI', 'Aprovado SAFI', 'Rejeitado SAFI',
+    'Enviado Aprovação Pró Soluto', 'Aprovado Pró Soluto', 'Rejeitado Pro Soluto',
+    'Contrato gerado', 'Contrato comunicado', 'Contrato com pendência comercial',
+    'Enviado para Aprovação', 'Repassado', 'Fechado e ganho', 'Em cessão'
+  ].map(semAcento);
+
+  /* sem acento e em minusculas: o Salesforce alterna "Pró" e "Pro" */
+  function semAcento(v) { return String(v).trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
 
   function texto(v) { return v === null || v === undefined ? '' : String(v).trim(); }
   function sim(v) {
@@ -147,13 +161,7 @@
     return '';
   }
 
-  function faseConta(fase) {
-    var f = texto(fase).toLowerCase();
-    if (!f) return false;
-    if (FASES_ANTES.indexOf(f) >= 0) return false;
-    if (/perdid|reprovad|cancelad|distrat/.test(f)) return false;
-    return true;
-  }
+  function faseConta(fase) { return FASES_CONTAM.indexOf(semAcento(texto(fase))) >= 0; }
 
   function chaveOp(nome, unidade, emp) {
     var m = texto(nome).match(/OP-\d+/i);
