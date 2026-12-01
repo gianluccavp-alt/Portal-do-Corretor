@@ -10,6 +10,10 @@
    Tambem grava as marcacoes do comercial ("ato pago, nao vinculado" e RTC)
    na aba "Marcacoes", criada sozinha na primeira marcacao. Nao apague a aba:
    as vendas RTC voltariam a contar no resultado.
+   O botao de atualizar da pagina chama atualizarAgora (do script de vendas),
+   no maximo uma vez a cada RES_INTERVALO_MIN minutos para todo mundo: o
+   Salesforce limita a 500 execucoes de relatorio por hora na empresa inteira
+   e cada atualizacao gasta ~19.
 
    ---------- COMO PUBLICAR (uma vez) ----------
    1. No editor do Apps Script: Arquivos > "+" > Script > nome "ResultadoMes"
@@ -30,6 +34,8 @@
 
 var RES_PROP_SENHA = 'RESULTADO_MES_SENHA';
 var RES_CACHE_MIN = 10;
+var RES_INTERVALO_MIN = 5;          // entre atualizacoes pedidas pelo botao
+var RES_ESPERA_MS = 4 * 60 * 1000;  // quanto esperar uma atualizacao que ja esta rodando
 var RES_ABA_MARCAS = 'Marcacoes';
 var RES_CAB_MARCAS = ['OP', 'Ato pago nao vinculado em', 'RTC em'];
 
@@ -62,6 +68,11 @@ function doPost(e) {
       resposta.ok = true;
       return resJson_(resposta);
     }
+    if (req.acao === 'atualizar') {
+      resposta = resAtualizar_();
+      resposta.ok = true;
+      return resJson_(resposta);
+    }
     if (req.acao !== 'mes') throw new ResFalha('interno', 'Acao desconhecida.');
     var mes = String(req.mes || '');
     // mes (2026-11), trimestre (2026-T4) ou ano (2026)
@@ -69,6 +80,7 @@ function doPost(e) {
     resposta = resMesComCache_(mes);
     // fora do cache: uma marcacao nova aparece na hora para todo mundo
     resposta.marcas = resLerMarcas_();
+    resposta.baseAutomatica = resBaseAutomatica_();
     resposta.ok = true;
   } catch (err) {
     resposta = err instanceof ResFalha
@@ -80,6 +92,52 @@ function doPost(e) {
 
 function resJson_(resposta) {
   return ContentService.createTextOutput(JSON.stringify(resposta)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/* Busca os relatorios no Salesforce a pedido da pagina. Devolve
+   { situacao: 'atualizado' | 'recente', atualizadoEm, aguardeSeg }. */
+function resAtualizar_() {
+  var props = PropertiesService.getScriptProperties();
+  var ler = function () { return props.getProperty('ULTIMA_ATUALIZACAO') || ''; };
+  var antes = ler();
+  var base = resBaseAutomatica_();
+
+  var trava = LockService.getScriptLock(); // a mesma que atualizarAgora usa
+  if (!trava.tryLock(1000)) return resEsperar_(trava, antes, ler);
+  trava.releaseLock();
+
+  var intervalo = RES_INTERVALO_MIN * 60;
+  var idade = antes ? (Date.now() - Date.parse(antes.replace(' ', 'T') + '-03:00')) / 1000 : Infinity;
+  if (idade < intervalo) return { situacao: 'recente', atualizadoEm: antes, aguardeSeg: Math.ceil(intervalo - idade) };
+  /* tentativa que falhou tambem conta: insistir gasta relatorio e pode bloquear o login */
+  var desdeTentativa = (Date.now() - Number(props.getProperty('RES_TENTATIVA') || 0)) / 1000;
+  if (desdeTentativa < intervalo) {
+    throw new ResFalha('interno', 'A última tentativa não deu certo. Tente de novo em ' + Math.ceil((intervalo - desdeTentativa) / 60) + ' min.');
+  }
+  props.setProperty('RES_TENTATIVA', String(Date.now()));
+
+  atualizarAgora();
+  var depois = ler();
+  /* sem mudanca: outra atualizacao pegou a trava primeiro */
+  if (depois === antes) return resEsperar_(trava, antes, ler);
+  props.setProperty('RES_MANUAL', depois);
+  props.setProperty('RES_BASE_AUTO', base);
+  return { situacao: 'atualizado', atualizadoEm: depois };
+}
+
+function resEsperar_(trava, antes, ler) {
+  if (trava.tryLock(RES_ESPERA_MS)) trava.releaseLock();
+  var depois = ler();
+  if (depois === antes) throw new ResFalha('interno', 'A atualização em andamento não terminou. Tente de novo em alguns minutos.');
+  return { situacao: 'atualizado', atualizadoEm: depois };
+}
+
+/* Hora da ultima atualizacao automatica: e dela que a pagina calcula a proxima,
+   porque o botao nao muda o relogio do gatilho. */
+function resBaseAutomatica_() {
+  var props = PropertiesService.getScriptProperties();
+  var ultima = props.getProperty('ULTIMA_ATUALIZACAO') || '';
+  return ultima && ultima === props.getProperty('RES_MANUAL') ? props.getProperty('RES_BASE_AUTO') || ultima : ultima;
 }
 
 /* { 'OP-1': { ato: 'yyyy-MM-dd HH:mm', rtc: '' } } */

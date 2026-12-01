@@ -16,6 +16,7 @@
   var CHAVE_SESSAO = 'resultado_mes_senha';
   var MSG_SENHA = 'Senha incorreta. Confira maiúsculas e tente de novo.';
   var TIMEOUT = 60000;
+  var TIMEOUT_ATUALIZAR = 6 * 60000; // o Salesforce leva ~1 min; o Apps Script corta em 6
   var PAGINA_OPS_LONGO = 300; // trimestre e ano: o resto sai no botao "Ver todas"
   var PAGINA_IMOB = 8;
   var FUSO = 'America/Sao_Paulo';
@@ -136,9 +137,9 @@
     });
   }
 
-  function pedir(corpo) {
+  function pedir(corpo, limite) {
     var ctrl = new AbortController();
-    var timer = setTimeout(function () { ctrl.abort(); }, TIMEOUT);
+    var timer = setTimeout(function () { ctrl.abort(); }, limite || TIMEOUT);
     /* text/plain evita o preflight de CORS; o Apps Script le e.postData.contents */
     return fetch(URL_API, {
       method: 'POST',
@@ -182,6 +183,80 @@
     });
   }
 
+  /* ---------- botao de atualizar: busca no Salesforce na hora ---------- */
+  var rodadaAtu = 0;    // muda ao sair: a resposta que chegar depois e ignorada
+  var voltaAtu = null;  // devolve o botao ao estado parado
+
+  function mostrarAtu(qual, msg) {
+    clearTimeout(voltaAtu);
+    var b = $('atu');
+    b.dataset.estado = qual;
+    var rotulo = qual === 'carregando' ? 'Atualizando do Salesforce' : 'Atualizar agora';
+    b.setAttribute('aria-label', rotulo);
+    b.title = rotulo;
+    b.setAttribute('aria-disabled', qual === 'carregando' ? 'true' : 'false');
+    $('atualizacao').hidden = qual === 'carregando';
+    $('dot').hidden = qual === 'carregando';
+    $('atu-andando').hidden = qual !== 'carregando';
+    $('atu-msg').textContent = msg || '';
+    $('atu-msg').classList.toggle('erro', qual === 'erro');
+    if (qual === 'ok' || qual === 'erro') {
+      voltaAtu = setTimeout(function () { mostrarAtu('parado'); }, qual === 'erro' || msg ? 12000 : 4000);
+    }
+  }
+
+  function pedirAtualizacao() {
+    if (MODO_DEMO) {
+      return new Promise(function (ok) { setTimeout(ok, 2500); }).then(function () { return { situacao: 'atualizado' }; });
+    }
+    return pedir({ acao: 'atualizar' }, TIMEOUT_ATUALIZAR).catch(function (f) {
+      if (/Acao desconhecida/.test(f.mensagem)) throw falha('versao', 'Para usar este botão, publique a versão nova do script no Apps Script.');
+      throw f;
+    });
+  }
+
+  /* rele o periodo na tela; se ele mudar no meio, busca o novo */
+  function recarregar(rodada) {
+    var pedido = pedidoAtual;
+    estado.cache = {};
+    return buscarPeriodo(estado.mes, pedido).then(function (res) {
+      if (rodada !== rodadaAtu) return null;
+      return pedido === pedidoAtual ? res : recarregar(rodada);
+    });
+  }
+
+  /* dados novos na tela sem mexer nos filtros nem no tamanho das listas */
+  function trocarDados(res) {
+    $('conteudo').classList.remove('carregando');
+    if ($('painel').hidden) { receber(res); return; }
+    guardar(res);
+    desenharTopo(res);
+    preencherGerais();
+    estado.vendas = R.filtrarGeral(estado.todas, estado.geral);
+    estado.resumo = R.resumo(estado.vendas);
+    desenharTudo();
+    if ($('gv').open) { if (vendaAberta()) desenharGaveta(); else $('gv').close(); }
+  }
+
+  function atualizarAgora() {
+    if ($('atu').dataset.estado === 'carregando') return;
+    var rodada = rodadaAtu;
+    mostrarAtu('carregando');
+    pedirAtualizacao().then(function (r) {
+      if (rodada !== rodadaAtu) return;
+      return recarregar(rodada).then(function (res) {
+        if (!res) return;
+        trocarDados(res);
+        var min = Math.ceil((r.aguardeSeg || 0) / 60);
+        mostrarAtu('ok', r.situacao === 'recente' ? 'Os dados já são recentes. Dá para buscar no Salesforce de novo em ' + min + ' min.' : '');
+      });
+    }).catch(function (f) {
+      if (rodada !== rodadaAtu) return;
+      if (f.codigo === 'senha') { sair(MSG_SENHA); return; }
+      mostrarAtu('erro', 'Não deu para atualizar. ' + (f.mensagem || ''));
+    });
+  }
+
   /* ---------- senha ---------- */
   function gateCarregando(sim) {
     $('gate-entrar').disabled = sim;
@@ -212,6 +287,8 @@
     pedidoAtual++; // descarta carga que ainda esteja em andamento
     estado.cache = {};
     estado.geral = geralVazio();
+    rodadaAtu++;
+    mostrarAtu('parado');
     $('av').close();
     $('gv').close();
     mostrarGate(msg);
@@ -243,6 +320,7 @@
       this.setAttribute('aria-label', mostrar ? 'Ocultar senha' : 'Mostrar senha');
     });
     $('sair').addEventListener('click', function () { sair(''); });
+    $('atu').addEventListener('click', atualizarAgora);
   }
 
   /* ---------- carga ---------- */
@@ -295,12 +373,16 @@
       return R.juntarRespostas(respostas, periodo);
     });
   }
-  function receber(res) {
+  function guardar(res) {
     estado.cache[res.mes] = res;
     estado.mes = res.mes;
     if (res.meses && res.meses.length) estado.meses = res.meses.filter(function (m) { return m >= '2015-01'; });
     estado.marcas = res.marcas || null;
     estado.todas = R.vendasDoMes(res.abas, res.mes, res.d4sign, estado.marcas);
+  }
+
+  function receber(res) {
+    guardar(res);
     estado.filtro = filtroVazio();
     estado.verImob = PAGINA_IMOB;
     $('busca').value = '';
@@ -516,7 +598,11 @@
       velho = min > intervalo * 2.5;
       var hoje = new Intl.DateTimeFormat('en-CA', { timeZone: FUSO }).format(new Date()) === m[1] + '-' + m[2] + '-' + m[3];
       if (hoje) {
-        var prox = new Date(quando.getTime() + intervalo * 60000);
+        /* o botao nao muda o relogio do gatilho: a proxima sai da ultima automatica */
+        var base = (res.baseAutomatica || '').replace(' ', 'T').slice(0, 16);
+        var manual = !!base && base !== a.replace(' ', 'T').slice(0, 16);
+        var prox = new Date((manual ? new Date(base + ':00-03:00') : quando).getTime() + intervalo * 60000);
+        while (manual && prox.getTime() <= Date.now()) prox = new Date(prox.getTime() + intervalo * 60000);
         var hp = new Intl.DateTimeFormat('pt-BR', { timeZone: FUSO, hour: '2-digit', minute: '2-digit' }).format(prox);
         txt = 'Atualizado às ' + m[4] + ':' + m[5] + (velho ? '' : ' · próxima às ' + hp);
       } else {
