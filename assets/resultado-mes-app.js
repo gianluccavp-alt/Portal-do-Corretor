@@ -623,6 +623,12 @@
       $('s-' + x[0]).textContent = mi(x[1].vgv);
       $('s-' + x[0] + '-d').textContent = detalhe(x[1]);
     });
+    /* divisao do VGV total entre comercial e facilitada */
+    var tot = m.total.total.vgv;
+    var pc = tot ? Math.round(m.comercial.total.vgv / tot * 100) : 0;
+    $('s-barra-com').style.width = (tot ? pc : 0) + '%';
+    $('s-barra-fac').style.width = (tot ? 100 - pc : 0) + '%';
+    $('s-leg').textContent = tot ? 'Comercial ' + pc + '% · Facilitada ' + (100 - pc) + '%' : '';
   }
 
   function desenharMatriz() {
@@ -725,6 +731,9 @@
     var g = estado.resumo[r.lista];
     $('t-imob').textContent = r.titulo;
     $('rank-col').textContent = r.coluna;
+    Array.prototype.forEach.call(document.querySelectorAll('#rank-seg [data-rank]'), function (b) {
+      b.setAttribute('aria-pressed', b.dataset.rank === estado.rankPor ? 'true' : 'false');
+    });
     var corpo = $('imob-corpo');
     corpo.textContent = '';
     g.slice(0, estado.verImob).forEach(function (x, i) {
@@ -733,7 +742,7 @@
         if (String(window.getSelection())) return; // so copiando um texto
         verDoRanking(x.nome);
       });
-      tr.appendChild(el('td', 'num fraco', i + 1));
+      tr.appendChild(el('td')).appendChild(el('span', 'rank-n num' + (i === 0 ? ' top' : ''), i + 1));
       var nome = tr.appendChild(el('td'));
       var rotulo = estado.rankPor === 'equipe' ? limparImob(x.nome) : titulo(x.nome);
       var botao = nome.appendChild(el('div')).appendChild(el('button', 'abrir', rotulo));
@@ -1186,7 +1195,7 @@
   function reiniciarOps() { estado.verOps = paginaOps(); desenharOps(); }
 
   function iniciarControles() {
-    ['g-canal', 'f-imob', 'rank-por'].forEach(function (id) { seletores[id] = window.Seletor.criar($(id)); });
+    ['g-canal', 'f-imob'].forEach(function (id) { seletores[id] = window.Seletor.criar($(id)); });
     seletores['g-emp'] = window.Seletor.criar($('g-emp'), { vazio: 'Todos os empreendimentos', varias: 'selecionados' });
     seletores['g-cidade'] = window.Seletor.criar($('g-cidade'), { vazio: 'Todas as cidades', varias: 'cidades' });
     seletores['f-pend'] = window.Seletor.criar($('f-pend'), { vazio: 'Todas as situações' });
@@ -1250,10 +1259,13 @@
       estado.verImob = estado.verImob < estado.resumo[RANKINGS[estado.rankPor].lista].length ? Infinity : PAGINA_IMOB;
       desenharImobiliarias();
     });
-    $('rank-por').addEventListener('change', function () {
-      estado.rankPor = this.value;
-      estado.verImob = PAGINA_IMOB;
-      desenharImobiliarias();
+    Array.prototype.forEach.call(document.querySelectorAll('#rank-seg [data-rank]'), function (b) {
+      b.addEventListener('click', function () {
+        if (estado.rankPor === b.dataset.rank) return;
+        estado.rankPor = b.dataset.rank;
+        estado.verImob = PAGINA_IMOB;
+        desenharImobiliarias();
+      });
     });
     $('exportar').addEventListener('click', exportar);
   }
