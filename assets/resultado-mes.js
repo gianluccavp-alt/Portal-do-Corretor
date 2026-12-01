@@ -34,6 +34,10 @@
    - RTC (venda refeita, ja contou no passado): aparece so na lista de OPs;
      fica fora de todos os numeros e das pendencias.
    - Cidade vem do empreendimento (o relatorio nao traz cidade).
+   Regras de 2026-12-01:
+   - Ranking por corretor: mesma regra do de imobiliarias (maior VGV). A
+     equipe mostrada e aquela em que o corretor mais vendeu no periodo.
+   - Gerente regional vem da coluna "Gerente regional" dos relatorios.
    Funciona no navegador (window.ResultadoMes) e no Node (testes).
    ============================================================ */
 (function (raiz) {
@@ -58,7 +62,8 @@
     origem: 'Origem da Conta',
     fid: 'FID',
     contrato: 'Oportunidade: Status Contrato',
-    secretaria: 'Data 1º envio secretaria'
+    secretaria: 'Data 1º envio secretaria',
+    gerente: 'Gerente regional'
   };
 
   var D4_INICIO = '2025-09-18';
@@ -220,6 +225,7 @@
       emp: texto(o.emp),
       imob: texto(o.imob),
       corretor: texto(o.corretor),
+      gerente: texto(o.gerente),
       pcv: dataIso(o.pcv),
       boleto: sim(o.boleto),
       cartao: sim(o.cartao),
@@ -246,6 +252,7 @@
         if (!atual.conf && v.conf) atual.conf = v.conf;
         if (!atual.pcv && v.pcv) atual.pcv = v.pcv;
         if (!atual.fid && v.fid) { atual.fid = v.fid; atual.fidOk = true; }
+        if (!atual.gerente && v.gerente) atual.gerente = v.gerente;
         if (v.distratado) atual.distratado = true;
         if (v.boleto) atual.boleto = true;
         if (v.cartao) atual.cartao = true;
@@ -384,10 +391,12 @@
     return { n: lista.length, vgv: lista.reduce(function (s, v) { return s + v.valor; }, 0) };
   }
 
+  var NOME_DO_CAMPO = { emp: 'empreendimento', corretor: 'corretor' };
+
   function agrupar(vendas, campo) {
     var mapa = {};
     vendas.forEach(function (v) {
-      var k = v[campo] || '(sem ' + (campo === 'emp' ? 'empreendimento' : 'imobiliária') + ')';
+      var k = v[campo] || '(sem ' + (NOME_DO_CAMPO[campo] || 'imobiliária') + ')';
       var g = mapa[k] || (mapa[k] = { nome: k, n: 0, comerciais: 0, facilitadas: 0, confirmadas: 0, vgv: 0 });
       g.n++;
       g[v.tipo === 'comercial' ? 'comerciais' : 'facilitadas']++;
@@ -400,6 +409,22 @@
 
   /* ranking: maior VGV primeiro; no empate, mais vendas */
   function porVgv(a, b) { return b.vgv - a.vgv || b.n - a.n; }
+
+  function rankingCorretores(vendas) {
+    var equipes = {};
+    vendas.forEach(function (v) {
+      var k = v.corretor || '(sem corretor)';
+      var e = equipes[k] || (equipes[k] = {});
+      e[v.imob] = (e[v.imob] || 0) + 1;
+    });
+    return agrupar(vendas, 'corretor').sort(porVgv).map(function (g) {
+      var e = equipes[g.nome];
+      var nomes = Object.keys(e).sort(function (a, b) { return e[b] - e[a]; });
+      g.equipe = nomes[0];
+      g.outrasEquipes = nomes.length - 1;
+      return g;
+    });
+  }
 
   function temPendencia(v, qual) {
     if (qual === 'assinatura') return !!v.assinatura && v.assinatura !== 'assinado';
@@ -460,7 +485,8 @@
         semPendencia: pend('nenhuma')
       },
       empreendimentos: agrupar(vendas, 'emp'),
-      imobiliarias: agrupar(vendas, 'imob').sort(porVgv)
+      imobiliarias: agrupar(vendas, 'imob').sort(porVgv),
+      corretores: rankingCorretores(vendas)
     };
   }
 
@@ -468,7 +494,7 @@
   var SEM = '(sem)'; // marca de ranking ou origem em branco
 
   function avancadoVazio() {
-    return { fases: [], corretores: [], emps: [], assinaturas: [], sinais: [], rankings: [], origens: [],
+    return { fases: [], gerentes: [], corretores: [], emps: [], assinaturas: [], sinais: [], rankings: [], origens: [],
       dataBase: 'venda', dataDe: '', dataAte: '', valorDe: null, valorAte: null };
   }
 
@@ -483,6 +509,7 @@
   /* no mesmo campo basta uma das marcadas; campos diferentes se combinam */
   function passaAvancado(v, a) {
     function entre(lista, valor) { return !lista.length || lista.indexOf(valor) >= 0; }
+    if (!entre(a.gerentes, v.gerente || SEM)) return false;
     if (!entre(a.fases, v.fase) || !entre(a.corretores, v.corretor) || !entre(a.emps, v.emp)) return false;
     if (!entre(a.assinaturas, v.assinatura) || !entre(a.rankings, v.ranking || SEM) || !entre(a.origens, v.origem || SEM)) return false;
     if (a.sinais.length && !a.sinais.some(function (q) { return q === 'pendente' ? !v.sinalPago && !v.naoVinculado : !!v[q]; })) return false;
@@ -495,7 +522,7 @@
 
   /* campos em uso; cada par de/ate conta um */
   function contarAvancados(a) {
-    var listas = ['fases', 'corretores', 'emps', 'assinaturas', 'sinais', 'rankings', 'origens'];
+    var listas = ['fases', 'gerentes', 'corretores', 'emps', 'assinaturas', 'sinais', 'rankings', 'origens'];
     return listas.filter(function (k) { return a[k].length; }).length +
       (a.dataDe || a.dataAte ? 1 : 0) + (a.valorDe !== null || a.valorAte !== null ? 1 : 0);
   }
