@@ -337,6 +337,20 @@ h1,h2,p{margin:0}
 .limpar{background:none;border:0;padding:0 .4rem;min-height:42px;color:var(--slate-2);font-size:.82rem;font-weight:600;cursor:pointer;margin-left:auto}
 .limpar:hover:not(:disabled){color:var(--red)}
 .limpar:disabled{opacity:.45;cursor:default}
+/* notebook pra cima: todos os filtros da lista numa linha so; os seletores encolhem com reticencias */
+@media (min-width:1024px){
+  .barra-itens{flex-wrap:nowrap;gap:.45rem}
+  .barra-itens > .grupo:not(.g-sel){flex:none}
+  .barra-f .seg{padding:3px}
+  .barra-f .seg button{padding:0 .62rem;min-height:32px;font-size:.76rem}
+  .g-sel,#f-pessoa-grupo{flex:0 1 auto;min-width:150px;max-width:260px;padding-left:.8rem}
+  #f-pessoa-grupo{max-width:230px}
+  .g-sel .lab,#f-pessoa-grupo .lab{font-size:.74rem}
+  .g-sel .sel-botao{min-height:38px;font-size:.78rem;padding:.3rem .7rem .3rem .4rem;gap:.4rem}
+  #f-pessoa-grupo .f-chip{min-height:30px;font-size:.76rem;padding:0 .6rem;min-width:0;overflow:hidden}
+  #f-pessoa-nome{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .barra-f .lixeira{width:38px;height:38px}
+}
 .busca-l{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
 .busca-l input{width:320px;border-radius:999px;padding-left:1.1rem}
 @media (max-width:640px){.busca-l,.busca-l input{width:100%}.busca-l .btn{flex:1}.barra-f{border-radius:18px}.grupo,.g-sel{flex:1 1 100%;max-width:none}.seg{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;max-width:100%}.seg::-webkit-scrollbar{display:none}.seg button{flex:1 0 auto;padding:0 .75rem}}
@@ -643,7 +657,7 @@ h1,h2,p{margin:0}
             </select>
           </div>
           <div class="grupo g-sel">
-            <label class="lab" for="f-imob">Equipe / imobiliária</label>
+            <label class="lab" for="f-imob">Equipe<span class="sr"> / imobiliária</span></label>
             <select class="inp" id="f-imob"></select>
           </div>
           <div class="grupo" id="f-pessoa-grupo" hidden>
