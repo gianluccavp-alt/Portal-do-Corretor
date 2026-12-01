@@ -73,19 +73,30 @@
     p.forEach(function (x) { if (x.type === 'year') a = x.value; if (x.type === 'month') m = x.value; });
     return a + '-' + m;
   }
-  /* varios meses: ate 3 aparecem pelo nome; mais que isso, a quantidade */
+  /* varios meses: seguidos viram um intervalo ("outubro a dezembro 2026");
+     soltos aparecem pelo nome ("outubro, dezembro e janeiro"), ate 3; mais que isso, a quantidade */
   function nomeVarios(p, curto) {
-    var meses = p.split('+');
+    var meses = p.split('+').sort();
     var anos = meses.map(function (m) { return m.slice(0, 4); });
     var mesmoAno = anos.every(function (a) { return a === anos[0]; });
-    if (meses.length > 3) return meses.length + ' meses' + (mesmoAno ? ' de ' + anos[0] : '');
-    var nomes = meses.map(function (m, i) {
+    function nome(m, i) {
       var n = MESES[Number(m.slice(5, 7)) - 1];
       if (curto) n = n.charAt(0).toUpperCase() + n.slice(1, 3);
       if (mesmoAno) return n;
       return n + (curto ? '/' + anos[i].slice(2) : ' ' + anos[i]);
+    }
+    var sufixo = mesmoAno ? ' ' + anos[0] : '';
+    var seguidos = meses.every(function (m, i) {
+      return i === 0 || Number(m.slice(0, 4)) * 12 + Number(m.slice(5, 7)) ===
+        Number(meses[i - 1].slice(0, 4)) * 12 + Number(meses[i - 1].slice(5, 7)) + 1;
     });
-    return nomes.join(' + ') + (mesmoAno ? ' ' + anos[0] : '');
+    if (seguidos) {
+      var ult = meses.length - 1;
+      return nome(meses[0], 0) + ' a ' + nome(meses[ult], ult) + sufixo;
+    }
+    if (meses.length > 3) return meses.length + ' meses' + (mesmoAno ? ' de ' + anos[0] : '');
+    var nomes = meses.map(nome);
+    return nomes.slice(0, -1).join(', ') + ' e ' + nomes[nomes.length - 1] + sufixo;
   }
 
   /* '2026-11', '2026-T4', '2026' ou '2026-09+2026-11' por extenso */
@@ -1027,6 +1038,7 @@
       ['Data da venda', dma(v.venda)], ['Data Confirmação 2.0', dma(v.conf)],
       ['Conta no resultado por', v.rtc ? 'Não conta (RTC)' : v.pelaConfirmacao ? 'Confirmação 2.0' : 'Data da venda'],
       ['Era facilitada', v.virouComercial ? 'Sim' : 'Não'],
+      ['Envio D4Sign: criação', dma(v.d4Criado)],
       ['Cliente assinou PCV', dma(v.pcv)], ['1º envio à secretaria', dma(v.secretaria)],
       ['Ranking', v.ranking], ['Origem do cliente', v.origem]
     ]);

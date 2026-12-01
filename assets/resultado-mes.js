@@ -275,8 +275,9 @@
     return v;
   }
 
-  /* aba "Envios D4Sign" -> { 'OP-1': 'assinado' | 'aguardando' | 'cancelado' } */
-  function lerD4sign(aba) {
+  /* aba "Envios D4Sign" -> { 'OP-1': envio que vale | null (todos cancelados) }.
+     Vale o envio nao cancelado mais recente; na mesma data, o Finalizado. */
+  function envioQueVale(aba) {
     var cab = (aba.cabecalho || []).map(texto);
     var idx = {};
     Object.keys(COLUNAS_D4).forEach(function (k) { idx[k] = cab.indexOf(COLUNAS_D4[k]); });
@@ -294,14 +295,32 @@
     var saida = {};
     Object.keys(porOp).forEach(function (k) {
       var vivos = porOp[k].filter(function (e) { return e.status !== 'cancelado'; })
-        /* mais recente primeiro; na mesma data, o Finalizado vale */
         .sort(function (a, b) {
           return dataIso(b.criado).localeCompare(dataIso(a.criado)) ||
             (b.status === 'finalizado') - (a.status === 'finalizado');
         });
-      var e = vivos[0];
-      if (!e) saida[k] = 'cancelado';
-      else saida[k] = e.status === 'finalizado' || e.cliente ? 'assinado' : 'aguardando';
+      saida[k] = vivos[0] || null;
+    });
+    return saida;
+  }
+
+  /* -> { 'OP-1': 'assinado' | 'aguardando' | 'cancelado' } */
+  function lerD4sign(aba) {
+    var envios = envioQueVale(aba);
+    var saida = {};
+    Object.keys(envios).forEach(function (k) {
+      var e = envios[k];
+      saida[k] = !e ? 'cancelado' : e.status === 'finalizado' || e.cliente ? 'assinado' : 'aguardando';
+    });
+    return saida;
+  }
+
+  /* -> { 'OP-1': 'yyyy-MM-dd' } data de criacao do envio que vale */
+  function criacaoD4sign(aba) {
+    var envios = envioQueVale(aba);
+    var saida = {};
+    Object.keys(envios).forEach(function (k) {
+      if (envios[k]) saida[k] = dataIso(envios[k].criado);
     });
     return saida;
   }
@@ -364,6 +383,7 @@
   /* d4sign ausente (Web App antigo): assinatura fica '' (desconhecida) */
   function vendasDoMes(abas, mes, d4sign, marcas) {
     var envios = d4sign && d4sign.linhas ? lerD4sign(d4sign) : null;
+    var criacoes = d4sign && d4sign.linhas ? criacaoD4sign(d4sign) : {};
     var lista = cruzar(abas)
       .filter(function (v) { return !v.distratado && faseConta(v.fase); })
       .map(classificar)
@@ -371,6 +391,7 @@
       .map(function (v) {
         if (!envios) return v;
         var e = envios[v.op];
+        v.d4Criado = criacoes[v.op] || '';
         if (e) v.assinatura = e;
         else if (v.venda && v.venda < D4_INICIO) v.assinatura = v.pcv ? 'assinado' : 'nao_assinado';
         else v.assinatura = 'sem_envio';
@@ -559,6 +580,7 @@
     passaTipo: passaTipo,
     resumo: resumo,
     lerD4sign: lerD4sign,
+    criacaoD4sign: criacaoD4sign,
     temPendencia: temPendencia,
     temAlguma: temAlguma,
     tipoPeriodo: tipoPeriodo,

@@ -122,6 +122,21 @@ test('assinatura vem do D4Sign: ultimo envio nao cancelado decide', () => {
   assert.equal(por['OP-5'].assinatura, 'sem_envio');
 });
 
+test('data de criacao do envio D4Sign vem do envio que vale', () => {
+  const abas = [aba([1, 2, 3].map((op) => ({ op, venda: '2026-11-01', pcv: '2026-11-01' })))];
+  const envios = d4([
+    ['OP-1 - Cliente: A', 'Cancelado', false, '2026-11-05'],
+    ['OP-1 - Cliente: A', 'Finalizado', true, '2026-11-01'],
+    ['OP-2 - Cliente: B', 'Aguardando Assinaturas', false, '30/11/2026 10:15'],
+    ['OP-3 - Cliente: C', 'Cancelado', false, '2026-11-02']
+  ]);
+  const por = {};
+  R.vendasDoMes(abas, '2026-11', envios).forEach((v) => { por[v.op] = v; });
+  assert.equal(por['OP-1'].d4Criado, '2026-11-01');
+  assert.equal(por['OP-2'].d4Criado, '2026-11-30');
+  assert.equal(por['OP-3'].d4Criado, '');
+});
+
 test('sem dados do D4Sign a assinatura fica desconhecida, nao pendente', () => {
   const lista = R.vendasDoMes([aba([{ op: 1, venda: '2026-11-01', boleto: 'Sim' }])], '2026-11');
   assert.equal(lista[0].assinatura, '');
