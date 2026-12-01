@@ -37,7 +37,8 @@
    Regras de 2026-12-01:
    - Ranking por corretor: mesma regra do de imobiliarias (maior VGV). A
      equipe mostrada e aquela em que o corretor mais vendeu no periodo.
-   - Gerente regional vem da coluna "Gerente regional" dos relatorios.
+   - Gerente regional vem da coluna "Gerente regional" dos relatorios e
+     Diretor de vendas, da coluna "Diretor de vendas".
    Funciona no navegador (window.ResultadoMes) e no Node (testes).
    ============================================================ */
 (function (raiz) {
@@ -63,7 +64,8 @@
     fid: 'FID',
     contrato: 'Oportunidade: Status Contrato',
     secretaria: 'Data 1º envio secretaria',
-    gerente: 'Gerente regional'
+    gerente: 'Gerente regional',
+    diretor: 'Diretor de vendas'
   };
 
   var D4_INICIO = '2025-09-18';
@@ -226,6 +228,7 @@
       imob: texto(o.imob),
       corretor: texto(o.corretor),
       gerente: texto(o.gerente),
+      diretor: texto(o.diretor),
       pcv: dataIso(o.pcv),
       boleto: sim(o.boleto),
       cartao: sim(o.cartao),
@@ -253,6 +256,7 @@
         if (!atual.pcv && v.pcv) atual.pcv = v.pcv;
         if (!atual.fid && v.fid) { atual.fid = v.fid; atual.fidOk = true; }
         if (!atual.gerente && v.gerente) atual.gerente = v.gerente;
+        if (!atual.diretor && v.diretor) atual.diretor = v.diretor;
         if (v.distratado) atual.distratado = true;
         if (v.boleto) atual.boleto = true;
         if (v.cartao) atual.cartao = true;
@@ -392,7 +396,7 @@
     return { n: lista.length, vgv: lista.reduce(function (s, v) { return s + v.valor; }, 0) };
   }
 
-  var NOME_DO_CAMPO = { emp: 'empreendimento', corretor: 'corretor' };
+  var NOME_DO_CAMPO = { emp: 'empreendimento', corretor: 'corretor', gerente: 'gerente', diretor: 'diretor' };
 
   function agrupar(vendas, campo) {
     var mapa = {};
@@ -487,7 +491,9 @@
       },
       empreendimentos: agrupar(vendas, 'emp'),
       imobiliarias: agrupar(vendas, 'imob').sort(porVgv),
-      corretores: rankingCorretores(vendas)
+      corretores: rankingCorretores(vendas),
+      gerentes: agrupar(vendas, 'gerente').sort(porVgv),
+      diretores: agrupar(vendas, 'diretor').sort(porVgv)
     };
   }
 
