@@ -351,6 +351,7 @@
       meses: respostas[0].meses,
       atualizadoEm: respostas.map(function (r) { return r.atualizadoEm || ''; }).sort()[0],
       intervaloMinutos: respostas[0].intervaloMinutos,
+      baseAutomatica: respostas[0].baseAutomatica || '',
       abas: abas.reduce(function (lista, grupo) { return lista.concat(juntar(grupo)); }, []),
       d4sign: temD4 ? juntar(respostas.map(function (r) { return { cabecalho: r.d4sign.cabecalho, linhas: r.d4sign.linhas }; }))[0] : null
     };
