@@ -33,6 +33,7 @@
     filtro: filtroVazio(),
     verOps: Infinity,
     verImob: PAGINA_IMOB,
+    rankPor: 'equipe',
     marcas: null,    // null = o Web App ainda nao envia marcacoes
     aberta: '',      // OP aberta na sidebar
     abertaPos: 0,    // posicao dela na lista, para as setas
@@ -625,14 +626,25 @@
     });
   }
 
+  /* a mesma tabela serve aos dois rankings; a escolha vale ate trocar */
+  var RANKINGS = {
+    equipe: { lista: 'imobiliarias', titulo: 'Por imobiliária / equipe', coluna: 'Imobiliária / equipe', um: 'imobiliária/equipe', varios: 'imobiliárias/equipes', todos: 'Ver todas as ' },
+    corretor: { lista: 'corretores', titulo: 'Por corretor', coluna: 'Corretor', um: 'corretor', varios: 'corretores', todos: 'Ver todos os ' }
+  };
+
   function desenharImobiliarias() {
-    var g = estado.resumo.imobiliarias;
+    var r = RANKINGS[estado.rankPor];
+    var g = estado.resumo[r.lista];
+    $('t-imob').textContent = r.titulo;
+    $('rank-col').textContent = r.coluna;
     var corpo = $('imob-corpo');
     corpo.textContent = '';
     g.slice(0, estado.verImob).forEach(function (x, i) {
       var tr = el('tr');
       tr.appendChild(el('td', 'num fraco', i + 1));
-      tr.appendChild(el('td', null, limparImob(x.nome))).style.fontWeight = '500';
+      var nome = tr.appendChild(el('td'));
+      nome.appendChild(el('div', null, estado.rankPor === 'corretor' ? titulo(x.nome) : limparImob(x.nome))).style.fontWeight = '500';
+      if (x.equipe) nome.appendChild(el('div', 'fraco', limparImob(x.equipe) + (x.outrasEquipes ? ' +' + x.outrasEquipes : '')));
       tr.appendChild(el('td', 'num c', x.comerciais));
       tr.appendChild(el('td', 'num c', x.facilitadas));
       tr.appendChild(el('td', 'num c', x.confirmadas));
@@ -642,10 +654,10 @@
     });
     $('imob-sub').textContent = g.length > PAGINA_IMOB && estado.verImob < g.length
       ? 'Top ' + PAGINA_IMOB + ' de ' + g.length + ' por VGV'
-      : plural(g.length, 'imobiliária/equipe', 'imobiliárias/equipes');
+      : plural(g.length, r.um, r.varios);
     var mais = $('imob-mais');
     mais.hidden = g.length <= PAGINA_IMOB;
-    mais.textContent = estado.verImob < g.length ? 'Ver todas as ' + g.length : 'Mostrar só o top ' + PAGINA_IMOB;
+    mais.textContent = estado.verImob < g.length ? r.todos + g.length : 'Mostrar só o top ' + PAGINA_IMOB;
   }
 
   /* ---------- lista de OPs ---------- */
@@ -771,7 +783,7 @@
 
   function exportar() {
     var cols = ['Data', 'Conta por', 'OP', 'Cliente', 'Unidade', 'Empreendimento', 'Cidade', 'Tipo', 'Era facilitada', 'Fase',
-      'Data da venda', 'Data Confirmação 2.0', 'FID', 'Número do FID', 'Assinatura (D4Sign)', 'Boleto/PIX pago', 'Cartão pago', 'Ato pago não vinculado', 'Conta no resultado', 'Imobiliária', 'House/Canal Imob', 'Corretor', 'Valor'];
+      'Data da venda', 'Data Confirmação 2.0', 'FID', 'Número do FID', 'Assinatura (D4Sign)', 'Boleto/PIX pago', 'Cartão pago', 'Ato pago não vinculado', 'Conta no resultado', 'Imobiliária', 'House/Canal Imob', 'Corretor', 'Gerente regional', 'Valor'];
     /* celula que comeca com = + - @ vira formula no Excel: prefixa com ' */
     function q(v) { var s = String(v === undefined || v === null ? '' : v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
     function br(iso) { return iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : ''; }
@@ -779,7 +791,7 @@
       return [br(v.dataConta), v.pelaConfirmacao ? 'Confirmação 2.0' : 'Data da venda', v.op, v.cliente, v.unidade, v.emp, v.cidade,
         nomeTipo(v), v.virouComercial ? 'Sim' : 'Não', v.fase, br(v.venda), br(v.conf),
         v.fidOk ? 'Aprovado' : 'Pendente', v.fid, ASSINATURA[v.assinatura] ? ASSINATURA[v.assinatura].txt : '',
-        v.boleto ? 'Sim' : 'Não', v.cartao ? 'Sim' : 'Não', v.naoVinculado ? 'Sim' : 'Não', v.rtc ? 'Não' : 'Sim', v.imob, CANAIS[v.canal] || '', v.corretor,
+        v.boleto ? 'Sim' : 'Não', v.cartao ? 'Sim' : 'Não', v.naoVinculado ? 'Sim' : 'Não', v.rtc ? 'Não' : 'Sim', v.imob, CANAIS[v.canal] || '', v.corretor, v.gerente,
         v.valor.toFixed(2).replace('.', ',')].map(q).join(';');
     });
     var csv = '﻿' + [cols.join(';')].concat(linhas).join('\r\n');
@@ -896,7 +908,7 @@
       ['Ranking', v.ranking], ['Origem do cliente', v.origem]
     ]);
     linhasDl('gv-atend', [
-      ['Imobiliária / equipe', limparImob(v.imob)], ['Canal', CANAIS[v.canal] || 'Outro'], ['Corretor', titulo(v.corretor)]
+      ['Imobiliária / equipe', limparImob(v.imob)], ['Canal', CANAIS[v.canal] || 'Outro'], ['Corretor', titulo(v.corretor)], ['Gerente regional', titulo(v.gerente)]
     ]);
   }
 
@@ -976,6 +988,7 @@
   /* ---------- filtros avancados (popup): so vale depois de Aplicar ---------- */
   /* id do select -> campo do filtro; os que tem 'venda' tiram as opcoes das vendas */
   var AV_LISTAS = [
+    { id: 'av-gerente', campo: 'gerentes', venda: 'gerente', vazio: 'Todos', rotulo: titulo, semNome: 'Sem gerente' },
     { id: 'av-fase', campo: 'fases', venda: 'fase', vazio: 'Todas as fases' },
     { id: 'av-emp', campo: 'emps', venda: 'emp', vazio: 'Todos' },
     { id: 'av-corretor', campo: 'corretores', venda: 'corretor', vazio: 'Todos', rotulo: titulo },
@@ -1059,7 +1072,7 @@
   function reiniciarOps() { estado.verOps = paginaOps(); desenharOps(); }
 
   function iniciarControles() {
-    ['g-canal', 'f-imob'].forEach(function (id) { seletores[id] = window.Seletor.criar($(id)); });
+    ['g-canal', 'f-imob', 'rank-por'].forEach(function (id) { seletores[id] = window.Seletor.criar($(id)); });
     seletores['g-emp'] = window.Seletor.criar($('g-emp'), { vazio: 'Todos os empreendimentos', varias: 'selecionados' });
     seletores['g-cidade'] = window.Seletor.criar($('g-cidade'), { vazio: 'Todas as cidades', varias: 'cidades' });
     seletores['f-pend'] = window.Seletor.criar($('f-pend'), { vazio: 'Todas as situações' });
@@ -1119,7 +1132,12 @@
     });
     $('ops-mais').addEventListener('click', function () { estado.verOps = Infinity; desenharOps(); });
     $('imob-mais').addEventListener('click', function () {
-      estado.verImob = estado.verImob < estado.resumo.imobiliarias.length ? Infinity : PAGINA_IMOB;
+      estado.verImob = estado.verImob < estado.resumo[RANKINGS[estado.rankPor].lista].length ? Infinity : PAGINA_IMOB;
+      desenharImobiliarias();
+    });
+    $('rank-por').addEventListener('change', function () {
+      estado.rankPor = this.value;
+      estado.verImob = PAGINA_IMOB;
       desenharImobiliarias();
     });
     $('exportar').addEventListener('click', exportar);

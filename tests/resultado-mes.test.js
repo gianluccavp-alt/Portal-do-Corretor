@@ -397,3 +397,32 @@ test('varios meses juntam as marcacoes; sem elas em algum mes ficam desconhecida
 test('le a data do primeiro envio a secretaria', () => {
   assert.equal(R.lerLinha(['Data 1º envio secretaria'], ['23/11/2026']).secretaria, '2026-11-23');
 });
+
+test('gerente regional vem da planilha e a aba 2.0 completa o que faltar', () => {
+  const cab = [...CAB, 'Gerente regional'];
+  const com = (p, g) => ({ cabecalho: cab, linhas: [[...linha(p), g]] });
+  const venda = { op: 1, venda: '2026-11-01' };
+  assert.equal(R.cruzar([com(venda, ' ANA LIMA ')])[0].gerente, 'ANA LIMA');
+  assert.equal(R.cruzar([com(venda, ''), com(venda, 'ANA LIMA')])[0].gerente, 'ANA LIMA');
+  assert.equal(R.cruzar([aba([venda])])[0].gerente, '');
+});
+test('avancado: gerente regional, com varios e sem gerente', () => {
+  const ana = { ...base, gerente: 'ANA' };
+  const sem = { ...base, gerente: '' };
+  assert.equal(R.passaAvancado(ana, av({ gerentes: ['ANA', 'BIA'] })), true);
+  assert.equal(R.passaAvancado(ana, av({ gerentes: ['BIA'] })), false);
+  assert.equal(R.passaAvancado(sem, av({ gerentes: [R.SEM] })), true);
+  assert.equal(R.contarAvancados(av({ gerentes: ['ANA'] })), 1);
+});
+test('ranking de corretor e por VGV, com a equipe em que mais vendeu', () => {
+  const v = (corretor, imob, valor, rtc) => ({ corretor, imob, valor, rtc: !!rtc, emp: 'Village Gaia', tipo: 'comercial', confirmada: true, assinatura: '' });
+  const r = R.resumo([
+    v('ANA', 'Equipe A', 100), v('ANA', 'Equipe B', 100), v('ANA', 'Equipe B', 100),
+    v('BIA', 'Equipe A', 900), v('', 'Equipe A', 50), v('CAIO', 'Equipe A', 5000, true)
+  ]);
+  assert.deepEqual(r.corretores.map((x) => x.nome), ['BIA', 'ANA', '(sem corretor)']);
+  assert.equal(r.corretores[1].equipe, 'Equipe B');
+  assert.equal(r.corretores[1].outrasEquipes, 1);
+  assert.equal(r.corretores[1].n, 3);
+  assert.equal(r.corretores[0].outrasEquipes, 0);
+});
