@@ -241,6 +241,10 @@ h1,h2,p{margin:0}
 .tbl-ops .op-cli{min-width:150px;max-width:190px}
 .tbl-ops .cli{font-size:.75rem;color:var(--slate-2);line-height:1.35;margin-top:.1rem}
 .tbl-imob{min-width:680px}
+.tbl-imob tbody tr{cursor:pointer}
+.tbl-imob .abrir{border:0;background:none;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer;border-radius:4px}
+.tbl-imob tr:hover .abrir{color:var(--red);text-decoration:underline;text-underline-offset:2px}
+.f-chip{font-size:.8rem;border-color:var(--red);color:var(--red)}
 .rank-cab{align-items:center;justify-content:flex-start}
 .rank-cab h2{min-width:290px}
 .rank-cab > .sub{margin-left:auto}
@@ -499,7 +503,7 @@ h1,h2,p{margin:0}
           <h2 id="t-imob" class="step">Por imobiliária / equipe</h2>
           <div class="rank-sel">
             <label class="sr" for="rank-por">Ver ranking por</label>
-            <select class="inp" id="rank-por"><option value="equipe">Equipe</option><option value="corretor">Corretor</option></select>
+            <select class="inp" id="rank-por"><option value="equipe">Equipe</option><option value="corretor">Corretor</option><option value="gerente">Gerente regional</option><option value="diretor">Diretor de vendas</option></select>
           </div>
           <span class="sub" id="imob-sub"></span>
         </div>
@@ -562,6 +566,10 @@ h1,h2,p{margin:0}
           <div class="grupo g-sel">
             <label class="lab" for="f-imob">Equipe / imobiliária</label>
             <select class="inp" id="f-imob"></select>
+          </div>
+          <div class="grupo" id="f-pessoa-grupo" hidden>
+            <span class="lab" id="f-pessoa-lab"></span>
+            <button class="btn f-chip" id="f-pessoa" type="button" title="Tirar este filtro"><span id="f-pessoa-nome"></span><span aria-hidden="true">✕</span><span class="sr">, tirar o filtro</span></button>
           </div>
           <button class="limpar" id="f-limpar" type="button">Limpar</button>
         </div>

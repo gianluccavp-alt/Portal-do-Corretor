@@ -426,3 +426,14 @@ test('ranking de corretor e por VGV, com a equipe em que mais vendeu', () => {
   assert.equal(r.corretores[1].n, 3);
   assert.equal(r.corretores[0].outrasEquipes, 0);
 });
+
+test('diretor de vendas vem da planilha, a aba 2.0 completa e entra no ranking', () => {
+  const cab = [...CAB, 'Diretor de vendas'];
+  const venda = linha({ 'Venda Comercial?': 1 });
+  const com = (l, d) => ({ cabecalho: cab, linhas: [[...l, d]] });
+  assert.equal(R.cruzar([com(venda, ' CARLA SOUZA ')])[0].diretor, 'CARLA SOUZA');
+  assert.equal(R.cruzar([com(venda, ''), com(venda, 'CARLA SOUZA')])[0].diretor, 'CARLA SOUZA');
+  assert.equal(R.cruzar([aba([venda])])[0].diretor, '');
+  const g = R.resumo([{ ...base, diretor: 'CARLA' }, { ...base, diretor: '' }]).diretores;
+  assert.deepEqual(g.map((x) => x.nome).sort(), ['(sem diretor)', 'CARLA']);
+});

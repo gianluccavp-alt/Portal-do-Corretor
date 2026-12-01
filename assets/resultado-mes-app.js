@@ -42,7 +42,7 @@
   };
 
   function geralVazio() { return { emps: [], cidades: [], canal: '' }; }
-  function filtroVazio() { return { tipo: '', conf: '', pend: [], imob: '', busca: '', av: R.avancadoVazio() }; }
+  function filtroVazio() { return { tipo: '', conf: '', pend: [], imob: '', pessoa: null, busca: '', av: R.avancadoVazio() }; }
   var seletores = {};
   var PERIODOS = { mes: 'mês', tri: 'trimestre', ano: 'ano', multi: 'período' };
   var BUSCAS_JUNTAS = 3; // varios meses: quantas consultas ao Web App por vez
@@ -715,7 +715,9 @@
   /* a mesma tabela serve aos dois rankings; a escolha vale ate trocar */
   var RANKINGS = {
     equipe: { lista: 'imobiliarias', titulo: 'Por imobiliária / equipe', coluna: 'Imobiliária / equipe', um: 'imobiliária/equipe', varios: 'imobiliárias/equipes', todos: 'Ver todas as ' },
-    corretor: { lista: 'corretores', titulo: 'Por corretor', coluna: 'Corretor', um: 'corretor', varios: 'corretores', todos: 'Ver todos os ' }
+    corretor: { lista: 'corretores', titulo: 'Por corretor', coluna: 'Corretor', um: 'corretor', varios: 'corretores', todos: 'Ver todos os ' },
+    gerente: { lista: 'gerentes', titulo: 'Por gerente regional', coluna: 'Gerente regional', um: 'gerente regional', varios: 'gerentes regionais', todos: 'Ver todos os ' },
+    diretor: { lista: 'diretores', titulo: 'Por diretor de vendas', coluna: 'Diretor de vendas', um: 'diretor de vendas', varios: 'diretores de vendas', todos: 'Ver todos os ' }
   };
 
   function desenharImobiliarias() {
@@ -727,9 +729,16 @@
     corpo.textContent = '';
     g.slice(0, estado.verImob).forEach(function (x, i) {
       var tr = el('tr');
+      tr.addEventListener('click', function () {
+        if (String(window.getSelection())) return; // so copiando um texto
+        verDoRanking(x.nome);
+      });
       tr.appendChild(el('td', 'num fraco', i + 1));
       var nome = tr.appendChild(el('td'));
-      nome.appendChild(el('div', null, estado.rankPor === 'corretor' ? titulo(x.nome) : limparImob(x.nome))).style.fontWeight = '500';
+      var rotulo = estado.rankPor === 'equipe' ? limparImob(x.nome) : titulo(x.nome);
+      var botao = nome.appendChild(el('div')).appendChild(el('button', 'abrir', rotulo));
+      botao.type = 'button';
+      botao.setAttribute('aria-label', rotulo + ': ver as vendas na lista de oportunidades');
       if (x.equipe) nome.appendChild(el('div', 'fraco', limparImob(x.equipe) + (x.outrasEquipes ? ' +' + x.outrasEquipes : '')));
       tr.appendChild(el('td', 'num c', x.comerciais));
       tr.appendChild(el('td', 'num c', x.facilitadas));
@@ -746,11 +755,25 @@
     mais.textContent = estado.verImob < g.length ? r.todos + g.length : 'Mostrar só o top ' + PAGINA_IMOB;
   }
 
+  /* clique no ranking: a lista mostra so as vendas daquela linha. Os outros
+     filtros da lista saem, para ela bater com os numeros clicados */
+  function verDoRanking(nome) {
+    var campo = estado.rankPor; // 'equipe' usa o seletor da lista; os outros, a etiqueta
+    var semNome = nome === '(sem ' + (campo === 'equipe' ? 'imobiliária' : campo) + ')';
+    estado.filtro = filtroVazio();
+    if (campo === 'equipe') estado.filtro.imob = semNome ? R.SEM : nome;
+    else estado.filtro.pessoa = { campo: campo, nome: semNome ? '' : nome };
+    $('busca').value = '';
+    reiniciarOps();
+    $('ops').scrollIntoView({ block: 'start' });
+  }
+
   /* ---------- lista de OPs ---------- */
   function preencherSelects() {
     var imobs = unicos(estado.vendas, 'imob'); // inclui equipe que so tem RTC
+    if (estado.vendas.some(function (v) { return !v.imob; })) imobs.push(R.SEM);
     if (imobs.indexOf(estado.filtro.imob) < 0) estado.filtro.imob = '';
-    encher($('f-imob'), 'Todas as equipes', imobs, limparImob);
+    encher($('f-imob'), 'Todas as equipes', imobs, function (x) { return x === R.SEM ? '(sem imobiliária)' : limparImob(x); });
     $('f-imob').value = estado.filtro.imob;
     seletores['f-imob'].atualizar();
   }
@@ -760,7 +783,8 @@
     var b = f.busca.trim().toLowerCase();
     return estado.vendas.filter(function (v) {
       if (!R.passaTipo(v, f.tipo, f.conf, f.pend)) return false;
-      if (f.imob && v.imob !== f.imob) return false;
+      if (f.imob && (v.imob || R.SEM) !== f.imob) return false;
+      if (f.pessoa && v[f.pessoa.campo] !== f.pessoa.nome) return false;
       if (!R.passaAvancado(v, f.av)) return false;
       if (b && [v.op, v.cliente, v.unidade, v.emp, v.imob, v.corretor, v.fase, v.fid].join(' ').toLowerCase().indexOf(b) < 0) return false;
       return true;
@@ -780,7 +804,11 @@
     $('f-av-n').hidden = !avancados;
     $('f-av-n').textContent = avancados;
     $('f-av').setAttribute('aria-label', 'Filtros avançados' + (avancados ? ', ' + plural(avancados, 'ativo', 'ativos') : ''));
-    $('f-limpar').disabled = !f.tipo && !f.conf && !f.pend.length && !f.imob && !f.busca && !avancados;
+    var p = f.pessoa;
+    $('f-pessoa-grupo').hidden = !p;
+    $('f-pessoa-lab').textContent = p ? RANKINGS[p.campo].coluna : '';
+    $('f-pessoa-nome').textContent = p ? titulo(p.nome) || '(sem ' + p.campo + ')' : '';
+    $('f-limpar').disabled = !f.tipo && !f.conf && !f.pend.length && !f.imob && !p && !f.busca && !avancados;
   }
 
   function tag(cls, txt) { return el('span', 'tag ' + cls, txt); }
@@ -869,7 +897,7 @@
 
   function exportar() {
     var cols = ['Data', 'Conta por', 'OP', 'Cliente', 'Unidade', 'Empreendimento', 'Cidade', 'Tipo', 'Era facilitada', 'Fase',
-      'Data da venda', 'Data Confirmação 2.0', 'FID', 'Número do FID', 'Assinatura (D4Sign)', 'Boleto/PIX pago', 'Cartão pago', 'Ato pago não vinculado', 'Conta no resultado', 'Imobiliária', 'House/Canal Imob', 'Corretor', 'Gerente regional', 'Valor'];
+      'Data da venda', 'Data Confirmação 2.0', 'FID', 'Número do FID', 'Assinatura (D4Sign)', 'Boleto/PIX pago', 'Cartão pago', 'Ato pago não vinculado', 'Conta no resultado', 'Imobiliária', 'House/Canal Imob', 'Corretor', 'Gerente regional', 'Diretor de vendas', 'Valor'];
     /* celula que comeca com = + - @ vira formula no Excel: prefixa com ' */
     function q(v) { var s = String(v === undefined || v === null ? '' : v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
     function br(iso) { return iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : ''; }
@@ -877,7 +905,7 @@
       return [br(v.dataConta), v.pelaConfirmacao ? 'Confirmação 2.0' : 'Data da venda', v.op, v.cliente, v.unidade, v.emp, v.cidade,
         nomeTipo(v), v.virouComercial ? 'Sim' : 'Não', v.fase, br(v.venda), br(v.conf),
         v.fidOk ? 'Aprovado' : 'Pendente', v.fid, ASSINATURA[v.assinatura] ? ASSINATURA[v.assinatura].txt : '',
-        v.boleto ? 'Sim' : 'Não', v.cartao ? 'Sim' : 'Não', v.naoVinculado ? 'Sim' : 'Não', v.rtc ? 'Não' : 'Sim', v.imob, CANAIS[v.canal] || '', v.corretor, v.gerente,
+        v.boleto ? 'Sim' : 'Não', v.cartao ? 'Sim' : 'Não', v.naoVinculado ? 'Sim' : 'Não', v.rtc ? 'Não' : 'Sim', v.imob, CANAIS[v.canal] || '', v.corretor, v.gerente, v.diretor,
         v.valor.toFixed(2).replace('.', ',')].map(q).join(';');
     });
     var csv = '﻿' + [cols.join(';')].concat(linhas).join('\r\n');
@@ -994,7 +1022,7 @@
       ['Ranking', v.ranking], ['Origem do cliente', v.origem]
     ]);
     linhasDl('gv-atend', [
-      ['Imobiliária / equipe', limparImob(v.imob)], ['Canal', CANAIS[v.canal] || 'Outro'], ['Corretor', titulo(v.corretor)], ['Gerente regional', titulo(v.gerente)]
+      ['Imobiliária / equipe', limparImob(v.imob)], ['Canal', CANAIS[v.canal] || 'Outro'], ['Corretor', titulo(v.corretor)], ['Gerente regional', titulo(v.gerente)], ['Diretor de vendas', titulo(v.diretor)]
     ]);
   }
 
@@ -1193,6 +1221,7 @@
       reiniciarOps();
     });
     $('f-imob').addEventListener('change', function () { estado.filtro.imob = this.value; reiniciarOps(); });
+    $('f-pessoa').addEventListener('click', function () { estado.filtro.pessoa = null; reiniciarOps(); $('f-limpar').focus(); });
     $('f-limpar').addEventListener('click', function () {
       estado.filtro = filtroVazio();
       $('busca').value = '';
