@@ -703,7 +703,10 @@
     if (!g.length) { lista.appendChild(el('p', 'vazio', 'Nenhuma venda ' + noTexto() + '.')); return; }
     var max = g[0].n;
     g.forEach(function (e) {
-      var l = el('div', 'emp-l');
+      var l = el('button', 'emp-l');
+      l.type = 'button';
+      l.setAttribute('aria-label', e.nome + ': ' + plural(e.n, 'venda', 'vendas') + '. Ver as vendas na lista de oportunidades.');
+      l.addEventListener('click', function () { verDoEmpreendimento(e.nome); });
       l.appendChild(el('span', null, e.nome)).style.fontWeight = '500';
       var trilho = el('div', 'emp-barra');
       var bar = trilho.appendChild(el('div', 'emp-barra'));
@@ -788,6 +791,15 @@
     $('ops').scrollIntoView({ block: 'start' });
   }
 
+  /* clique num empreendimento: a lista de OPs mostra so as vendas dele */
+  function verDoEmpreendimento(nome) {
+    estado.filtro = filtroVazio();
+    estado.filtro.pessoa = { campo: 'emp', nome: nome === '(sem empreendimento)' ? '' : nome };
+    $('busca').value = '';
+    reiniciarOps();
+    $('ops').scrollIntoView({ block: 'start' });
+  }
+
   /* ---------- lista de OPs ---------- */
   function preencherSelects() {
     var imobs = unicos(estado.vendas, 'imob'); // inclui equipe que so tem RTC
@@ -826,8 +838,8 @@
     $('f-av').setAttribute('aria-label', 'Filtros avançados' + (avancados ? ', ' + plural(avancados, 'ativo', 'ativos') : ''));
     var p = f.pessoa;
     $('f-pessoa-grupo').hidden = !p;
-    $('f-pessoa-lab').textContent = p ? RANKINGS[p.campo].coluna : '';
-    $('f-pessoa-nome').textContent = p ? titulo(p.nome) || '(sem ' + p.campo + ')' : '';
+    $('f-pessoa-lab').textContent = p ? (p.campo === 'emp' ? 'Empreendimento' : RANKINGS[p.campo].coluna) : '';
+    $('f-pessoa-nome').textContent = p ? (p.campo === 'emp' ? p.nome || '(sem empreendimento)' : titulo(p.nome) || '(sem ' + p.campo + ')') : '';
     $('f-limpar').disabled = !f.tipo && !f.conf && !f.pend.length && !f.imob && !p && !f.busca && !avancados;
   }
 
