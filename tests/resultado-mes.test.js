@@ -442,6 +442,17 @@ test('ranking de corretor e por VGV, com a equipe em que mais vendeu', () => {
   assert.equal(r.corretores[0].outrasEquipes, 0);
 });
 
+test('diretor de vendas so conta vendas da house, nao do Canal Imob', () => {
+  const base2 = { ...base, diretor: 'CARLA' };
+  const g = R.resumo([
+    { ...base2, canal: 'house' }, { ...base2, canal: 'house' },
+    { ...base2, canal: 'canal' }, { ...base2, canal: '' }
+  ]).diretores;
+  assert.equal(g.length, 1);
+  assert.equal(g[0].nome, 'CARLA');
+  assert.equal(g[0].n, 2);
+});
+
 test('diretor de vendas vem da planilha, a aba 2.0 completa e entra no ranking', () => {
   const cab = [...CAB, 'Diretor de vendas'];
   const venda = linha({ 'Venda Comercial?': 1 });
@@ -449,6 +460,6 @@ test('diretor de vendas vem da planilha, a aba 2.0 completa e entra no ranking',
   assert.equal(R.cruzar([com(venda, ' CARLA SOUZA ')])[0].diretor, 'CARLA SOUZA');
   assert.equal(R.cruzar([com(venda, ''), com(venda, 'CARLA SOUZA')])[0].diretor, 'CARLA SOUZA');
   assert.equal(R.cruzar([aba([venda])])[0].diretor, '');
-  const g = R.resumo([{ ...base, diretor: 'CARLA' }, { ...base, diretor: '' }]).diretores;
+  const g = R.resumo([{ ...base, canal: 'house', diretor: 'CARLA' }, { ...base, canal: 'house', diretor: '' }]).diretores;
   assert.deepEqual(g.map((x) => x.nome).sort(), ['(sem diretor)', 'CARLA']);
 });

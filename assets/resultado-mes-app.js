@@ -817,6 +817,7 @@
       if (!R.passaTipo(v, f.tipo, f.conf, f.pend)) return false;
       if (f.imob && (v.imob || R.SEM) !== f.imob) return false;
       if (f.pessoa && v[f.pessoa.campo] !== f.pessoa.nome) return false;
+      if (f.pessoa && f.pessoa.campo === 'diretor' && v.canal !== 'house') return false; // vendas do Canal Imob nao sao do diretor
       if (!R.passaAvancado(v, f.av)) return false;
       if (b && [v.op, v.cliente, v.unidade, v.emp, v.imob, v.corretor, v.fase, v.fid].join(' ').toLowerCase().indexOf(b) < 0) return false;
       return true;

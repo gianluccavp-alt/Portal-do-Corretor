@@ -514,7 +514,8 @@
       imobiliarias: agrupar(vendas, 'imob').sort(porVgv),
       corretores: rankingCorretores(vendas),
       gerentes: agrupar(vendas, 'gerente').sort(porVgv),
-      diretores: agrupar(vendas, 'diretor').sort(porVgv)
+      /* a gestao do diretor de vendas e so da house: venda do Canal Imob nao entra */
+      diretores: agrupar(vendas.filter(function (v) { return v.canal === 'house'; }), 'diretor').sort(porVgv)
     };
   }
 
