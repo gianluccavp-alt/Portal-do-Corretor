@@ -1017,7 +1017,7 @@
       td.appendChild(el('div', 'fraco un-emp', v.emp));
       tr.appendChild(td);
 
-      td = el('td');
+      td = el('td', 'c');
       td.appendChild(tagTipo(v));
       var nota = v.rtc ? 'fora do resultado' : v.virouComercial ? 'era facilitada' : '';
       if (nota) td.appendChild(el('div', 'fraco', nota)).style.marginTop = '.25rem';
@@ -1025,22 +1025,22 @@
 
       tr.appendChild(el('td', null, v.fase));
 
-      td = el('td');
+      td = el('td', 'c');
       td.appendChild(v.confirmada ? tag('t-ok', 'Confirmada ' + dm(v.conf)) : tag('t-sem', 'Pendente'));
       tr.appendChild(td);
 
-      td = el('td');
+      td = el('td', 'c');
       var fid = td.appendChild(v.fidOk ? tag('t-ok', 'Aprovado') : tag('t-sem', 'Pendente'));
       if (v.fidOk) fid.title = 'FID ' + v.fid;
       tr.appendChild(td);
 
-      td = el('td');
+      td = el('td', 'c');
       var a = ASSINATURA[v.assinatura];
       if (!a) td.appendChild(el('span', 'fraco', '–'));
       else td.appendChild(tag(a.cls, a.txt));
       tr.appendChild(td);
 
-      td = el('td');
+      td = el('td', 'c');
       var sinal = td.appendChild(tagSinal(v));
       if (v.sinalPago) sinal.title = meioSinal(v);
       tr.appendChild(td);
