@@ -35,6 +35,7 @@
     verOps: Infinity,
     verImob: PAGINA_IMOB,
     rankPor: 'equipe',
+    ordem: null,     // { col, opt } da ordenacao da lista de OPs
     marcas: null,    // null = o Web App ainda nao envia marcacoes
     aberta: '',      // OP aberta na sidebar
     abertaPos: 0,    // posicao dela na lista, para as setas
@@ -821,7 +822,146 @@
       if (!R.passaAvancado(v, f.av)) return false;
       if (b && [v.op, v.cliente, v.unidade, v.emp, v.imob, v.corretor, v.fase, v.fid].join(' ').toLowerCase().indexOf(b) < 0) return false;
       return true;
+    }).sort(compararOrdem);
+  }
+
+  /* ---------- ordenacao da lista de OPs ---------- */
+  var OPC_ORDEM = {
+    texto: [{ id: 'asc', txt: 'Classificar de A a Z', dir: 'up' }, { id: 'desc', txt: 'Classificar de Z a A', dir: 'down' }],
+    data: [{ id: 'desc', txt: 'Mais recentes primeiro', dir: 'down' }, { id: 'asc', txt: 'Mais antigas primeiro', dir: 'up' }],
+    conf: [{ id: 'desc', txt: 'Confirmação mais recente', dir: 'down' }, { id: 'asc', txt: 'Confirmação mais antiga', dir: 'up' }, { id: 'sem', txt: 'Sem confirmação primeiro', dir: 'up' }],
+    status: [{ id: 'pend', txt: 'Pendentes primeiro', dir: 'up' }, { id: 'ok', txt: 'Concluídas primeiro', dir: 'down' }],
+    valor: [{ id: 'desc', txt: 'Maior valor primeiro', dir: 'down' }, { id: 'asc', txt: 'Menor valor primeiro', dir: 'up' }]
+  };
+  /* cada coluna: rotulo, tipo de menu e o valor usado para ordenar */
+  var COL_ORDEM = {
+    data: { txt: 'Data', tipo: 'data', val: function (v) { return v.dataConta || ''; } },
+    op: { txt: 'OP / cliente', tipo: 'texto', val: function (v) { return v.cliente || ''; } },
+    un: { txt: 'Unidade', tipo: 'texto', val: function (v) { return v.unidade || ''; } },
+    tipo: { txt: 'Tipo', tipo: 'texto', val: function (v) { return nomeTipo(v); } },
+    fase: { txt: 'Fase', tipo: 'texto', val: function (v) { return v.fase || ''; } },
+    conf: { txt: 'Confirmação 2.0', tipo: 'conf', val: function (v) { return v.confirmada && v.conf ? v.conf : ''; } },
+    fid: { txt: 'FID', tipo: 'status', val: function (v) { return !!v.fidOk; } },
+    ass: { txt: 'Assinatura', tipo: 'status', val: function (v) { return v.assinatura === 'assinado'; } },
+    sinal: { txt: 'Sinal', tipo: 'status', val: function (v) { return !!v.sinalPago; } },
+    imob: { txt: 'Imobiliária / corretor', tipo: 'texto', val: function (v) { return v.imob || v.corretor ? limparImob(v.imob) + ' ' + titulo(v.corretor) : ''; } },
+    valor: { txt: 'Valor', tipo: 'valor', val: function (v) { return v.valor || 0; } }
+  };
+
+  function compararOrdem(a, b) {
+    var o = estado.ordem;
+    if (!o) return 0;
+    var c = COL_ORDEM[o.col];
+    var x = c.val(a), y = c.val(b);
+    if (c.tipo === 'valor') return o.opt === 'asc' ? x - y : y - x;
+    if (c.tipo === 'status') return o.opt === 'pend' ? x - y : y - x;
+    if (c.tipo === 'conf' && o.opt === 'sem') return (x ? 1 : 0) - (y ? 1 : 0);
+    if (!x || !y) return (x ? 0 : 1) - (y ? 0 : 1); // vazio vai sempre para o fim
+    var cmp = String(x).localeCompare(String(y), 'pt-BR', { sensitivity: 'base', numeric: true });
+    return o.opt === 'desc' ? -cmp : cmp;
+  }
+
+  function opcaoOrdem(o) {
+    return o ? OPC_ORDEM[COL_ORDEM[o.col].tipo].filter(function (x) { return x.id === o.opt; })[0] : null;
+  }
+
+  function desenharOrdem() {
+    var o = estado.ordem;
+    var opc = opcaoOrdem(o);
+    Array.prototype.forEach.call(document.querySelectorAll('.ord'), function (b) {
+      var ativa = !!o && b.dataset.ord === o.col;
+      if (ativa) b.dataset.dir = opc.dir; else delete b.dataset.dir;
+      b.parentNode.setAttribute('aria-sort', !ativa ? 'none' : opc.dir === 'up' ? 'ascending' : 'descending');
     });
+    var chip = $('ord-chip');
+    chip.hidden = !o;
+    var t = $('ord-chip-txt');
+    t.textContent = '';
+    if (o) {
+      t.appendChild(document.createTextNode('Ordenado por '));
+      t.appendChild(el('b', null, COL_ORDEM[o.col].txt));
+      t.appendChild(document.createTextNode(' · ' + opc.txt.charAt(0).toLowerCase() + opc.txt.slice(1)));
+    }
+  }
+
+  function ordenarPor(o) {
+    estado.ordem = o;
+    fecharMenuOrdem(false);
+    reiniciarOps();
+  }
+
+  var menuOrdem = null;
+  function fecharMenuOrdem(devolverFoco) {
+    if (!menuOrdem) return;
+    var botao = menuOrdem.botao;
+    menuOrdem.remove();
+    menuOrdem = null;
+    botao.setAttribute('aria-expanded', 'false');
+    if (devolverFoco) botao.focus();
+  }
+
+  function abrirMenuOrdem(botao) {
+    var aberto = menuOrdem && menuOrdem.botao === botao;
+    fecharMenuOrdem(false);
+    if (aberto) return;
+    var col = botao.dataset.ord;
+    var c = COL_ORDEM[col];
+    var o = estado.ordem;
+    var m = el('div', 'ord-menu');
+    m.setAttribute('role', 'menu');
+    m.setAttribute('aria-label', 'Ordenar ' + c.txt);
+    m.appendChild(el('div', 'ord-cap', 'Ordenar ' + c.txt)).setAttribute('aria-hidden', 'true');
+    OPC_ORDEM[c.tipo].forEach(function (x) {
+      var marcada = !!o && o.col === col && o.opt === x.id;
+      var it = el('button', 'ord-item');
+      it.type = 'button';
+      it.setAttribute('role', 'menuitemradio');
+      it.setAttribute('aria-checked', marcada ? 'true' : 'false');
+      it.appendChild(el('span', null, x.txt));
+      if (marcada) it.insertAdjacentHTML('beforeend', '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5l2.5 2.5L11 4.5"/></svg>');
+      it.addEventListener('click', function () { ordenarPor({ col: col, opt: x.id }); botao.focus(); });
+      m.appendChild(it);
+    });
+    if (o && o.col === col) {
+      var tirar = m.appendChild(el('button', 'ord-item ord-tirar', 'Remover ordenação'));
+      tirar.type = 'button';
+      tirar.setAttribute('role', 'menuitem');
+      tirar.addEventListener('click', function () { ordenarPor(null); botao.focus(); });
+    }
+    m.botao = botao;
+    m.addEventListener('keydown', function (ev) {
+      var itens = Array.prototype.slice.call(m.querySelectorAll('.ord-item'));
+      var i = itens.indexOf(document.activeElement);
+      if (ev.key === 'Escape') { ev.preventDefault(); fecharMenuOrdem(true); }
+      else if (ev.key === 'ArrowDown') { ev.preventDefault(); itens[(i + 1) % itens.length].focus(); }
+      else if (ev.key === 'ArrowUp') { ev.preventDefault(); itens[(i - 1 + itens.length) % itens.length].focus(); }
+      else if (ev.key === 'Tab') fecharMenuOrdem(false);
+    });
+    document.body.appendChild(m);
+    menuOrdem = m;
+    botao.setAttribute('aria-expanded', 'true');
+    var r = botao.getBoundingClientRect();
+    var larg = m.offsetWidth;
+    var esq = botao.parentNode.classList.contains('r') ? r.right - larg : r.left - 6;
+    m.style.left = Math.max(8, Math.min(esq, document.documentElement.clientWidth - larg - 8)) + 'px';
+    m.style.top = (r.bottom + 8) + 'px';
+    var marcada = m.querySelector('[aria-checked="true"]') || m.querySelector('.ord-item');
+    marcada.focus();
+  }
+
+  function iniciarOrdem() {
+    Array.prototype.forEach.call(document.querySelectorAll('.ord'), function (b) {
+      b.addEventListener('click', function (ev) { ev.stopPropagation(); abrirMenuOrdem(b); });
+      b.addEventListener('keydown', function (ev) {
+        if (ev.key === 'ArrowDown' && !menuOrdem) { ev.preventDefault(); abrirMenuOrdem(b); }
+      });
+    });
+    document.addEventListener('mousedown', function (ev) {
+      if (menuOrdem && !menuOrdem.contains(ev.target) && ev.target.closest('.ord') !== menuOrdem.botao) fecharMenuOrdem(false);
+    });
+    window.addEventListener('resize', function () { fecharMenuOrdem(false); });
+    window.addEventListener('scroll', function () { fecharMenuOrdem(false); }, true);
+    $('ord-chip').addEventListener('click', function () { ordenarPor(null); $('ops').querySelector('.ord').focus(); });
   }
 
   function desenharFiltros() {
@@ -848,6 +988,7 @@
 
   function desenharOps() {
     desenharFiltros();
+    desenharOrdem();
     var lista = filtradas();
     var corpo = $('ops-corpo');
     corpo.textContent = '';
@@ -1227,6 +1368,7 @@
     iniciarPeriodo();
     iniciarAvancados();
     iniciarGaveta();
+    iniciarOrdem();
     $('tentar').addEventListener('click', function () { carregar(estado.mes); });
 
     Array.prototype.forEach.call(document.querySelectorAll('#matriz .cel'), function (b) {
