@@ -447,6 +447,9 @@ button.emp-l:focus-visible{outline:none;box-shadow:var(--cel-sombra),var(--foco)
 .av-corpo .sel-painel{width:100%;max-width:100%}
 .av-corpo .sel-lista{max-height:220px}
 .av-corpo .sel-botao:disabled{opacity:.45;cursor:default}
+.ano-av{width:min(820px,calc(100vw - 32px));height:auto;max-height:calc(100dvh - 32px)}
+.ano-av .av-corpo{grid-template-columns:repeat(3,minmax(0,1fr));min-height:300px}
+@media (max-width:700px){.ano-av .av-corpo{grid-template-columns:minmax(0,1fr)}}
 .av-linha{grid-column:1/-1;height:1px;background:var(--hair)}
 .av-par{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.9rem .6rem;align-items:end}
 @media (min-width:1000px) and (min-height:600px){.av{height:fit-content;overflow:visible}.av form{height:auto}.av-corpo{overflow:visible}}
@@ -817,6 +820,23 @@ button.emp-l:focus-visible{outline:none;box-shadow:var(--cel-sombra),var(--foco)
       <div class="av-pe">
         <button class="limpar" id="av-limpar" type="button">Limpar</button>
         <button class="btn btn-p" id="av-aplicar" type="submit">Aplicar filtros</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog class="av ano-av" id="ano-av" aria-labelledby="t-ano-av">
+    <form id="ano-av-form" novalidate>
+      <div class="av-topo">
+        <div style="display:flex;flex-direction:column;gap:.2rem"><h2 id="t-ano-av" class="step">Filtros do gráfico</h2><span class="sub">Só mudam o gráfico do ano, não o resto da página.</span></div>
+        <button class="btn btn-ico" id="ano-av-fechar" type="button" aria-label="Fechar">✕</button>
+      </div>
+      <div class="av-corpo">
+      <div class="campo"><label class="lab" for="ano-imob">Equipe / imobiliária</label><select class="inp" id="ano-imob" multiple></select></div>
+      <div class="campo"><label class="lab" for="ano-gerente">Gerente regional</label><select class="inp" id="ano-gerente" multiple></select></div>
+      <div class="campo"><label class="lab" for="ano-diretor">Diretor de vendas</label><select class="inp" id="ano-diretor" multiple></select></div>
+      </div>
+      <div class="av-pe">
+        <button class="limpar" id="ano-av-limpar" type="button">Limpar</button>
+        <button class="btn btn-p" type="submit">Aplicar</button>
       </div>
     </form>
   </dialog>

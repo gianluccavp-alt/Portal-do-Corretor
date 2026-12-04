@@ -605,13 +605,75 @@
     dica.style.left = Math.max(0, esquerda) + 'px';
   }
 
-  /* filtro proprio do card (Task 4) */
-  function desenharFiltroAno() {}
+  /* ---------- filtro proprio do card: so vale depois de Aplicar ---------- */
+  var ANO_LISTAS = [
+    { id: 'ano-imob', campo: 'imobs', venda: 'imob', rotulo: limparImob, nome: 'Equipe / imobiliária', vazio: 'Todas' },
+    { id: 'ano-gerente', campo: 'gerentes', venda: 'gerente', rotulo: titulo, nome: 'Gerente regional', vazio: 'Todos' },
+    { id: 'ano-diretor', campo: 'diretores', venda: 'diretor', rotulo: titulo, nome: 'Diretor de vendas', vazio: 'Todos' }
+  ];
+
+  /* todas as vendas do grafico do ano, so com os filtros do topo */
+  function vendasDoAno() {
+    var a = estado.ano;
+    var cot = a.res.cotacoes === undefined ? null : a.res.cotacoes;
+    var g = R.graficoAno(a.res.abas, a.ano, cot, a.res.marcas || null, estado.geral, R.filtroCardVazio());
+    var lista = [];
+    g.meses.forEach(function (m) { R.PARTES.forEach(function (p) { lista = lista.concat(m.partes[p].ops); }); });
+    return lista;
+  }
+
+  function desenharFiltroAno() {
+    var c = estado.ano.card;
+    var ativos = ANO_LISTAS.filter(function (l) { return c[l.campo].length; });
+    var etiqueta = $('ano-etiqueta');
+    etiqueta.hidden = !ativos.length;
+    etiqueta.textContent = ativos.length === 1 ? ativos[0].nome + ': ' + c[ativos[0].campo].length : 'Filtros do gráfico: ' + ativos.length;
+    $('ano-filtro-ponto').hidden = !ativos.length;
+    $('ano-filtro').setAttribute('aria-label', 'Filtros do gráfico' + (ativos.length ? ', ' + plural(ativos.length, 'ativo', 'ativos') : ''));
+    $('ano-filtro').disabled = !estado.ano.res;
+  }
+
+  function preencherFiltroAno(card) {
+    var vendas = vendasDoAno();
+    ANO_LISTAS.forEach(function (l) {
+      var marcados = card[l.campo];
+      var valores = unicos(vendas, l.venda);
+      valores = valores.concat(marcados.filter(function (m) { return valores.indexOf(m) < 0; }));
+      var sel = $(l.id);
+      encher(sel, null, valores, l.rotulo);
+      Array.prototype.forEach.call(sel.options, function (o) { o.selected = marcados.indexOf(o.value) >= 0; });
+      seletores[l.id].atualizar();
+    });
+  }
+
+  function iniciarFiltroAno() {
+    ANO_LISTAS.forEach(function (l) { seletores[l.id] = window.Seletor.criar($(l.id), { vazio: l.vazio, varias: 'marcados' }); });
+    var janela = $('ano-av');
+    $('ano-filtro').addEventListener('click', function () {
+      if (!estado.ano.res) return;
+      preencherFiltroAno(estado.ano.card);
+      janela.showModal();
+    });
+    $('ano-av-fechar').addEventListener('click', function () { janela.close(); });
+    janela.addEventListener('click', function (ev) { if (ev.target === janela) janela.close(); });
+    janela.addEventListener('close', function () { ANO_LISTAS.forEach(function (l) { seletores[l.id].fechar(false); }); });
+    $('ano-av-limpar').addEventListener('click', function () { preencherFiltroAno(R.filtroCardVazio()); });
+    $('ano-av-form').addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var card = R.filtroCardVazio();
+      ANO_LISTAS.forEach(function (l) { card[l.campo] = selecionados($(l.id)); });
+      estado.ano.card = card;
+      estado.ano.ativo = -1;
+      janela.close();
+      desenharAno();
+    });
+  }
 
   /* popup com as OPs de uma parte; parte null = o mes inteiro (Task 5) */
   function abrirOpsDoGrafico(i, parte) {}
 
   function iniciarAno() {
+    iniciarFiltroAno();
     $('ano-tentar').addEventListener('click', function () { carregarAno(true); });
     window.addEventListener('resize', function () { if (estado.ano.dados && !$('painel').hidden) desenharAno(); });
   }
