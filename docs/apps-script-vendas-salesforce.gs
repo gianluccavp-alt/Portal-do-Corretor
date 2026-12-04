@@ -4,9 +4,12 @@
  * relatorio Cotacoes SPI para a aba "Cotações SPI" (status das cotacoes por OP).
  *
  * Roda DENTRO da planilha (Extensoes > Apps Script) e, a cada 30 minutos, copia
- * dois relatorios do Salesforce para duas abas:
+ * quatro relatorios do Salesforce para quatro abas:
  *   - aba "VENDAS SPI XIMENES"      <- relatorio VENDAS SPI XIMENES
  *   - aba "VENDAS SPI 2.0 XIMENES"  <- relatorio VENDAS SPI 2.0 XIMENES
+ *   - aba "Envios D4Sign"           <- relatorio D4Sign SPI
+ *   - aba "Cotações SPI"            <- relatorio Cotacoes SPI (opcional: se falhar,
+ *     as outras abas sao gravadas e esta fica como estava)
  * Nenhuma regra do relatorio e reescrita aqui: o Salesforce roda o relatorio
  * (filtros, colunas, logica) e este script so traz o resultado.
  *
@@ -14,9 +17,11 @@
  * execucao. Quando o relatorio e maior, o script roda o mesmo relatorio por
  * intervalos de "Data de criacao" (campo nunca vazio) e junta os pedacos. Os
  * intervalos usados ficam guardados e sao reaproveitados nas proximas rodadas
- * (cerca de 19 execucoes de relatorio por atualizacao com o D4Sign, em vez de 40+).
+ * (cerca de 30 execucoes de relatorio por atualizacao com D4Sign e cotacoes, em vez de 60+).
  * ATENCAO: o Salesforce limita a 500 execucoes de relatorio POR HORA para a
- * empresa inteira. Cada atualizacao gasta ~19, entao a 30 min sao ~38 por hora.
+ * empresa inteira. Cada atualizacao gasta ~30, entao a 30 min sao ~60 por hora.
+ * O botao da pagina /resultado-mes (atualizarPeloBotao) pula as cotacoes e gasta
+ * ~19, no maximo uma vez a cada 5 min.
  * Antes de baixar o intervalo, veja se sobra folga (erro 403 = limite atingido).
  *
  * INSTALACAO (uma vez):
@@ -70,6 +75,9 @@ function atualizarVendas() { executar_(false); }
 /** Botao manual: atualiza agora, em qualquer horario. */
 function atualizarAgora() { executar_(true); }
 
+/** Botao da pagina /resultado-mes: como atualizarAgora, sem as cotacoes (so o gatilho as traz). */
+function atualizarPeloBotao() { executar_(true, true); }
+
 /** Confere usuario, senha e token sem mexer na planilha. */
 function testarLogin() {
   var sessao = sfLogin_();
@@ -102,7 +110,7 @@ function statusAtualizacao() {
 
 /* ============================== ORQUESTRACAO =============================== */
 
-function executar_(forcar) {
+function executar_(forcar, semCotacoes) {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(2000)) return; // ja tem uma atualizacao rodando
   var props = PropertiesService.getScriptProperties();
@@ -114,10 +122,22 @@ function executar_(forcar) {
     }
     var inicio = Date.now();
     // Puxa TUDO antes de gravar qualquer aba: se algo falhar, a planilha fica como estava.
-    var resultados = CONFIG.relatorios.map(function (r) {
-      var dados = puxarComTentativas_(r);
+    var resultados = [];
+    CONFIG.relatorios.forEach(function (r) {
+      var dados;
+      if (r.cotacoes && semCotacoes) return;
+      if (r.cotacoes) {
+        // opcional: so alimenta o grafico do ano. Uma tentativa so (cada uma gasta ~10 da
+        // cota) e, se falhar, as vendas seguem e a aba de cotacoes fica como estava.
+        try { dados = puxarRelatorio_(r); } catch (e) {
+          Logger.log(r.aba + ' ficou como estava: ' + e.message);
+          return;
+        }
+      } else {
+        dados = puxarComTentativas_(r);
+      }
       dados.aba = r.aba;
-      return dados;
+      resultados.push(dados);
     });
     resultados.forEach(gravarAba_);
     props.setProperty('ULTIMA_ATUALIZACAO', Utilities.formatDate(new Date(), CONFIG.fuso, 'yyyy-MM-dd HH:mm:ss'));

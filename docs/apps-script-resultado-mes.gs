@@ -5,15 +5,17 @@
    Fica no MESMO projeto do script que copia os relatorios do Salesforce
    (docs/apps-script-vendas-salesforce.gs) e usa o CONFIG de la.
    Le as abas "VENDAS SPI XIMENES" e "VENDAS SPI 2.0 XIMENES" e devolve so
-   as linhas do mes pedido, mais os envios D4Sign dessas OPs (aba "Envios D4Sign"). A senha e conferida AQUI, no servidor: sem ela
+   as linhas do mes pedido, mais os envios D4Sign dessas OPs (aba "Envios D4Sign")
+   e as cotacoes delas (aba "Cotações SPI"). A senha e conferida AQUI, no servidor: sem ela
    nenhum dado sai da planilha.
    Tambem grava as marcacoes do comercial ("ato pago, nao vinculado" e RTC)
    na aba "Marcacoes", criada sozinha na primeira marcacao. Nao apague a aba:
    as vendas RTC voltariam a contar no resultado.
-   O botao de atualizar da pagina chama atualizarAgora (do script de vendas),
+   O botao de atualizar da pagina chama atualizarPeloBotao (do script de vendas),
    no maximo uma vez a cada RES_INTERVALO_MIN minutos para todo mundo: o
-   Salesforce limita a 500 execucoes de relatorio por hora na empresa inteira
-   e cada atualizacao gasta ~19.
+   Salesforce limita a 500 execucoes de relatorio por hora na empresa inteira.
+   O botao gasta ~19 (vendas e D4Sign, sem as cotacoes); o gatilho de 30 min
+   gasta ~30 com as cotacoes. No pior caso, 12 x 19 + 2 x 30 = ~290 por hora.
 
    ---------- COMO PUBLICAR (uma vez) ----------
    1. No editor do Apps Script: Arquivos > "+" > Script > nome "ResultadoMes"
@@ -102,7 +104,7 @@ function resAtualizar_() {
   var antes = ler();
   var base = resBaseAutomatica_();
 
-  var trava = LockService.getScriptLock(); // a mesma que atualizarAgora usa
+  var trava = LockService.getScriptLock(); // a mesma que atualizarPeloBotao usa
   if (!trava.tryLock(1000)) return resEsperar_(trava, antes, ler);
   trava.releaseLock();
 
@@ -116,7 +118,7 @@ function resAtualizar_() {
   }
   props.setProperty('RES_TENTATIVA', String(Date.now()));
 
-  atualizarAgora();
+  atualizarPeloBotao();
   var depois = ler();
   /* sem mudanca: outra atualizacao pegou a trava primeiro */
   if (depois === antes) return resEsperar_(trava, antes, ler);
@@ -292,7 +294,11 @@ function resCotacoes_(planilha, ops) {
   var cab = valores[0].map(String);
   var iOp = cab.indexOf('Nome da oportunidade');
   var iStatus = cab.indexOf('Status');
-  if (iOp < 0 || iStatus < 0) throw new ResFalha('interno', 'Aba ' + cfg.aba + ' sem as colunas Nome da oportunidade e Status.');
+  if (iOp < 0 || iStatus < 0) {
+    // so o grafico usa as cotacoes: cabecalho errado nao derruba a pagina
+    Logger.log('Aba ' + cfg.aba + ' sem as colunas Nome da oportunidade e Status.');
+    return null;
+  }
   var linhas = [];
   for (var i = 1; i < valores.length; i++) {
     var op = resOp_(valores[i][iOp]);

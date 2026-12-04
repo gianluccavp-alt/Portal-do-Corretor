@@ -40,10 +40,14 @@ test('sem a aba de cotacoes, devolve null', () => {
   assert.equal(contexto().resCotacoes_(planilha({}), { 'OP-1': true }), null);
 });
 
-test('aba sem a coluna Status e erro interno', () => {
+// So o grafico usa as cotacoes: cabecalho errado nao pode derrubar a pagina inteira.
+test('aba sem a coluna Status devolve null e registra no log', () => {
   const ctx = contexto();
+  const log = [];
+  ctx.Logger = { log: (m) => log.push(m) };
   const p = planilha({ 'Cotações SPI': [['Nome da oportunidade'], ['OP-1']] });
-  assert.throws(() => ctx.resCotacoes_(p, { 'OP-1': true }), (e) => e.codigo === 'interno' && /Cotações SPI/.test(e.message));
+  assert.equal(ctx.resCotacoes_(p, { 'OP-1': true }), null);
+  assert.ok(log.some((m) => /Cotações SPI/.test(m)));
 });
 
 // O relatorio de cotacoes filtra "este ano fiscal"; o carregador troca pelo intervalo dele.
@@ -80,4 +84,45 @@ test('aba grande e gravada em blocos de linhas', () => {
   const n = 12001;
   ctx.gravarAba_({ aba: 'X', headers: ['Status'], types: ['string'], rows: Array.from({ length: n }, () => ['Aprovada']) });
   assert.deepEqual(chamadas, [[1, 5000, 5000], [5001, 5000, 5000], [10001, 2002, 2002]]);
+});
+
+// O relatorio de cotacoes so alimenta o grafico: se falhar, as vendas sao gravadas mesmo assim,
+// a aba de cotacoes fica como estava e ele nao tenta de novo (cada tentativa gasta ~10 da cota).
+test('falha nas cotacoes nao segura a gravacao das vendas', () => {
+  const ctx = contexto();
+  const gravadas = [], props = {}, log = [];
+  let puxadasCot = 0;
+  ctx.LockService = { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) };
+  ctx.PropertiesService = { getScriptProperties: () => ({ setProperty: (k, v) => { props[k] = v; }, deleteProperty: (k) => { delete props[k]; } }) };
+  ctx.Session = { getScriptTimeZone: () => ctx.CONFIG.fuso };
+  ctx.Utilities = { formatDate: () => 'agora', sleep() {} };
+  ctx.Logger = { log: (m) => log.push(m) };
+  ctx.puxarRelatorio_ = (rel) => {
+    if (rel.cotacoes) { puxadasCot++; throw new Error('CONTAGEM: Cotações SPI veio com 1 linhas e o Salesforce informa 2.'); }
+    return { headers: ['A'], types: ['string'], rows: [['x']] };
+  };
+  ctx.gravarAba_ = (d) => gravadas.push(d.aba);
+  ctx.atualizarAgora();
+  const esperadas = ctx.CONFIG.relatorios.filter((r) => !r.cotacoes).map((r) => r.aba);
+  assert.deepEqual(gravadas, json(esperadas));
+  assert.equal(puxadasCot, 1);
+  assert.ok(props.ULTIMA_ATUALIZACAO);
+  assert.ok(log.some((m) => /Cotações SPI/.test(m)));
+});
+
+// O botao da pagina pode rodar a cada 5 min: sem as cotacoes (~10 da cota cada), so o gatilho as traz.
+test('atualizacao pelo botao nao puxa as cotacoes', () => {
+  const ctx = contexto();
+  const puxadas = [], gravadas = [];
+  ctx.LockService = { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) };
+  ctx.PropertiesService = { getScriptProperties: () => ({ setProperty() {}, deleteProperty() {} }) };
+  ctx.Session = { getScriptTimeZone: () => ctx.CONFIG.fuso };
+  ctx.Utilities = { formatDate: () => 'agora', sleep() {} };
+  ctx.Logger = { log() {} };
+  ctx.puxarRelatorio_ = (rel) => { puxadas.push(rel.aba); return { headers: ['A'], types: ['string'], rows: [] }; };
+  ctx.gravarAba_ = (d) => gravadas.push(d.aba);
+  ctx.atualizarPeloBotao();
+  const esperadas = json(ctx.CONFIG.relatorios.filter((r) => !r.cotacoes).map((r) => r.aba));
+  assert.deepEqual(puxadas, esperadas);
+  assert.deepEqual(gravadas, esperadas);
 });

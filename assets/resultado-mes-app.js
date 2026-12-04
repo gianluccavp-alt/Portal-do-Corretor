@@ -425,6 +425,7 @@
     a.erro = '';
     a.ativo = -1;
     var pedido = ++a.pedido;
+    a.carregando = false; // um pedido de outro ano em andamento passa a ser ignorado
     if (!forcar && estado.cache[ano]) { a.res = estado.cache[ano]; desenharAno(); return; }
     a.carregando = true;
     desenharAno();
