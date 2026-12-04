@@ -64,3 +64,20 @@ test('relatorio particionado pela data conta as linhas no mesmo intervalo das pa
   const rel = ctx.CONFIG.relatorios.filter((r) => r.cotacoes)[0];
   assert.equal(ctx.puxarRelatorio_(rel).rows.length, 5);
 });
+
+// 16 mil linhas num setValues so estoura o tempo do servico Planilhas: grava em blocos.
+test('aba grande e gravada em blocos de linhas', () => {
+  const ctx = contexto();
+  const chamadas = [];
+  const faixa = (r, c, nr, nc) => ({
+    setValues: (v) => chamadas.push([r, nr, v.length]), clearContent() {}, setNumberFormat() { return this; },
+    setFontWeight() { return this; }, setBackground() { return this; }, setFontColor() { return this; }, setNote() { return this; }
+  });
+  const sh = { getMaxRows: () => 20000, getMaxColumns: () => 1, getLastRow: () => 1, getRange: faixa,
+    insertRowsAfter() {}, insertColumnsAfter() {}, setFrozenRows() {} };
+  ctx.SpreadsheetApp = { openById: () => ({ getSheetByName: () => sh }) };
+  ctx.Utilities = { formatDate: () => '' };
+  const n = 12001;
+  ctx.gravarAba_({ aba: 'X', headers: ['Status'], types: ['string'], rows: Array.from({ length: n }, () => ['Aprovada']) });
+  assert.deepEqual(chamadas, [[1, 5000, 5000], [5001, 5000, 5000], [10001, 2002, 2002]]);
+});

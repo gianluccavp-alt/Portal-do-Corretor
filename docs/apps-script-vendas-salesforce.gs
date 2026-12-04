@@ -54,6 +54,7 @@ var CONFIG = {
   intervaloMinutos: 30,        // 1, 5, 10, 15 ou 30
   horario: { inicio: 7, fim: 22 }, // so atualiza entre 7h e 22h (horario de Sao Paulo)
   limiteApi: 2000,
+  blocoGravacao: 5000, // linhas por setValues ao gravar uma aba
   margem: 1800,                // pedaco com mais que isso e dividido ao meio
   campoParticao: 'Opportunity.CreatedDate',
   paralelo: 8,                 // execucoes simultaneas (o Salesforce aceita ate 20)
@@ -358,7 +359,11 @@ function gravarAba_(dados) {
   if (sh.getMaxRows() < n + 1) sh.insertRowsAfter(sh.getMaxRows(), n + 1 - sh.getMaxRows());
   if (sh.getMaxColumns() < c) sh.insertColumnsAfter(sh.getMaxColumns(), c - sh.getMaxColumns());
 
-  sh.getRange(1, 1, n + 1, c).setValues(valores);
+  // Em blocos: um setValues com milhares de linhas estoura o tempo do servico Planilhas.
+  for (var ini = 0; ini < valores.length; ini += CONFIG.blocoGravacao) {
+    var bloco = valores.slice(ini, ini + CONFIG.blocoGravacao);
+    sh.getRange(ini + 1, 1, bloco.length, c).setValues(bloco);
+  }
 
   var ultima = sh.getLastRow();
   if (ultima > n + 1) sh.getRange(n + 2, 1, ultima - n - 1, sh.getMaxColumns()).clearContent();
