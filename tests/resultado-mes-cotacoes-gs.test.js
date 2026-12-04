@@ -45,3 +45,22 @@ test('aba sem a coluna Status e erro interno', () => {
   const p = planilha({ 'Cotações SPI': [['Nome da oportunidade'], ['OP-1']] });
   assert.throws(() => ctx.resCotacoes_(p, { 'OP-1': true }), (e) => e.codigo === 'interno' && /Cotações SPI/.test(e.message));
 });
+
+// O relatorio de cotacoes filtra "este ano fiscal"; o carregador troca pelo intervalo dele.
+// A conferencia de linhas tem que usar o mesmo intervalo, senao nunca fecha.
+test('relatorio particionado pela data conta as linhas no mesmo intervalo das particoes', () => {
+  const ctx = contexto();
+  const desc = {
+    reportMetadata: { reportFormat: 'TABULAR', detailColumns: ['Quote.Status'], reportFilters: [], reportBooleanFilter: null,
+      standardDateFilter: { column: 'Quote.CreatedDate', durationValue: 'THIS_FISCAL_YEAR', startDate: '2026-01-01', endDate: '2026-12-31' } },
+    reportExtendedMetadata: { detailColumnInfo: { 'Quote.Status': { label: 'Status', dataType: 'picklist' } } }
+  };
+  ctx.CONFIG.limiteApi = 10;
+  ctx.sfFetchAll_ = (pedidos) => pedidos.map((p) => {
+    if (/describe$/.test(p.path)) return desc;
+    const n = p.body.reportMetadata.standardDateFilter.durationValue === 'CUSTOM' ? 5 : 3;
+    return { allData: true, factMap: { 'T!T': { aggregates: [{ value: n }], rows: Array.from({ length: n }, () => ({ dataCells: [{ label: 'Aprovada', value: 'Aprovada' }] })) } } };
+  });
+  const rel = ctx.CONFIG.relatorios.filter((r) => r.cotacoes)[0];
+  assert.equal(ctx.puxarRelatorio_(rel).rows.length, 5);
+});

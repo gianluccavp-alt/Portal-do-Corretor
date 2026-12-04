@@ -154,6 +154,9 @@ function puxarComTentativas_(rel) {
 function puxarRelatorio_(rel) {
   var desc = sfFetchAll_([{ path: '/analytics/reports/' + rel.id + '/describe' }])[0];
   var meta = desc.reportMetadata;
+  // particionado pelo filtro de data: o total e a puxada unica usam o mesmo intervalo das
+  // particoes (o filtro do relatorio, como "este ano fiscal", nao vale aqui)
+  if (rel.particao === 'filtroDeData') meta = comPeriodo_(meta, '2010-01-01', '2100-01-01');
 
   // 1 execucao barata (sem detalhes) so para saber o total de linhas.
   var esperado = total_(rodar_(rel.id, meta, false));
