@@ -1,6 +1,7 @@
 /**
  * Vendas SPI XIMENES: Salesforce -> Google Sheets.
- * Tambem copia o relatorio D4Sign SPI para a aba "Envios D4Sign".
+ * Tambem copia o relatorio D4Sign SPI para a aba "Envios D4Sign" e o
+ * relatorio Cotacoes SPI para a aba "Cotações SPI" (status das cotacoes por OP).
  *
  * Roda DENTRO da planilha (Extensoes > Apps Script) e, a cada 30 minutos, copia
  * dois relatorios do Salesforce para duas abas:
@@ -43,7 +44,10 @@ var CONFIG = {
     { aba: 'VENDAS SPI XIMENES', id: '00OU600000OaAcYMAV' },
     { aba: 'VENDAS SPI 2.0 XIMENES', id: '00OU600000O7OxRMAV' },
     // relatorio D4Sign SPI: tabular, sem Data de criacao da OP; divide pelo filtro de data do proprio relatorio
-    { aba: 'Envios D4Sign', id: '00OU600000NJLYHMA5', d4sign: true, particao: 'filtroDeData' }
+    { aba: 'Envios D4Sign', id: '00OU600000NJLYHMA5', d4sign: true, particao: 'filtroDeData' },
+    // relatorio Cotacoes SPI: tabular; o filtro de data dele e "este ano fiscal", trocado pelo
+    // intervalo do carregador para guardar o historico todo (grafico do ano, 2026-12-04)
+    { aba: 'Cotações SPI', id: '00OU600000P5545MAB', cotacoes: true, particao: 'filtroDeData' }
   ],
   apiVersao: 'v62.0',
   fuso: 'America/Sao_Paulo',

@@ -211,7 +211,7 @@ function resMes_(mes) {
   var planilha = SpreadsheetApp.openById(CONFIG.planilhaId);
   var meses = {};
   var ops = {};
-  var abas = CONFIG.relatorios.filter(function (rel) { return !rel.d4sign; }).map(function (rel) {
+  var abas = CONFIG.relatorios.filter(function (rel) { return !rel.d4sign && !rel.cotacoes; }).map(function (rel) {
     var sh = planilha.getSheetByName(rel.aba);
     if (!sh || sh.getLastRow() < 2) return { aba: rel.aba, cabecalho: [], linhas: [] };
     var valores = sh.getDataRange().getValues();
@@ -243,7 +243,8 @@ function resMes_(mes) {
     atualizadoEm: PropertiesService.getScriptProperties().getProperty('ULTIMA_ATUALIZACAO') || '',
     intervaloMinutos: CONFIG.intervaloMinutos,
     abas: abas,
-    d4sign: resD4sign_(planilha, ops)
+    d4sign: resD4sign_(planilha, ops),
+    cotacoes: resCotacoes_(planilha, ops)
   };
 }
 
@@ -279,6 +280,25 @@ function resD4sign_(planilha, ops) {
     linhas.push([op, resCelula_(valores[i][idx[1]]), resCelula_(valores[i][idx[2]]), resCelula_(valores[i][idx[3]])]);
   }
   return { cabecalho: nomes, linhas: linhas };
+}
+
+/* Cotacoes das OPs pedidas: so a OP e o status, uma linha por cotacao. Sem a
+   aba, devolve null e o grafico do ano fica sem as facilitadas canceladas. */
+function resCotacoes_(planilha, ops) {
+  var cfg = CONFIG.relatorios.filter(function (rel) { return rel.cotacoes; })[0];
+  var sh = cfg && planilha.getSheetByName(cfg.aba);
+  if (!sh || sh.getLastRow() < 2) return null;
+  var valores = sh.getDataRange().getValues();
+  var cab = valores[0].map(String);
+  var iOp = cab.indexOf('Nome da oportunidade');
+  var iStatus = cab.indexOf('Status');
+  if (iOp < 0 || iStatus < 0) throw new ResFalha('interno', 'Aba ' + cfg.aba + ' sem as colunas Nome da oportunidade e Status.');
+  var linhas = [];
+  for (var i = 1; i < valores.length; i++) {
+    var op = resOp_(valores[i][iOp]);
+    if (ops[op]) linhas.push([op, String(valores[i][iStatus] || '').trim()]);
+  }
+  return { cabecalho: ['Oportunidade', 'Status'], linhas: linhas };
 }
 
 /* 'yyyy-MM' de uma celula de data (o fuso do projeto e o de Sao Paulo) */
