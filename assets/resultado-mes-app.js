@@ -669,11 +669,93 @@
     });
   }
 
-  /* popup com as OPs de uma parte; parte null = o mes inteiro (Task 5) */
-  function abrirOpsDoGrafico(i, parte) {}
+  /* popup com as OPs de uma parte do mes; parte null = o mes inteiro. Nao mexe no periodo nem nos filtros */
+  function etiquetasDoAno() {
+    var g = estado.geral, c = estado.ano.card;
+    var lista = [];
+    if (g.emps.length) lista.push(tag('', 'Empreendimento: ' + g.emps.length));
+    if (g.cidades.length) lista.push(tag('', 'Cidade: ' + g.cidades.length));
+    if (g.canal) lista.push(tag('', CANAIS[g.canal] || g.canal));
+    if (!lista.length) lista.push(tag('', 'Filtros do topo: todos'));
+    ANO_LISTAS.forEach(function (l) { if (c[l.campo].length) lista.push(tag('t-roxo', l.nome + ': ' + c[l.campo].length)); });
+    return lista;
+  }
+
+  function abrirOpsDoGrafico(i, parte) {
+    var m = estado.ano.dados.meses[i];
+    var partes = parte ? [parte] : R.PARTES;
+    var ops = [];
+    partes.forEach(function (p) { m.partes[p].ops.forEach(function (v) { ops.push({ v: v, p: p }); }); });
+    ops.sort(function (a, b) { return b.v.valor - a.v.valor; });
+    var nomeMes = nomePeriodo(m.mes, true).replace(' de ', ' ');
+    var cor = $('ano-ops-cor');
+    cor.className = 'sw-p' + (parte ? ' p-' + parte : '');
+    cor.hidden = !parte;
+    $('ano-ops-nome').textContent = parte ? NOMES_PARTE[parte] + ' · ' + nomeMes : nomeMes;
+    var sub;
+    if (parte) {
+      sub = plural(m.partes[parte].n, 'OP', 'OPs') + ' · ' + mi(m.partes[parte].vgv);
+      if (parte === 'convertida' && m.diasMedia !== null) sub += ' · em média ' + plural(m.diasMedia, 'dia', 'dias') + ' da Confirmação 2.0 ao 1º envio secretaria';
+    } else {
+      sub = plural(m.total.n, 'OP', 'OPs') + ' · ' + mi(m.total.vgv);
+      if (m.partes.cancelada.n) sub += ' · mais ' + plural(m.partes.cancelada.n, 'cancelada', 'canceladas') + ' fora do total';
+    }
+    $('ano-ops-sub').textContent = sub;
+    var tags = $('ano-ops-tags');
+    tags.textContent = '';
+    etiquetasDoAno().forEach(function (t) { tags.appendChild(t); });
+
+    var conv = parte === 'convertida';
+    var cols = (parte ? [] : [['Parte']]).concat([['OP'], ['Cliente'], ['Empreendimento'], ['Imobiliária / equipe'], ['Fase'], ['VGV', 'r']],
+      conv ? [['Confirmação 2.0', 'c'], ['1º envio secretaria', 'c'], ['Dias', 'r']] : [['Data da venda', 'c'], ['Confirmação 2.0', 'c']]);
+    var cab = $('ano-ops-cab');
+    cab.textContent = '';
+    cols.forEach(function (c) { cab.appendChild(el('th', c[1] || null, c[0])); });
+    var corpo = $('ano-ops-corpo');
+    corpo.textContent = '';
+    ops.forEach(function (o) {
+      var v = o.v;
+      var tr = el('tr');
+      if (!parte) {
+        var td = el('td');
+        var sp = el('span', 'parte');
+        sp.appendChild(el('i', 'sw-p p-' + o.p));
+        sp.appendChild(document.createTextNode(NOMES_PARTE[o.p]));
+        td.appendChild(sp);
+        tr.appendChild(td);
+      }
+      tr.appendChild(el('td', 'op', v.op));
+      tr.appendChild(el('td', 'nome-cli', v.cliente));
+      tr.appendChild(el('td', null, v.emp));
+      tr.appendChild(el('td', 'fraco', limparImob(v.imob || '')));
+      var tf = el('td');
+      tf.appendChild(tag(o.p === 'convertida' ? 't-ok' : 't-fase', v.fase));
+      tr.appendChild(tf);
+      tr.appendChild(el('td', 'r num nw', fmtReal.format(v.valor)));
+      if (conv) {
+        tr.appendChild(el('td', 'c num', dm(v.conf) || '—'));
+        tr.appendChild(el('td', 'c num', dm(v.secretaria) || '—'));
+        tr.appendChild(el('td', 'r num dias' + (v.dias > 30 ? ' longe' : ''), v.dias === null ? '—' : String(v.dias)));
+      } else {
+        tr.appendChild(el('td', 'c num', dm(v.venda) || '—'));
+        tr.appendChild(el('td', 'c num', dm(v.conf) || '—'));
+      }
+      corpo.appendChild(tr);
+    });
+    var janela = $('ano-ops');
+    if (!janela.open) janela.showModal();
+    janela.querySelector('.ano-ops-corpo').scrollTop = 0;
+  }
+
+  function iniciarOpsDoAno() {
+    var janela = $('ano-ops');
+    $('ano-ops-fechar').addEventListener('click', function () { janela.close(); });
+    janela.addEventListener('click', function (ev) { if (ev.target === janela) janela.close(); });
+  }
 
   function iniciarAno() {
     iniciarFiltroAno();
+    iniciarOpsDoAno();
     $('ano-tentar').addEventListener('click', function () { carregarAno(true); });
     window.addEventListener('resize', function () { if (estado.ano.dados && !$('painel').hidden) desenharAno(); });
   }

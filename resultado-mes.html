@@ -301,6 +301,25 @@ h1,h2,p{margin:0}
   .ano-dica .ver{display:inline-flex;align-self:flex-start;min-height:44px;align-items:center;border:0;background:none;padding:0;color:#fff;font-weight:600;cursor:pointer;text-decoration:underline}
 }
 
+/* popup com as OPs de uma parte do grafico do ano */
+.ano-ops{width:min(1040px,calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 32px);padding:0;border:0;border-radius:28px;color:var(--ink);background:linear-gradient(150deg,rgba(255,255,255,.98),rgba(255,255,255,.92));box-shadow:inset 0 1px 0 #fff,0 40px 80px -30px rgba(20,24,28,.5);overflow:hidden}
+.ano-ops[open]{display:flex;flex-direction:column}
+.ano-ops::backdrop{background:rgba(31,36,39,.38)}
+.ano-ops-topo{flex:none;display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:26px 28px 0}
+.ano-ops-topo h2{margin:0;font-size:1.35rem;font-weight:700;letter-spacing:-.5px;display:flex;align-items:center;gap:10px}
+.ano-ops-topo h2 .sw-p{width:14px;height:14px}
+.ano-ops-sub{display:block;margin-top:8px;font-size:.88rem;color:var(--slate-2);font-variant-numeric:tabular-nums}
+.ano-ops-tags{flex:none;display:flex;gap:8px;flex-wrap:wrap;padding:14px 28px 0}
+.ano-ops-corpo{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:10px 24px 24px}
+.ano-ops .tbl{min-width:860px;font-size:.8rem}
+.ano-ops .tbl td{padding-top:.75rem;padding-bottom:.75rem}
+.ano-ops .tbl .tag{font-size:.7rem;padding:.14rem .5rem}
+.ano-ops .op{font-weight:600;color:var(--ink);white-space:nowrap}
+.ano-ops .parte{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.ano-ops .nome-cli{min-width:190px}
+.ano-ops .dias{font-weight:700;color:var(--ink)}
+.ano-ops .dias.longe{color:var(--warn)}
+@media (max-width:640px){.ano-ops{width:100vw;max-height:100dvh;height:100dvh;border-radius:0;background:#fff}.ano-ops-topo{padding:18px 16px 0}.ano-ops-tags{padding:12px 16px 0}.ano-ops-corpo{padding:8px 12px 16px}}
 .duas{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:1.25rem}
 .duas > .painel{flex:none!important}
 @media (max-width:1000px){.duas{grid-template-columns:minmax(0,1fr)}}
@@ -839,6 +858,22 @@ button.emp-l:focus-visible{outline:none;box-shadow:var(--cel-sombra),var(--foco)
         <button class="btn btn-p" type="submit">Aplicar</button>
       </div>
     </form>
+  </dialog>
+  <dialog class="ano-ops" id="ano-ops" aria-labelledby="ano-ops-tit">
+    <div class="ano-ops-topo">
+      <div>
+        <h2 id="ano-ops-tit"><i class="sw-p" id="ano-ops-cor"></i><span id="ano-ops-nome"></span></h2>
+        <span class="ano-ops-sub" id="ano-ops-sub"></span>
+      </div>
+      <button class="btn btn-ico" id="ano-ops-fechar" type="button" aria-label="Fechar" autofocus><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="ano-ops-tags" id="ano-ops-tags"></div>
+    <div class="ano-ops-corpo">
+      <table class="tbl">
+        <thead><tr id="ano-ops-cab"></tr></thead>
+        <tbody id="ano-ops-corpo"></tbody>
+      </table>
+    </div>
   </dialog>
   <dialog class="gv" id="gv" aria-labelledby="gv-cliente">
     <div class="gv-caixa">
