@@ -14,8 +14,8 @@
    O botao de atualizar da pagina chama atualizarPeloBotao (do script de vendas),
    no maximo uma vez a cada RES_INTERVALO_MIN minutos para todo mundo: o
    Salesforce limita a 500 execucoes de relatorio por hora na empresa inteira.
-   O botao gasta ~19 (vendas e D4Sign, sem as cotacoes); o gatilho de 30 min
-   gasta ~30 com as cotacoes. No pior caso, 12 x 19 + 2 x 30 = ~290 por hora.
+   Cada atualizacao gasta ~19 (vendas e D4Sign; as cotacoes vem por consulta
+   direta, fora da cota). No pior caso, 14 x 19 = ~270 por hora.
 
    ---------- COMO PUBLICAR (uma vez) ----------
    1. No editor do Apps Script: Arquivos > "+" > Script > nome "ResultadoMes"
@@ -246,7 +246,7 @@ function resMes_(mes) {
     intervaloMinutos: CONFIG.intervaloMinutos,
     abas: abas,
     d4sign: resD4sign_(planilha, ops),
-    cotacoes: resCotacoes_(planilha, ops)
+    cotacoes: resCotacoes_(planilha, ops, mes)
   };
 }
 
@@ -284,9 +284,10 @@ function resD4sign_(planilha, ops) {
   return { cabecalho: nomes, linhas: linhas };
 }
 
-/* Cotacoes das OPs pedidas: so a OP e o status, uma linha por cotacao. Sem a
-   aba, devolve null e o grafico do ano fica sem as facilitadas canceladas. */
-function resCotacoes_(planilha, ops) {
+/* Cotacoes das OPs pedidas (so a OP e o status) e, em "canceladas", as vendas
+   facilitadas que cairam no periodo. Sem a aba, devolve null e o grafico do ano
+   fica sem as facilitadas canceladas. */
+function resCotacoes_(planilha, ops, periodo) {
   var cfg = CONFIG.relatorios.filter(function (rel) { return rel.cotacoes; })[0];
   var sh = cfg && planilha.getSheetByName(cfg.aba);
   if (!sh || sh.getLastRow() < 2) return null;
@@ -304,8 +305,48 @@ function resCotacoes_(planilha, ops) {
     var op = resOp_(valores[i][iOp]);
     if (ops[op]) linhas.push([op, String(valores[i][iStatus] || '').trim()]);
   }
-  return { cabecalho: ['Oportunidade', 'Status'], linhas: linhas };
+  return { cabecalho: ['Oportunidade', 'Status'], linhas: linhas, canceladas: resCanceladas_(valores, periodo) };
 }
+
+/* Facilitada cancelada: a OP nao tem cotacao Aprovada, tem cotacao Cancelada e o
+   "Venda facilitada" esta marcado na OP ou em uma das canceladas (depois da queda
+   a OP costuma ser desmarcada). Uma linha por OP, com as mesmas exclusoes dos
+   relatorios de vendas: regional SP, sem taxa/COMAP e com imobiliaria. */
+function resCanceladas_(valores, periodo) {
+  var cab = valores[0].map(String);
+  var i = {};
+  ['Nome da oportunidade', 'Status', 'Cotação facilitada', 'Venda facilitada', 'Regional', 'Imobiliária',
+    'Data da venda', 'Data Confirmação Venda 2.0'].forEach(function (n) { i[n] = cab.indexOf(n); });
+  var saida = { cabecalho: cab, linhas: [] };
+  if (Object.keys(i).some(function (n) { return i[n] < 0; })) return saida;
+  var porOp = {};
+  var ordem = [];
+  for (var l = 1; l < valores.length; l++) {
+    var linha = valores[l];
+    var op = resOp_(linha[i['Nome da oportunidade']]);
+    if (!op) continue;
+    var o = porOp[op];
+    if (!o) { o = porOp[op] = {}; ordem.push(op); }
+    var status = String(linha[i.Status] || '').trim().toLowerCase();
+    if (status.indexOf('aprovad') === 0) o.aprovada = true;
+    if (status.indexOf('cancelad') !== 0) continue;
+    o.linha = linha;
+    if (resSim_(linha[i['Cotação facilitada']]) || resSim_(linha[i['Venda facilitada']])) o.facilitada = true;
+  }
+  ordem.forEach(function (op) {
+    var o = porOp[op];
+    if (o.aprovada || !o.facilitada) return;
+    var b = o.linha;
+    var imob = String(b[i['Imobiliária']] || '').trim();
+    if (String(b[i.Regional]).trim() !== 'SP' || !imob || imob === '--') return;
+    if (/taxa|comap/i.test(String(b[i['Nome da oportunidade']]))) return;
+    var mes = resMesDe_(b[i['Data Confirmação Venda 2.0']]) || resMesDe_(b[i['Data da venda']]);
+    if (mes && resNoPeriodo_(mes, periodo)) saida.linhas.push(b.map(resCelula_));
+  });
+  return saida;
+}
+
+function resSim_(v) { return v === true || /^(true|sim|verdadeiro)$/i.test(String(v)); }
 
 /* 'yyyy-MM' de uma celula de data (o fuso do projeto e o de Sao Paulo) */
 function resMesDe_(v) {

@@ -17,6 +17,14 @@ de janeiro a dezembro do **ano do período filtrado** (mês, trimestre, ano ou v
 meses: vale o ano do primeiro mês do período). A altura é o **VGV**; a quantidade
 de unidades aparece no detalhe.
 
+### Fonte das cotações (atualizado em 04/12/2026)
+
+A aba "Cotações SPI" vem de consulta direta (SOQL) das cotações com os campos da
+OP, não mais do relatório. Os relatórios de vendas excluem as fases onde as OPs
+canceladas ficam (Proposta, Fechado e perdido), então o Web App devolve essas
+vendas em `cotacoes.canceladas`, com as mesmas exclusões dos relatórios (regional
+SP, sem taxa/COMAP, com imobiliária).
+
 ### As quatro partes (cada OP cai em uma só)
 
 Universo: as vendas que a página já monta (`cruzar` → sem distrato), mais as
@@ -29,7 +37,7 @@ o distrato já a tira da conta).
 | Comerciais | `tipo === 'comercial'` e **não** convertida: toda comercial que a página já conta (fases `FASES_CONTAM`), comunicada ou não | vermelho `#E4032B` |
 | Facilitadas convertidas | "Venda facilitada" marcado **e** fase comunicada (Contrato comunicado, Contrato com pendência comercial, Enviado para Aprovação, Repassado, Fechado e ganho ou Em cessão), com ou sem o check comercial | rosa `#F59AAA` |
 | Facilitadas a comunicar | "Venda facilitada" marcado, fase em `FASES_CONTAM` mas não comunicada, e não cancelada; com ou sem Data Confirmação 2.0 | cinza `#9AA1A5` |
-| Facilitadas canceladas | "Venda facilitada" marcado, nenhuma cotação com status Aprovada e pelo menos uma Cancelada, em qualquer fase | listrado cinza escuro |
+| Facilitadas canceladas | Nenhuma cotação com status Aprovada, pelo menos uma Cancelada, e "Venda facilitada" marcado na OP **ou** em uma cotação cancelada; em qualquer fase (decisão do usuário em 04/12/2026) | listrado cinza escuro |
 
 Ordem das checagens: cancelada → convertida → a comunicar → comercial. Uma OP com
 os dois checks (comercial + facilitada) em fase anterior às comunicadas fica

@@ -127,3 +127,26 @@ test('grafico: filtros do topo e do card', () => {
   assert.deepEqual(ops({ card: card({ imobs: ['Equipe B'] }) }), ['OP-2', 'OP-3']);
   assert.deepEqual(ops({ card: card({ diretores: ['D1'], gerentes: ['G1'] }) }), ['OP-1']);
 });
+
+// OPs canceladas que os relatorios de vendas nao trazem chegam junto das cotacoes
+const comCanceladas = (pares, lista) => ({ ...cot(pares), canceladas: { cabecalho: CAB, linhas: lista.map(linha) } });
+
+test('grafico: cancelada fora das abas de vendas entra como cancelada, fora do total', () => {
+  const g = grafico([{ op: 1, com: true }], comCanceladas([], [{ op: 2, fase: 'Fechado e perdido', valor: 200000 }]));
+  assert.deepEqual(partes(g), { 'OP-1': 'comercial', 'OP-2': 'cancelada' });
+  assert.equal(g.meses[2].total.n, 1);
+  assert.equal(g.meses[2].partes.cancelada.vgv, 200000);
+});
+
+test('grafico: cancelada que tambem esta nas vendas conta uma vez so', () => {
+  const g = grafico([{ op: 3, com: true }], comCanceladas([['OP-3', 'Cancelada']], [{ op: 3, com: true }]));
+  assert.deepEqual(partes(g), { 'OP-3': 'cancelada' });
+  assert.equal(g.meses[2].partes.cancelada.n, 1);
+  assert.equal(g.meses[2].total.n, 0);
+});
+
+test('grafico: distrato continua fora mesmo vindo das cotacoes', () => {
+  const g = grafico([{ op: 4, fac: true, contrato: 'Distratado' }],
+    comCanceladas([['OP-4', 'Cancelada']], [{ op: 4 }, { op: 5, contrato: 'Distratado' }]));
+  assert.deepEqual(partes(g), {});
+});

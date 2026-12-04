@@ -17,9 +17,72 @@ const planilha = (abas) => ({
 });
 const json = (x) => JSON.parse(JSON.stringify(x));
 
-test('o carregador tem o relatorio Cotacoes SPI, particionado pelo filtro de data', () => {
+test('o carregador traz as cotacoes por consulta direta, nao por relatorio', () => {
   const rel = contexto().CONFIG.relatorios.filter((r) => r.cotacoes);
-  assert.deepEqual(json(rel), [{ aba: 'Cotações SPI', id: '00OU600000P5545MAB', cotacoes: true, particao: 'filtroDeData' }]);
+  assert.deepEqual(json(rel), [{ aba: 'Cotações SPI', cotacoes: true }]);
+});
+
+const registro = (n, p = {}) => ({
+  QuoteNumber: String(n), Status: p.status || 'Cancelada', Termo_de_reserva__c: !!p.cotFac, CreatedDate: '2026-03-01T12:00:00.000+0000',
+  Empreendimento__r: { Name: 'Village Gaia' },
+  Opportunity: { Name: 'OP-' + n + ' - Cliente: A', DataVenda__c: '2026-03-02', Valor_Real_de_Venda__c: 100, Empreendimento__r: null, Contract: null }
+});
+
+test('consulta direta segue todas as paginas e usa o empreendimento da cotacao se a OP nao tiver', () => {
+  const ctx = contexto();
+  const caminhos = [];
+  ctx.sfFetchAll_ = ([p]) => {
+    caminhos.push(p.path);
+    return caminhos.length === 1
+      ? [{ totalSize: 2, done: false, nextRecordsUrl: '/services/data/v62.0/query/01g-1', records: [registro(1)] }]
+      : [{ totalSize: 2, done: true, records: [registro(2)] }];
+  };
+  const d = ctx.puxarRelatorio_(ctx.CONFIG.relatorios.filter((r) => r.cotacoes)[0]);
+  assert.equal(d.rows.length, 2);
+  assert.match(caminhos[0], /^\/query\?q=SELECT/);
+  assert.equal(caminhos[1], '/query/01g-1');
+  const v = (h) => d.rows[0][d.headers.indexOf(h)];
+  assert.equal(v('Empreendimento'), 'Village Gaia');
+  assert.equal(v('Status'), 'Cancelada');
+  assert.equal(v('Data 1º envio secretaria'), '');
+  assert.equal(new Set(d.headers).size, d.headers.length);
+});
+
+test('consulta direta incompleta nao e gravada', () => {
+  const ctx = contexto();
+  ctx.sfFetchAll_ = () => [{ totalSize: 3, done: true, records: [registro(1)] }];
+  assert.throws(() => ctx.puxarRelatorio_(ctx.CONFIG.relatorios.filter((r) => r.cotacoes)[0]), /CONTAGEM/);
+});
+
+const CAB_COT = ['Nome da oportunidade', 'Status', 'Cotação facilitada', 'Venda facilitada', 'Regional', 'Imobiliária',
+  'Data da venda', 'Data Confirmação Venda 2.0', 'Valor Real de Venda'];
+const cotacao = (op, status, p = {}) => ['OP-' + op + ' - Cliente: A' + (p.nome || ''), status, !!p.cotFac, !!p.opFac,
+  p.regional || 'SP', p.imob === undefined ? 'Equipe A' : p.imob, p.venda || '2026-03-02', p.conf || '', 100];
+const canceladas = (linhas, periodo = '2026') => {
+  const r = contexto().resCotacoes_(planilha({ 'Cotações SPI': [CAB_COT, ...linhas] }), {}, periodo);
+  return json(r.canceladas.linhas.map((l) => l[r.canceladas.cabecalho.indexOf('Nome da oportunidade')].split(' ')[0]));
+};
+
+test('canceladas: facilitada na OP ou na cotacao cancelada, sem nenhuma aprovada', () => {
+  assert.deepEqual(canceladas([
+    cotacao(1, 'Cancelada', { opFac: true }),
+    cotacao(2, 'Cancelada', { cotFac: true }),
+    cotacao(3, 'Cancelada'),
+    cotacao(4, 'Cancelada', { cotFac: true }), cotacao(4, 'Aprovada'),
+    cotacao(5, 'Rascunho', { cotFac: true }), cotacao(5, 'Cancelada'),
+    cotacao(6, 'Cancelada'), cotacao(6, 'Cancelada', { cotFac: true })
+  ]), ['OP-1', 'OP-2', 'OP-6']);
+});
+
+test('canceladas: mesmas exclusoes dos relatorios de vendas e so o periodo pedido', () => {
+  const f = { cotFac: true };
+  assert.deepEqual(canceladas([
+    cotacao(1, 'Cancelada', { ...f, regional: 'RJ' }),
+    cotacao(2, 'Cancelada', { ...f, imob: '' }),
+    cotacao(3, 'Cancelada', { ...f, nome: ' TAXA' }),
+    cotacao(4, 'Cancelada', { ...f, venda: '2025-12-30' }),
+    cotacao(5, 'Cancelada', { ...f, venda: '2025-12-30', conf: '2026-01-05' })
+  ]), ['OP-5']);
 });
 
 test('cotacoes vem so das OPs pedidas, uma linha por cotacao', () => {
@@ -30,10 +93,10 @@ test('cotacoes vem so das OPs pedidas, uma linha por cotacao', () => {
     ['Q2', 'op-10 - Cliente: A', 'Aprovada'],
     ['Q3', 'OP-99 - Cliente: B', 'Cancelada']
   ] });
-  assert.deepEqual(json(ctx.resCotacoes_(p, { 'OP-10': true })), {
-    cabecalho: ['Oportunidade', 'Status'],
-    linhas: [['OP-10', 'Cancelada'], ['OP-10', 'Aprovada']]
-  });
+  const r = json(ctx.resCotacoes_(p, { 'OP-10': true }, '2026'));
+  assert.deepEqual(r.cabecalho, ['Oportunidade', 'Status']);
+  assert.deepEqual(r.linhas, [['OP-10', 'Cancelada'], ['OP-10', 'Aprovada']]);
+  assert.deepEqual(r.canceladas.linhas, []);
 });
 
 test('sem a aba de cotacoes, devolve null', () => {
@@ -50,7 +113,7 @@ test('aba sem a coluna Status devolve null e registra no log', () => {
   assert.ok(log.some((m) => /Cotações SPI/.test(m)));
 });
 
-// O relatorio de cotacoes filtra "este ano fiscal"; o carregador troca pelo intervalo dele.
+// O relatorio D4Sign tem filtro de data proprio; o carregador troca pelo intervalo dele.
 // A conferencia de linhas tem que usar o mesmo intervalo, senao nunca fecha.
 test('relatorio particionado pela data conta as linhas no mesmo intervalo das particoes', () => {
   const ctx = contexto();
@@ -65,7 +128,7 @@ test('relatorio particionado pela data conta as linhas no mesmo intervalo das pa
     const n = p.body.reportMetadata.standardDateFilter.durationValue === 'CUSTOM' ? 5 : 3;
     return { allData: true, factMap: { 'T!T': { aggregates: [{ value: n }], rows: Array.from({ length: n }, () => ({ dataCells: [{ label: 'Aprovada', value: 'Aprovada' }] })) } } };
   });
-  const rel = ctx.CONFIG.relatorios.filter((r) => r.cotacoes)[0];
+  const rel = ctx.CONFIG.relatorios.filter((r) => r.d4sign)[0];
   assert.equal(ctx.puxarRelatorio_(rel).rows.length, 5);
 });
 

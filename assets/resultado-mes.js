@@ -592,7 +592,15 @@
     return mapa;
   }
 
-  function parteDoGrafico(v, cot) {
+  /* OPs que o Web App ja apontou como facilitada cancelada (marca na OP ou na
+     cotacao). Quase todas estao em fases que os relatorios de vendas excluem. */
+  function lerCanceladas(cotacoes) {
+    var aba = cotacoes && cotacoes.canceladas;
+    return aba ? cruzar([aba]).map(function (v) { v.facilitada = true; v.tipo = 'facilitada'; return v; }) : [];
+  }
+
+  function parteDoGrafico(v, cot, caiu) {
+    if (caiu[v.op]) return 'cancelada';
     if (v.facilitada) {
       var c = cot[v.op];
       if (c && c.cancelada && !c.aprovada) return 'cancelada';
@@ -625,10 +633,18 @@
       meses.push(m);
       porMes[m.mes] = m;
     }
-    var vendas = aplicarMarcas(cruzar(abas).filter(function (v) { return !v.distratado; }).map(classificar), marcas)
+    var base = cruzar(abas);
+    var jaTem = {};
+    base.forEach(function (v) { jaTem[v.op] = true; });
+    var caiu = {};
+    lerCanceladas(cotacoes).forEach(function (v) {
+      caiu[v.op] = true;
+      if (!jaTem[v.op]) base.push(v);
+    });
+    var vendas = aplicarMarcas(base.filter(function (v) { return !v.distratado; }).map(classificar), marcas)
       .filter(function (v) { return !v.rtc && noPeriodo(v.mesConta, ano); });
     filtrarGeral(vendas, geral).filter(function (v) { return passaCard(v, card); }).forEach(function (v) {
-      var parte = parteDoGrafico(v, cot);
+      var parte = parteDoGrafico(v, cot, caiu);
       if (!parte) return;
       var m = porMes[v.mesConta];
       v.dias = parte === 'convertida' ? diasEntre(v.conf, v.secretaria) : null;

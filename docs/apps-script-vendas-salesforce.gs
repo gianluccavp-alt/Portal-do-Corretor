@@ -1,14 +1,14 @@
 /**
  * Vendas SPI XIMENES: Salesforce -> Google Sheets.
- * Tambem copia o relatorio D4Sign SPI para a aba "Envios D4Sign" e o
- * relatorio Cotacoes SPI para a aba "Cotações SPI" (status das cotacoes por OP).
+ * Tambem copia o relatorio D4Sign SPI para a aba "Envios D4Sign" e as cotacoes,
+ * com os campos da OP, para a aba "Cotações SPI".
  *
  * Roda DENTRO da planilha (Extensoes > Apps Script) e, a cada 30 minutos, copia
- * quatro relatorios do Salesforce para quatro abas:
+ * tres relatorios e as cotacoes do Salesforce para quatro abas:
  *   - aba "VENDAS SPI XIMENES"      <- relatorio VENDAS SPI XIMENES
  *   - aba "VENDAS SPI 2.0 XIMENES"  <- relatorio VENDAS SPI 2.0 XIMENES
  *   - aba "Envios D4Sign"           <- relatorio D4Sign SPI
- *   - aba "Cotações SPI"            <- relatorio Cotacoes SPI (opcional: se falhar,
+ *   - aba "Cotações SPI"            <- consulta direta das cotacoes (opcional: se falhar,
  *     as outras abas sao gravadas e esta fica como estava)
  * Nenhuma regra do relatorio e reescrita aqui: o Salesforce roda o relatorio
  * (filtros, colunas, logica) e este script so traz o resultado.
@@ -17,11 +17,11 @@
  * execucao. Quando o relatorio e maior, o script roda o mesmo relatorio por
  * intervalos de "Data de criacao" (campo nunca vazio) e junta os pedacos. Os
  * intervalos usados ficam guardados e sao reaproveitados nas proximas rodadas
- * (cerca de 30 execucoes de relatorio por atualizacao com D4Sign e cotacoes, em vez de 60+).
+ * (cerca de 19 execucoes de relatorio por atualizacao; as cotacoes nao contam na cota).
  * ATENCAO: o Salesforce limita a 500 execucoes de relatorio POR HORA para a
- * empresa inteira. Cada atualizacao gasta ~30, entao a 30 min sao ~60 por hora.
- * O botao da pagina /resultado-mes (atualizarPeloBotao) pula as cotacoes e gasta
- * ~19, no maximo uma vez a cada 5 min.
+ * empresa inteira. Cada atualizacao gasta ~19, entao a 30 min sao ~38 por hora.
+ * O botao da pagina /resultado-mes (atualizarPeloBotao) pula as cotacoes (para ser
+ * rapido) e gasta o mesmo, no maximo uma vez a cada 5 min.
  * Antes de baixar o intervalo, veja se sobra folga (erro 403 = limite atingido).
  *
  * INSTALACAO (uma vez):
@@ -50,9 +50,9 @@ var CONFIG = {
     { aba: 'VENDAS SPI 2.0 XIMENES', id: '00OU600000O7OxRMAV' },
     // relatorio D4Sign SPI: tabular, sem Data de criacao da OP; divide pelo filtro de data do proprio relatorio
     { aba: 'Envios D4Sign', id: '00OU600000NJLYHMA5', d4sign: true, particao: 'filtroDeData' },
-    // relatorio Cotacoes SPI: tabular; o filtro de data dele e "este ano fiscal", trocado pelo
-    // intervalo do carregador para guardar o historico todo (grafico do ano, 2026-12-04)
-    { aba: 'Cotações SPI', id: '00OU600000P5545MAB', cotacoes: true, particao: 'filtroDeData' }
+    // cotacoes com os campos da OP: consulta direta (SOQL), historico todo. Nenhum tipo de
+    // relatorio entrega 1 linha por cotacao com esses campos (2026-12-04)
+    { aba: 'Cotações SPI', cotacoes: true }
   ],
   apiVersao: 'v62.0',
   fuso: 'America/Sao_Paulo',
@@ -127,8 +127,8 @@ function executar_(forcar, semCotacoes) {
       var dados;
       if (r.cotacoes && semCotacoes) return;
       if (r.cotacoes) {
-        // opcional: so alimenta o grafico do ano. Uma tentativa so (cada uma gasta ~10 da
-        // cota) e, se falhar, as vendas seguem e a aba de cotacoes fica como estava.
+        // opcional: so alimenta o grafico do ano. Uma tentativa so e, se falhar, as
+        // vendas seguem e a aba de cotacoes fica como estava.
         try { dados = puxarRelatorio_(r); } catch (e) {
           Logger.log(r.aba + ' ficou como estava: ' + e.message);
           return;
@@ -170,9 +170,83 @@ function puxarComTentativas_(rel) {
   throw ultimoErro;
 }
 
+/* ========================= COTACOES (consulta direta) ====================== */
+
+/* [cabecalho na aba, campo na consulta, tipo, campo reserva]. Os campos da OP usam
+   os mesmos cabecalhos das abas de vendas. */
+var COTACOES_COLUNAS = [
+  ['Número de Cotação', 'QuoteNumber', 'string'],
+  ['Nome de Cotação', 'Name', 'string'],
+  ['Status', 'Status', 'string'],
+  ['Cotação facilitada', 'Termo_de_reserva__c', 'boolean'],
+  ['Data de criação da cotação', 'CreatedDate', 'datetime'],
+  ['Condição de Pagamento', 'Condicao_de_Pagamento_Matriz_Selecionada__r.Name', 'string'],
+  ['Produto Direcional', 'Produto_Direcional__r.Name', 'string'],
+  ['Total Recebido Boleto', 'TotalRecebidoBoleto__c', 'currency'],
+  ['Total Recebido Cartão', 'Total_Recebido_Cartao__c', 'currency'],
+  ['Nome da oportunidade', 'Opportunity.Name', 'string'],
+  ['Data da venda', 'Opportunity.DataVenda__c', 'date'],
+  ['Fase', 'Opportunity.StageName', 'string'],
+  ['Identificador', 'Opportunity.Identificador__c', 'string'],
+  ['Empreendimento', 'Opportunity.Empreendimento__r.Name', 'string', 'Empreendimento__r.Name'],
+  ['Imobiliária', 'Opportunity.Imobiliaria__r.Name', 'string'],
+  ['Contato Corretor Proprietario', 'Opportunity.Contato_Corretor_Proprietario1__r.Name', 'string'],
+  ['FID', 'Opportunity.FID__c', 'double'],
+  ['Cliente assinou PCV', 'Opportunity.Cliente_assinou_PCV__c', 'datetime'],
+  ['Data Confirmação Venda 2.0', 'Opportunity.DataConfirmacaoVenda2__c', 'date'],
+  ['Valor Real de Venda', 'Opportunity.Valor_Real_de_Venda__c', 'currency'],
+  ['Ranking', 'Opportunity.Ranking__c', 'string'],
+  ['Venda Comercial?', 'Opportunity.DirecionalVendas__c', 'boolean'],
+  ['Venda facilitada', 'Opportunity.Termo_de_reserva__c', 'boolean'],
+  ['Origem da Conta', 'Opportunity.OrigemConta__c', 'string'],
+  ['Oportunidade: Status Contrato', 'Opportunity.Status_Contrato__c', 'string', 'Opportunity.Contract.Status'],
+  ['Data 1º envio secretaria', 'Opportunity.Contract.Data_1_envio_secretaria__c', 'datetime'],
+  ['Gerente regional', 'Opportunity.Gerente_regional__c', 'string'],
+  ['Diretor de vendas', 'Opportunity.Diretor_de_vendas__c', 'string'],
+  ['Regional', 'Opportunity.Regional__c', 'string']
+];
+var COTACOES_FILTRO = "Opportunity.RegionalComercial__c = 'SP INTERIOR'";
+
+/** Todas as cotacoes, com os campos da OP. Nao gasta a cota de 500 relatorios por hora. */
+function puxarCotacoes_() {
+  var campos = [];
+  COTACOES_COLUNAS.forEach(function (c) {
+    campos.push(c[1]);
+    if (c[3]) campos.push(c[3]);
+  });
+  var caminho = '/query?q=' + encodeURIComponent('SELECT ' + campos.join(', ') + ' FROM Quote WHERE ' + COTACOES_FILTRO);
+  var registros = [], pagina;
+  do {
+    pagina = sfFetchAll_([{ path: caminho }])[0];
+    Array.prototype.push.apply(registros, pagina.records);
+    // o endereco da proxima pagina vem completo; sfEnviar_ ja prefixa /services/data/vXX
+    caminho = pagina.done ? null : pagina.nextRecordsUrl.replace(/^\/services\/data\/v[\d.]+/, '');
+  } while (caminho);
+  if (registros.length !== pagina.totalSize) {
+    throw new Error('CONTAGEM: cotacoes vieram com ' + registros.length + ' linhas e o Salesforce informa ' + pagina.totalSize + '.');
+  }
+  return {
+    headers: COTACOES_COLUNAS.map(function (c) { return c[0]; }),
+    types: COTACOES_COLUNAS.map(function (c) { return c[2]; }),
+    rows: registros.map(function (reg) {
+      return COTACOES_COLUNAS.map(function (c) {
+        var v = campo_(reg, c[1]);
+        return v === '' && c[3] ? campo_(reg, c[3]) : v;
+      });
+    })
+  };
+}
+
+/** 'Opportunity.Imobiliaria__r.Name' -> valor, ou '' se algum trecho for vazio. */
+function campo_(registro, caminho) {
+  var v = caminho.split('.').reduce(function (o, k) { return o ? o[k] : null; }, registro);
+  return v === null || v === undefined ? '' : v;
+}
+
 /* ============================ RELATORIO ANALYTICS ========================== */
 
 function puxarRelatorio_(rel) {
+  if (rel.cotacoes) return puxarCotacoes_();
   var desc = sfFetchAll_([{ path: '/analytics/reports/' + rel.id + '/describe' }])[0];
   var meta = desc.reportMetadata;
   // particionado pelo filtro de data: o total e a puxada unica usam o mesmo intervalo das
