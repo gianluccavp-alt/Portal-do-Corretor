@@ -236,6 +236,7 @@
       ranking: texto(o.ranking),
       origem: texto(o.origem),
       tipo: comercial || !facilitada ? 'comercial' : 'facilitada',
+      facilitada: facilitada,
       virouComercial: comercial && facilitada
     };
   }
@@ -564,6 +565,86 @@
     return isFinite(n) ? n : null;
   }
 
+  /* ---------- grafico do ano por mes (2026-12-04) ----------
+     Cada OP cai em uma parte so, nesta ordem: facilitada cancelada (nenhuma
+     cotacao Aprovada e pelo menos uma Cancelada, em qualquer fase) -> facilitada
+     convertida (fase comunicada) -> facilitada a comunicar -> comercial. O mes e
+     o da pagina (Confirmacao 2.0, senao Data da venda). Canceladas ficam fora do
+     total; distrato e RTC ficam fora de tudo. */
+  var PARTES = ['comercial', 'convertida', 'acomunicar', 'cancelada'];
+  var FASES_COMUNICADAS = ['Contrato comunicado', 'Contrato com pendência comercial', 'Enviado para Aprovação',
+    'Repassado', 'Fechado e ganho', 'Em cessão'].map(semAcento);
+
+  /* aba de cotacoes -> { 'OP-1': { aprovada, cancelada } }; sem aba, {} */
+  function lerCotacoes(aba) {
+    var mapa = {};
+    if (!aba || !aba.linhas) return mapa;
+    var cab = (aba.cabecalho || []).map(texto);
+    var iOp = cab.indexOf('Oportunidade');
+    var iSt = cab.indexOf('Status');
+    aba.linhas.forEach(function (l) {
+      var op = texto(l[iOp]).toUpperCase();
+      var st = semAcento(texto(l[iSt]));
+      var c = mapa[op] || (mapa[op] = { aprovada: false, cancelada: false });
+      if (st.indexOf('aprovad') === 0) c.aprovada = true;
+      if (st.indexOf('cancelad') === 0) c.cancelada = true;
+    });
+    return mapa;
+  }
+
+  function parteDoGrafico(v, cot) {
+    if (v.facilitada) {
+      var c = cot[v.op];
+      if (c && c.cancelada && !c.aprovada) return 'cancelada';
+      if (!faseConta(v.fase)) return null;
+      return FASES_COMUNICADAS.indexOf(semAcento(v.fase)) >= 0 ? 'convertida' : 'acomunicar';
+    }
+    return faseConta(v.fase) ? 'comercial' : null;
+  }
+
+  function filtroCardVazio() { return { imobs: [], gerentes: [], diretores: [] }; }
+
+  function passaCard(v, c) {
+    return (!c.imobs.length || c.imobs.indexOf(v.imob) >= 0) &&
+      (!c.gerentes.length || c.gerentes.indexOf(v.gerente) >= 0) &&
+      (!c.diretores.length || c.diretores.indexOf(v.diretor) >= 0);
+  }
+
+  function diasEntre(de, ate) {
+    if (!de || !ate) return null;
+    return Math.round((Date.parse(ate.slice(0, 10)) - Date.parse(de.slice(0, 10))) / 86400000);
+  }
+
+  function graficoAno(abas, ano, cotacoes, marcas, geral, card) {
+    var cot = lerCotacoes(cotacoes);
+    var meses = [];
+    var porMes = {};
+    for (var i = 1; i <= 12; i++) {
+      var m = { mes: ano + '-' + (i < 10 ? '0' : '') + i, total: { vgv: 0, n: 0 }, partes: {}, diasMedia: null };
+      PARTES.forEach(function (p) { m.partes[p] = { vgv: 0, n: 0, ops: [] }; });
+      meses.push(m);
+      porMes[m.mes] = m;
+    }
+    var vendas = aplicarMarcas(cruzar(abas).filter(function (v) { return !v.distratado; }).map(classificar), marcas)
+      .filter(function (v) { return !v.rtc && noPeriodo(v.mesConta, ano); });
+    filtrarGeral(vendas, geral).filter(function (v) { return passaCard(v, card); }).forEach(function (v) {
+      var parte = parteDoGrafico(v, cot);
+      if (!parte) return;
+      var m = porMes[v.mesConta];
+      v.dias = parte === 'convertida' ? diasEntre(v.conf, v.secretaria) : null;
+      var alvo = m.partes[parte];
+      alvo.vgv += v.valor;
+      alvo.n++;
+      alvo.ops.push(v);
+      if (parte !== 'cancelada') { m.total.vgv += v.valor; m.total.n++; }
+    });
+    meses.forEach(function (m) {
+      var dias = m.partes.convertida.ops.filter(function (v) { return v.dias !== null; }).map(function (v) { return v.dias; });
+      if (dias.length) m.diasMedia = Math.round(dias.reduce(function (a, b) { return a + b; }, 0) / dias.length);
+    });
+    return { ano: String(ano), meses: meses, temCotacoes: cotacoes !== null && cotacoes !== undefined };
+  }
+
   var api = {
     SEM: SEM,
     avancadoVazio: avancadoVazio,
@@ -591,7 +672,12 @@
     filtrarGeral: filtrarGeral,
     canalDe: canalDe,
     cidadeDe: cidadeDe,
-    dataIso: dataIso
+    dataIso: dataIso,
+    PARTES: PARTES,
+    lerCotacoes: lerCotacoes,
+    parteDoGrafico: parteDoGrafico,
+    filtroCardVazio: filtroCardVazio,
+    graficoAno: graficoAno
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else raiz.ResultadoMes = api;
