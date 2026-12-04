@@ -39,7 +39,8 @@
     marcas: null,    // null = o Web App ainda nao envia marcacoes
     aberta: '',      // OP aberta na sidebar
     abertaPos: 0,    // posicao dela na lista, para as setas
-    salvando: false
+    salvando: false,
+    ano: { ano: '', res: null, pedido: 0, erro: '', card: R.filtroCardVazio(), dados: null, ativo: -1 }
   };
 
   function geralVazio() { return { emps: [], cidades: [], canal: '' }; }
@@ -248,6 +249,7 @@
     estado.resumo = R.resumo(estado.vendas);
     desenharTudo();
     if ($('gv').open) { if (vendaAberta()) desenharGaveta(); else $('gv').close(); }
+    carregarAno(true);
   }
 
   function atualizarAgora() {
@@ -402,6 +404,216 @@
     desenharTopo(res);
     aplicarGeral();
     mostrarEstado('ok');
+    carregarAno(false);
+  }
+
+  /* ---------- grafico do ano por mes ---------- */
+  var NOMES_PARTE = { comercial: 'Comerciais', convertida: 'Facilitadas convertidas', acomunicar: 'Facilitadas a comunicar', cancelada: 'Facilitadas canceladas' };
+  var ALTURA_ANO = 268; // px do maior empilhado; a linha tem 300 com o rotulo do total
+  var LINHA_ANO = 300;
+  function anoDoPeriodo() { return estado.mes.slice(0, 4); }
+  function telaEstreita() { return window.matchMedia('(max-width:640px)').matches; }
+  function miCurto(v) { return (v / 1e6).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }); }
+
+  /* busca o ano inteiro a parte, sem segurar o resto da pagina. forcar: depois do Atualizar */
+  function carregarAno(forcar) {
+    var a = estado.ano;
+    var ano = anoDoPeriodo();
+    if (!forcar && a.ano === ano && (a.res || a.carregando)) { desenharAno(); return; }
+    a.ano = ano;
+    a.res = null;
+    a.erro = '';
+    a.ativo = -1;
+    var pedido = ++a.pedido;
+    if (!forcar && estado.cache[ano]) { a.res = estado.cache[ano]; desenharAno(); return; }
+    a.carregando = true;
+    desenharAno();
+    chamar(ano).then(function (res) {
+      if (pedido !== a.pedido) return;
+      a.carregando = false;
+      a.res = res;
+      estado.cache[ano] = res;
+      desenharAno();
+    }).catch(function (f) {
+      if (pedido !== a.pedido) return;
+      a.carregando = false;
+      a.erro = f.mensagem || 'Não deu para carregar o ano.';
+      desenharAno();
+    });
+  }
+
+  /* passo redondo da grade: o topo fica com ate 5 linhas */
+  function escalaAno(max) {
+    var passos = [1e5, 2e5, 5e5, 1e6, 2e6, 5e6, 1e7, 2e7, 5e7, 1e8];
+    var passo = passos.filter(function (p) { return max / p <= 5; })[0] || passos[passos.length - 1];
+    var topo = Math.max(passo, Math.ceil(max / passo) * passo);
+    return { passo: passo, topo: topo, px: ALTURA_ANO / topo };
+  }
+
+  function desenharAno() {
+    var a = estado.ano;
+    if (!a.ano) return;
+    $('ano-num').textContent = a.ano;
+    $('ano-carregando').hidden = !a.carregando;
+    $('ano-erro').hidden = !a.erro;
+    $('ano-erro-txt').textContent = a.erro;
+    $('ano-area').hidden = !a.res;
+    $('ano-legenda').hidden = !a.res;
+    desenharFiltroAno();
+    if (!a.res) { $('ano-sem-cot').hidden = true; return; }
+    var cot = a.res.cotacoes === undefined ? null : a.res.cotacoes;
+    a.dados = R.graficoAno(a.res.abas, a.ano, cot, a.res.marcas || null, estado.geral, a.card);
+    $('ano-sem-cot').hidden = a.dados.temCotacoes;
+    desenharLegendaAno();
+    desenharColunasAno();
+    if (a.ativo < 0 && telaEstreita()) a.ativo = mesPadraoAno();
+    mostrarDicaAno(a.ativo);
+  }
+
+  function somaAno(parte) {
+    return estado.ano.dados.meses.reduce(function (s, m) { s.vgv += m.partes[parte].vgv; s.n += m.partes[parte].n; return s; }, { vgv: 0, n: 0 });
+  }
+
+  function desenharLegendaAno() {
+    var d = estado.ano.dados;
+    var t = {};
+    R.PARTES.forEach(function (p) { t[p] = somaAno(p); });
+    var fac = t.convertida.vgv + t.acomunicar.vgv + t.cancelada.vgv;
+    function pct(v) { return fac ? Math.round(v / fac * 100) + '% das facilitadas' : 'sem facilitadas'; }
+    var dias = [];
+    d.meses.forEach(function (m) { m.partes.convertida.ops.forEach(function (v) { if (v.dias !== null) dias.push(v.dias); }); });
+    var media = dias.length ? Math.round(dias.reduce(function (x, y) { return x + y; }, 0) / dias.length) : null;
+    var apoio = {
+      comercial: plural(t.comercial.n, 'venda', 'vendas'),
+      convertida: pct(t.convertida.vgv) + (media === null ? '' : ' · ' + plural(media, 'dia', 'dias') + ' em média'),
+      acomunicar: pct(t.acomunicar.vgv),
+      cancelada: d.temCotacoes ? pct(t.cancelada.vgv) + ' · fora do total' : 'Aguardando a aba de cotações'
+    };
+    var box = $('ano-legenda');
+    box.textContent = '';
+    R.PARTES.forEach(function (p) {
+      var c = el('div', 'ano-leg');
+      var nome = el('span', 'nome');
+      nome.appendChild(el('i', 'sw-p p-' + p));
+      nome.appendChild(document.createTextNode(NOMES_PARTE[p]));
+      c.appendChild(nome);
+      c.appendChild(el('span', 'v num', p === 'cancelada' && !d.temCotacoes ? '—' : mi(t[p].vgv)));
+      c.appendChild(el('span', 'd num', apoio[p]));
+      box.appendChild(c);
+    });
+  }
+
+  function desenharColunasAno() {
+    var a = estado.ano;
+    var meses = a.dados.meses;
+    var max = Math.max.apply(null, meses.map(function (m) {
+      return R.PARTES.reduce(function (s, p) { return s + m.partes[p].vgv; }, 0);
+    }));
+    var esc = escalaAno(max || 1e6);
+    var g = $('ano-grafico');
+    g.textContent = '';
+    var eixo = el('div', 'ano-eixo');
+    eixo.style.gridColumn = '1';
+    for (var v = 0; v <= esc.topo + 1; v += esc.passo) {
+      var b = Math.round(v * esc.px);
+      var lab = el('span', null, v === 0 ? '0' : miCurto(v).replace(/,0$/, '') + ' mi');
+      lab.style.bottom = b + 'px';
+      eixo.appendChild(lab);
+      var linha = el('i', 'ano-grade' + (v === 0 ? ' zero' : ''));
+      linha.style.top = (LINHA_ANO - b) + 'px';
+      g.appendChild(linha);
+    }
+    g.appendChild(eixo);
+    var atual = mesAtual();
+    meses.forEach(function (m, i) {
+      var nomeMes = MESES[i].charAt(0).toUpperCase() + MESES[i].slice(1, 3);
+      var col = el('div', 'ano-col' + (m.mes === atual ? ' atual' : '') + (i === a.ativo ? ' ativa' : ''));
+      col.style.gridColumn = String(i + 2);
+      col.dataset.i = i;
+      if (m.total.n) col.appendChild(el('span', 'ano-tot', miCurto(m.total.vgv)));
+      var pilha = el('div', 'ano-pilha');
+      ['cancelada', 'acomunicar', 'convertida', 'comercial'].forEach(function (p) {
+        var parte = m.partes[p];
+        if (!parte.n) return;
+        var seg = el('button', 'ano-seg p-' + p);
+        seg.type = 'button';
+        seg.style.height = Math.max(3, Math.round(parte.vgv * esc.px)) + 'px';
+        seg.setAttribute('aria-label', MESES[i] + ', ' + NOMES_PARTE[p].toLowerCase() + ', ' + mi(parte.vgv) + ', ' + plural(parte.n, 'venda', 'vendas'));
+        seg.addEventListener('click', function () {
+          if (telaEstreita()) { a.ativo = i; desenharColunasAno(); mostrarDicaAno(i); return; }
+          abrirOpsDoGrafico(i, p);
+        });
+        pilha.appendChild(seg);
+      });
+      col.appendChild(pilha);
+      col.addEventListener('mouseenter', function () { if (!telaEstreita()) mostrarDicaAno(i); });
+      col.addEventListener('mouseleave', function () { if (!telaEstreita()) mostrarDicaAno(-1); });
+      col.addEventListener('focusin', function () { mostrarDicaAno(i); });
+      col.addEventListener('focusout', function () { if (!telaEstreita()) mostrarDicaAno(-1); });
+      g.appendChild(col);
+      var rot = el('span', 'ano-mes' + (i === a.ativo ? ' ativa' : ''), nomeMes);
+      rot.style.gridColumn = String(i + 2);
+      g.appendChild(rot);
+    });
+  }
+
+  /* celular: abre no mes corrente do ano, senao no ultimo com venda */
+  function mesPadraoAno() {
+    var meses = estado.ano.dados.meses;
+    var atual = mesAtual();
+    for (var i = 11; i >= 0; i--) if (meses[i].mes === atual && meses[i].total.n) return i;
+    for (var j = 11; j >= 0; j--) if (meses[j].total.n || meses[j].partes.cancelada.n) return j;
+    return -1;
+  }
+
+  function mostrarDicaAno(i) {
+    var dica = $('ano-dica');
+    var d = estado.ano.dados;
+    if (i < 0 || !d) { dica.hidden = true; return; }
+    var m = d.meses[i];
+    dica.textContent = '';
+    var t = el('div', 't');
+    t.appendChild(el('b', null, nomePeriodo(m.mes, true)));
+    t.appendChild(el('span', null, 'Total ' + mi(m.total.vgv) + ' · ' + plural(m.total.n, 'un.', 'un.')));
+    dica.appendChild(t);
+    function linha(p, rotulo) {
+      var l = el('div', 'l');
+      l.appendChild(el('i', 'sw-p p-' + p));
+      l.appendChild(el('span', null, rotulo));
+      l.appendChild(el('span', null, mi(m.partes[p].vgv) + ' · ' + plural(m.partes[p].n, 'un.', 'un.')));
+      dica.appendChild(l);
+    }
+    linha('comercial', 'Comerciais');
+    linha('convertida', 'Facilitadas convertidas');
+    if (m.diasMedia !== null) dica.appendChild(el('div', 'sub2', 'Em média ' + plural(m.diasMedia, 'dia', 'dias') + ' da Confirmação 2.0 ao 1º envio secretaria'));
+    linha('acomunicar', 'Facilitadas a comunicar');
+    if (d.temCotacoes) {
+      dica.appendChild(el('div', 'sep'));
+      linha('cancelada', 'Canceladas (fora do total)');
+    }
+    var ver = el('button', 'ver', 'Ver as OPs do mês');
+    ver.type = 'button';
+    ver.addEventListener('click', function () { abrirOpsDoGrafico(i, null); });
+    dica.appendChild(ver);
+    dica.hidden = false;
+    if (telaEstreita()) { dica.style.left = ''; return; }
+    var col = $('ano-grafico').querySelector('.ano-col[data-i="' + i + '"]');
+    var area = $('ano-area').getBoundingClientRect();
+    var r = col.getBoundingClientRect();
+    var esquerda = r.right - area.left + 8;
+    if (esquerda + 300 > area.width) esquerda = r.left - area.left - 308;
+    dica.style.left = Math.max(0, esquerda) + 'px';
+  }
+
+  /* filtro proprio do card (Task 4) */
+  function desenharFiltroAno() {}
+
+  /* popup com as OPs de uma parte; parte null = o mes inteiro (Task 5) */
+  function abrirOpsDoGrafico(i, parte) {}
+
+  function iniciarAno() {
+    $('ano-tentar').addEventListener('click', function () { carregarAno(true); });
+    window.addEventListener('resize', function () { if (estado.ano.dados && !$('painel').hidden) desenharAno(); });
   }
 
   /* ---------- filtros gerais ---------- */
@@ -416,6 +628,7 @@
 
   function desenharTudo() {
     desenharResumo();
+    desenharAno();
     desenharMatriz();
     desenharPendencias();
     desenharEmpreendimentos();
@@ -1367,6 +1580,7 @@
     seletores['f-pend'] = window.Seletor.criar($('f-pend'), { vazio: 'Todas as situações' });
     iniciarPeriodo();
     iniciarAvancados();
+    iniciarAno();
     iniciarGaveta();
     iniciarOrdem();
     $('tentar').addEventListener('click', function () { carregar(estado.mes); });
