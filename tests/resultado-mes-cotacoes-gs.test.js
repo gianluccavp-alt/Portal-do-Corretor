@@ -1,0 +1,191 @@
+// Cotacoes SPI: o carregador puxa o relatorio e o Web App devolve as cotacoes das OPs pedidas.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const ler = (f) => fs.readFileSync(require.resolve('../docs/' + f), 'utf8');
+
+function contexto() {
+  const ctx = {};
+  vm.createContext(ctx);
+  vm.runInContext(ler('apps-script-vendas-salesforce.gs'), ctx);
+  vm.runInContext(ler('apps-script-resultado-mes.gs'), ctx);
+  return ctx;
+}
+const planilha = (abas) => ({
+  getSheetByName: (n) => abas[n] && { getLastRow: () => abas[n].length, getDataRange: () => ({ getValues: () => abas[n] }) }
+});
+const json = (x) => JSON.parse(JSON.stringify(x));
+
+test('o carregador traz as cotacoes por consulta direta, nao por relatorio', () => {
+  const rel = contexto().CONFIG.relatorios.filter((r) => r.cotacoes);
+  assert.deepEqual(json(rel), [{ aba: 'Cotações SPI', cotacoes: true }]);
+});
+
+const registro = (n, p = {}) => ({
+  QuoteNumber: String(n), Status: p.status || 'Cancelada', Termo_de_reserva__c: !!p.cotFac, CreatedDate: '2026-03-01T12:00:00.000+0000',
+  Empreendimento__r: { Name: 'Village Gaia' },
+  Opportunity: { Name: 'OP-' + n + ' - Cliente: A', DataVenda__c: '2026-03-02', Valor_Real_de_Venda__c: 100, Empreendimento__r: null, Contract: null }
+});
+
+test('consulta direta segue todas as paginas e usa o empreendimento da cotacao se a OP nao tiver', () => {
+  const ctx = contexto();
+  const caminhos = [];
+  ctx.sfFetchAll_ = ([p]) => {
+    caminhos.push(p.path);
+    return caminhos.length === 1
+      ? [{ totalSize: 2, done: false, nextRecordsUrl: '/services/data/v62.0/query/01g-1', records: [registro(1)] }]
+      : [{ totalSize: 2, done: true, records: [registro(2)] }];
+  };
+  const d = ctx.puxarRelatorio_(ctx.CONFIG.relatorios.filter((r) => r.cotacoes)[0]);
+  assert.equal(d.rows.length, 2);
+  assert.match(caminhos[0], /^\/query\?q=SELECT/);
+  assert.equal(caminhos[1], '/query/01g-1');
+  const v = (h) => d.rows[0][d.headers.indexOf(h)];
+  assert.equal(v('Empreendimento'), 'Village Gaia');
+  assert.equal(v('Status'), 'Cancelada');
+  assert.equal(v('Data 1º envio secretaria'), '');
+  assert.equal(new Set(d.headers).size, d.headers.length);
+});
+
+test('consulta direta incompleta nao e gravada', () => {
+  const ctx = contexto();
+  ctx.sfFetchAll_ = () => [{ totalSize: 3, done: true, records: [registro(1)] }];
+  assert.throws(() => ctx.puxarRelatorio_(ctx.CONFIG.relatorios.filter((r) => r.cotacoes)[0]), /CONTAGEM/);
+});
+
+const CAB_COT = ['Nome da oportunidade', 'Status', 'Cotação facilitada', 'Venda facilitada', 'Regional', 'Imobiliária',
+  'Data da venda', 'Data Confirmação Venda 2.0', 'Valor Real de Venda'];
+const cotacao = (op, status, p = {}) => ['OP-' + op + ' - Cliente: A' + (p.nome || ''), status, !!p.cotFac, !!p.opFac,
+  p.regional || 'SP', p.imob === undefined ? 'Equipe A' : p.imob, p.venda || '2026-03-02', p.conf || '', 100];
+const canceladas = (linhas, periodo = '2026') => {
+  const r = contexto().resCotacoes_(planilha({ 'Cotações SPI': [CAB_COT, ...linhas] }), {}, periodo);
+  return json(r.canceladas.linhas.map((l) => l[r.canceladas.cabecalho.indexOf('Nome da oportunidade')].split(' ')[0]));
+};
+
+test('canceladas: facilitada na OP ou na cotacao cancelada, sem nenhuma aprovada', () => {
+  assert.deepEqual(canceladas([
+    cotacao(1, 'Cancelada', { opFac: true }),
+    cotacao(2, 'Cancelada', { cotFac: true }),
+    cotacao(3, 'Cancelada'),
+    cotacao(4, 'Cancelada', { cotFac: true }), cotacao(4, 'Aprovada'),
+    cotacao(5, 'Rascunho', { cotFac: true }), cotacao(5, 'Cancelada'),
+    cotacao(6, 'Cancelada'), cotacao(6, 'Cancelada', { cotFac: true })
+  ]), ['OP-1', 'OP-2', 'OP-6']);
+});
+
+test('canceladas: mesmas exclusoes dos relatorios de vendas e so o periodo pedido', () => {
+  const f = { cotFac: true };
+  assert.deepEqual(canceladas([
+    cotacao(1, 'Cancelada', { ...f, regional: 'RJ' }),
+    cotacao(2, 'Cancelada', { ...f, imob: '' }),
+    cotacao(3, 'Cancelada', { ...f, nome: ' TAXA' }),
+    cotacao(4, 'Cancelada', { ...f, venda: '2025-12-30' }),
+    cotacao(5, 'Cancelada', { ...f, venda: '2025-12-30', conf: '2026-01-05' })
+  ]), ['OP-5']);
+});
+
+test('cotacoes vem so das OPs pedidas, uma linha por cotacao', () => {
+  const ctx = contexto();
+  const p = planilha({ 'Cotações SPI': [
+    ['Nome de Cotação', 'Nome da oportunidade', 'Status'],
+    ['Q1', 'OP-10 - Cliente: A', 'Cancelada'],
+    ['Q2', 'op-10 - Cliente: A', 'Aprovada'],
+    ['Q3', 'OP-99 - Cliente: B', 'Cancelada']
+  ] });
+  const r = json(ctx.resCotacoes_(p, { 'OP-10': true }, '2026'));
+  assert.deepEqual(r.cabecalho, ['Oportunidade', 'Status']);
+  assert.deepEqual(r.linhas, [['OP-10', 'Cancelada'], ['OP-10', 'Aprovada']]);
+  assert.deepEqual(r.canceladas.linhas, []);
+});
+
+test('sem a aba de cotacoes, devolve null', () => {
+  assert.equal(contexto().resCotacoes_(planilha({}), { 'OP-1': true }), null);
+});
+
+// So o grafico usa as cotacoes: cabecalho errado nao pode derrubar a pagina inteira.
+test('aba sem a coluna Status devolve null e registra no log', () => {
+  const ctx = contexto();
+  const log = [];
+  ctx.Logger = { log: (m) => log.push(m) };
+  const p = planilha({ 'Cotações SPI': [['Nome da oportunidade'], ['OP-1']] });
+  assert.equal(ctx.resCotacoes_(p, { 'OP-1': true }), null);
+  assert.ok(log.some((m) => /Cotações SPI/.test(m)));
+});
+
+// O relatorio D4Sign tem filtro de data proprio; o carregador troca pelo intervalo dele.
+// A conferencia de linhas tem que usar o mesmo intervalo, senao nunca fecha.
+test('relatorio particionado pela data conta as linhas no mesmo intervalo das particoes', () => {
+  const ctx = contexto();
+  const desc = {
+    reportMetadata: { reportFormat: 'TABULAR', detailColumns: ['Quote.Status'], reportFilters: [], reportBooleanFilter: null,
+      standardDateFilter: { column: 'Quote.CreatedDate', durationValue: 'THIS_FISCAL_YEAR', startDate: '2026-01-01', endDate: '2026-12-31' } },
+    reportExtendedMetadata: { detailColumnInfo: { 'Quote.Status': { label: 'Status', dataType: 'picklist' } } }
+  };
+  ctx.CONFIG.limiteApi = 10;
+  ctx.sfFetchAll_ = (pedidos) => pedidos.map((p) => {
+    if (/describe$/.test(p.path)) return desc;
+    const n = p.body.reportMetadata.standardDateFilter.durationValue === 'CUSTOM' ? 5 : 3;
+    return { allData: true, factMap: { 'T!T': { aggregates: [{ value: n }], rows: Array.from({ length: n }, () => ({ dataCells: [{ label: 'Aprovada', value: 'Aprovada' }] })) } } };
+  });
+  const rel = ctx.CONFIG.relatorios.filter((r) => r.d4sign)[0];
+  assert.equal(ctx.puxarRelatorio_(rel).rows.length, 5);
+});
+
+// 16 mil linhas num setValues so estoura o tempo do servico Planilhas: grava em blocos.
+test('aba grande e gravada em blocos de linhas', () => {
+  const ctx = contexto();
+  const chamadas = [];
+  const faixa = (r, c, nr, nc) => ({
+    setValues: (v) => chamadas.push([r, nr, v.length]), clearContent() {}, setNumberFormat() { return this; },
+    setFontWeight() { return this; }, setBackground() { return this; }, setFontColor() { return this; }, setNote() { return this; }
+  });
+  const sh = { getMaxRows: () => 20000, getMaxColumns: () => 1, getLastRow: () => 1, getRange: faixa,
+    insertRowsAfter() {}, insertColumnsAfter() {}, setFrozenRows() {} };
+  ctx.SpreadsheetApp = { openById: () => ({ getSheetByName: () => sh }) };
+  ctx.Utilities = { formatDate: () => '' };
+  const n = 12001;
+  ctx.gravarAba_({ aba: 'X', headers: ['Status'], types: ['string'], rows: Array.from({ length: n }, () => ['Aprovada']) });
+  assert.deepEqual(chamadas, [[1, 5000, 5000], [5001, 5000, 5000], [10001, 2002, 2002]]);
+});
+
+// O relatorio de cotacoes so alimenta o grafico: se falhar, as vendas sao gravadas mesmo assim,
+// a aba de cotacoes fica como estava e ele nao tenta de novo (cada tentativa gasta ~10 da cota).
+test('falha nas cotacoes nao segura a gravacao das vendas', () => {
+  const ctx = contexto();
+  const gravadas = [], props = {}, log = [];
+  let puxadasCot = 0;
+  ctx.LockService = { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) };
+  ctx.PropertiesService = { getScriptProperties: () => ({ setProperty: (k, v) => { props[k] = v; }, deleteProperty: (k) => { delete props[k]; } }) };
+  ctx.Session = { getScriptTimeZone: () => ctx.CONFIG.fuso };
+  ctx.Utilities = { formatDate: () => 'agora', sleep() {} };
+  ctx.Logger = { log: (m) => log.push(m) };
+  ctx.puxarRelatorio_ = (rel) => {
+    if (rel.cotacoes) { puxadasCot++; throw new Error('CONTAGEM: Cotações SPI veio com 1 linhas e o Salesforce informa 2.'); }
+    return { headers: ['A'], types: ['string'], rows: [['x']] };
+  };
+  ctx.gravarAba_ = (d) => gravadas.push(d.aba);
+  ctx.atualizarAgora();
+  const esperadas = ctx.CONFIG.relatorios.filter((r) => !r.cotacoes).map((r) => r.aba);
+  assert.deepEqual(gravadas, json(esperadas));
+  assert.equal(puxadasCot, 1);
+  assert.ok(props.ULTIMA_ATUALIZACAO);
+  assert.ok(log.some((m) => /Cotações SPI/.test(m)));
+});
+
+// O botao da pagina pode rodar a cada 5 min: sem as cotacoes (~10 da cota cada), so o gatilho as traz.
+test('atualizacao pelo botao nao puxa as cotacoes', () => {
+  const ctx = contexto();
+  const puxadas = [], gravadas = [];
+  ctx.LockService = { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) };
+  ctx.PropertiesService = { getScriptProperties: () => ({ setProperty() {}, deleteProperty() {} }) };
+  ctx.Session = { getScriptTimeZone: () => ctx.CONFIG.fuso };
+  ctx.Utilities = { formatDate: () => 'agora', sleep() {} };
+  ctx.Logger = { log() {} };
+  ctx.puxarRelatorio_ = (rel) => { puxadas.push(rel.aba); return { headers: ['A'], types: ['string'], rows: [] }; };
+  ctx.gravarAba_ = (d) => gravadas.push(d.aba);
+  ctx.atualizarPeloBotao();
+  const esperadas = json(ctx.CONFIG.relatorios.filter((r) => !r.cotacoes).map((r) => r.aba));
+  assert.deepEqual(puxadas, esperadas);
+  assert.deepEqual(gravadas, esperadas);
+});

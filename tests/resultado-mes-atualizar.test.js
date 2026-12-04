@@ -10,7 +10,7 @@ const AGORA = Date.parse('2026-12-01T12:00:00-03:00');
 const carimbo = (ms) => new Date(ms - 3 * 3600000).toISOString().slice(0, 19).replace('T', ' ');
 const ha = (min) => carimbo(AGORA - min * 60000);
 
-// carga: o que atualizarAgora faz; rodando: outra atualizacao ja segura a trava
+// carga: o que atualizarPeloBotao faz; rodando: outra atualizacao ja segura a trava
 function montar({ props = {}, carga, rodando } = {}) {
   const p = { ...props };
   let cargas = 0;
@@ -22,7 +22,7 @@ function montar({ props = {}, carga, rodando } = {}) {
       tryLock: (ms) => { if (!presa) return true; if (ms < 60000) return false; presa = false; rodando(p); return true; },
       releaseLock: () => {}
     }) },
-    atualizarAgora: () => { cargas++; (carga || ((x) => { x.ULTIMA_ATUALIZACAO = carimbo(AGORA); }))(p); }
+    atualizarPeloBotao: () => { cargas++; (carga || ((x) => { x.ULTIMA_ATUALIZACAO = carimbo(AGORA); }))(p); }
   };
   vm.createContext(ctx);
   vm.runInContext(FONTE, ctx);
