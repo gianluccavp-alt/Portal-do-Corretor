@@ -631,6 +631,23 @@
     return Math.round((Date.parse(ate.slice(0, 10)) - Date.parse(de.slice(0, 10))) / 86400000);
   }
 
+  /* altura em px de cada parte de uma coluna. Parte pequena sobe ate o minimo para dar
+     para ver e clicar; o que ela ganha sai da maior, e a coluna continua na escala. */
+  function alturasDaPilha(valores, px, minimo) {
+    var sobra = 0;
+    var maior = 0;
+    var alturas = valores.map(function (v, i) {
+      if (v > valores[maior]) maior = i;
+      if (!(v > 0)) return 0;
+      var h = Math.round(v * px);
+      if (h >= minimo) return h;
+      sobra += minimo - h;
+      return minimo;
+    });
+    if (alturas[maior] > minimo) alturas[maior] = Math.max(minimo, alturas[maior] - sobra);
+    return alturas;
+  }
+
   function graficoAno(abas, ano, cotacoes, marcas, geral, card) {
     var cot = lerCotacoes(cotacoes);
     var meses = [];
@@ -655,6 +672,7 @@
       var parte = parteDoGrafico(v, cot, caiu);
       if (!parte) return;
       var m = porMes[v.mesConta];
+      if (!m) return; // data invalida na planilha (mes 13, por exemplo)
       v.dias = parte === 'convertida' ? diasEntre(v.conf, v.secretaria) : null;
       var alvo = m.partes[parte];
       alvo.vgv += v.valor;
@@ -698,6 +716,7 @@
     cidadeDe: cidadeDe,
     dataIso: dataIso,
     PARTES: PARTES,
+    alturasDaPilha: alturasDaPilha,
     lerCotacoes: lerCotacoes,
     parteDoGrafico: parteDoGrafico,
     filtroCardVazio: filtroCardVazio,

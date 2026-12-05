@@ -36,6 +36,7 @@
 
 var RES_PROP_SENHA = 'RESULTADO_MES_SENHA';
 var RES_CACHE_MIN = 10;
+var RES_CACHE_PEDACO = 45000;       // o cache aceita 100 KB por chave; acento ocupa 2 bytes
 var RES_INTERVALO_MIN = 5;          // entre atualizacoes pedidas pelo botao
 var RES_ESPERA_MS = 4 * 60 * 1000;  // quanto esperar uma atualizacao que ja esta rodando
 var RES_ABA_MARCAS = 'Marcacoes';
@@ -201,12 +202,31 @@ function resMesComCache_(mes) {
   var versao = PropertiesService.getScriptProperties().getProperty('ULTIMA_ATUALIZACAO') || '';
   var chave = 'RES_' + mes + '_' + versao.replace(/\D/g, '');
   var cache = CacheService.getScriptCache();
-  var salvo = cache.get(chave);
+  var salvo = resCacheLer_(cache, chave);
   if (salvo) return JSON.parse(salvo);
   var r = resMes_(mes);
-  var texto = JSON.stringify(r);
-  if (texto.length < 95000) cache.put(chave, texto, RES_CACHE_MIN * 60);
+  resCacheGravar_(cache, chave, JSON.stringify(r));
   return r;
+}
+
+/* resposta grande (um ano inteiro) vai em pedacos: a chave guarda quantos sao */
+function resCacheGravar_(cache, chave, texto) {
+  var itens = {};
+  var n = 0;
+  for (var i = 0; i < texto.length; i += RES_CACHE_PEDACO) itens[chave + '_' + (n++)] = texto.substr(i, RES_CACHE_PEDACO);
+  itens[chave] = String(n);
+  try { cache.putAll(itens, RES_CACHE_MIN * 60); } catch (e) { Logger.log('Cache nao gravado: ' + e.message); }
+}
+
+/* faltando um pedaco que seja, devolve null e a planilha e lida de novo */
+function resCacheLer_(cache, chave) {
+  var n = Number(cache.get(chave));
+  if (!n) return null;
+  var chaves = [];
+  for (var i = 0; i < n; i++) chaves.push(chave + '_' + i);
+  var itens = cache.getAll(chaves);
+  if (chaves.some(function (k) { return !itens[k]; })) return null;
+  return chaves.map(function (k) { return itens[k]; }).join('');
 }
 
 function resMes_(mes) {
@@ -327,7 +347,7 @@ function resCanceladas_(valores, periodo) {
     if (!op) continue;
     var o = porOp[op];
     if (!o) { o = porOp[op] = {}; ordem.push(op); }
-    var status = String(linha[i.Status] || '').trim().toLowerCase();
+    var status = String(linha[i.Status] || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     if (status.indexOf('aprovad') === 0) o.aprovada = true;
     if (status.indexOf('cancelad') !== 0) continue;
     o.linha = linha;

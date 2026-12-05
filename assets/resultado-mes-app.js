@@ -241,6 +241,7 @@
   /* dados novos na tela sem mexer nos filtros nem no tamanho das listas */
   function trocarDados(res) {
     $('conteudo').classList.remove('carregando');
+    zerarAno(); // dados do ano sao de antes da atualizacao
     if ($('painel').hidden) { receber(res); return; }
     guardar(res);
     desenharTopo(res);
@@ -249,7 +250,7 @@
     estado.resumo = R.resumo(estado.vendas);
     desenharTudo();
     if ($('gv').open) { if (vendaAberta()) desenharGaveta(); else $('gv').close(); }
-    carregarAno(true);
+    carregarAno(false);
   }
 
   function atualizarAgora() {
@@ -301,6 +302,9 @@
     pedidoAtual++; // descarta carga que ainda esteja em andamento
     estado.cache = {};
     estado.geral = geralVazio();
+    zerarAno();
+    $('ano-ops').close();
+    $('ano-av').close();
     rodadaAtu++;
     mostrarAtu('parado');
     $('av').close();
@@ -409,11 +413,26 @@
 
   /* ---------- grafico do ano por mes ---------- */
   var NOMES_PARTE = { comercial: 'Comerciais', convertida: 'Facilitadas convertidas', acomunicar: 'Facilitadas a comunicar', cancelada: 'Facilitadas canceladas' };
+  var BRILHO = { comercial: 'rgba(228,3,43,.55)', convertida: 'rgba(34,160,82,.6)', acomunicar: 'rgba(122,132,138,.6)', cancelada: 'rgba(240,138,20,.65)' };
+  var MINIMO_PARTE = 9; // px de uma parte com poucas vendas
   var ALTURA_ANO = 268; // px do maior empilhado; a linha tem 300 com o rotulo do total
   var LINHA_ANO = 300;
   function anoDoPeriodo() { return estado.mes.slice(0, 4); }
   function telaEstreita() { return window.matchMedia('(max-width:640px)').matches; }
   function miCurto(v) { return (v / 1e6).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }); }
+
+  /* esquece o ano carregado e ignora a resposta que ainda estiver a caminho */
+  function zerarAno() {
+    var a = estado.ano;
+    a.pedido++;
+    a.ano = '';
+    a.res = null;
+    a.dados = null;
+    a.erro = '';
+    a.carregando = false;
+    a.ativo = -1;
+    esconderDica(true);
+  }
 
   /* busca o ano inteiro a parte, sem segurar o resto da pagina. forcar: depois do Atualizar */
   function carregarAno(forcar) {
@@ -438,6 +457,7 @@
     }).catch(function (f) {
       if (pedido !== a.pedido) return;
       a.carregando = false;
+      if (f.codigo === 'senha') { sair(MSG_SENHA); return; }
       a.erro = f.mensagem || 'Não deu para carregar o ano.';
       desenharAno();
     });
@@ -468,6 +488,7 @@
     desenharLegendaAno();
     desenharColunasAno();
     if (a.ativo < 0 && telaEstreita()) a.ativo = mesPadraoAno();
+    esconderDica(true);
     mostrarDicaAno(a.ativo);
   }
 
@@ -528,34 +549,51 @@
     var atual = mesAtual();
     meses.forEach(function (m, i) {
       var nomeMes = MESES[i].charAt(0).toUpperCase() + MESES[i].slice(1, 3);
-      var col = el('div', 'ano-col' + (m.mes === atual ? ' atual' : '') + (i === a.ativo ? ' ativa' : ''));
+      var col = el('div', 'ano-col' + (m.mes === atual ? ' atual' : ''));
       col.style.gridColumn = String(i + 2);
       col.dataset.i = i;
       if (m.total.n) col.appendChild(el('span', 'ano-tot', miCurto(m.total.vgv)));
       var pilha = el('div', 'ano-pilha');
-      ['cancelada', 'acomunicar', 'convertida', 'comercial'].forEach(function (p) {
+      var ordem = ['cancelada', 'acomunicar', 'convertida', 'comercial'];
+      var alturas = R.alturasDaPilha(ordem.map(function (p) { return m.partes[p].vgv; }), esc.px, MINIMO_PARTE);
+      ordem.forEach(function (p, k) {
         var parte = m.partes[p];
         if (!parte.n) return;
         var seg = el('button', 'ano-seg p-' + p);
         seg.type = 'button';
-        seg.style.height = Math.max(3, Math.round(parte.vgv * esc.px)) + 'px';
+        seg.style.height = (alturas[k] || MINIMO_PARTE) + 'px'; // com venda e VGV zero tambem aparece
         seg.setAttribute('aria-label', MESES[i] + ', ' + NOMES_PARTE[p].toLowerCase() + ', ' + mi(parte.vgv) + ', ' + plural(parte.n, 'venda', 'vendas'));
         seg.addEventListener('click', function () {
-          if (telaEstreita()) { a.ativo = i; desenharColunasAno(); mostrarDicaAno(i); return; }
+          if (telaEstreita()) { a.ativo = i; mostrarDicaAno(i); return; } // sem redesenhar: o foco fica no botao
           abrirOpsDoGrafico(i, p);
         });
         pilha.appendChild(seg);
       });
       col.appendChild(pilha);
-      col.addEventListener('mouseenter', function () { if (!telaEstreita()) mostrarDicaAno(i); });
-      col.addEventListener('mouseleave', function () { if (!telaEstreita()) mostrarDicaAno(-1); });
-      col.addEventListener('focusin', function () { mostrarDicaAno(i); });
-      col.addEventListener('focusout', function () { if (!telaEstreita()) mostrarDicaAno(-1); });
+      col.style.setProperty('--brilho', BRILHO[maiorParte(m)]);
+      /* o hover e so a propria barra; o espaco em volta dela nao conta */
+      pilha.addEventListener('mouseenter', function () { if (!telaEstreita()) mostrarDicaAno(i); });
+      pilha.addEventListener('mouseleave', function () { if (!telaEstreita()) esconderDica(); });
+      pilha.addEventListener('focusin', function () { mostrarDicaAno(i); });
+      pilha.addEventListener('focusout', function () { if (!telaEstreita()) esconderDica(); });
       g.appendChild(col);
-      var rot = el('span', 'ano-mes' + (i === a.ativo ? ' ativa' : ''), nomeMes);
+      var temOps = R.PARTES.some(function (p) { return m.partes[p].n; });
+      var rot = el('button', 'ano-mes', nomeMes);
+      rot.type = 'button';
+      rot.disabled = !temOps;
+      rot.dataset.i = i;
       rot.style.gridColumn = String(i + 2);
+      rot.setAttribute('aria-label', 'Ver as OPs de ' + MESES[i]);
+      rot.addEventListener('click', function () {
+        if (telaEstreita()) { a.ativo = i; mostrarDicaAno(i); return; }
+        abrirOpsDoGrafico(i, null);
+      });
       g.appendChild(rot);
     });
+  }
+
+  function maiorParte(m) {
+    return R.PARTES.reduce(function (maior, p) { return m.partes[p].vgv > m.partes[maior].vgv ? p : maior; }, R.PARTES[0]);
   }
 
   /* celular: abre no mes corrente do ano, senao no ultimo com venda */
@@ -567,10 +605,28 @@
     return -1;
   }
 
+  var sumirDica = null;
+  function marcarColuna(i) {
+    Array.prototype.forEach.call($('ano-grafico').querySelectorAll('.ano-col, .ano-mes'), function (e) {
+      e.classList.toggle('ativa', e.dataset.i === String(i));
+    });
+  }
+
+  /* o brilho apaga na hora; o balao espera um instante para deslizar ate a barra vizinha */
+  function esconderDica(agora) {
+    var dica = $('ano-dica');
+    clearTimeout(sumirDica);
+    marcarColuna(-1);
+    if (agora) { dica.classList.remove('on'); dica.hidden = true; return; }
+    sumirDica = setTimeout(function () { dica.classList.remove('on'); }, 140);
+  }
+
   function mostrarDicaAno(i) {
     var dica = $('ano-dica');
     var d = estado.ano.dados;
-    if (i < 0 || !d) { dica.hidden = true; return; }
+    if (i < 0 || !d) return;
+    clearTimeout(sumirDica);
+    marcarColuna(i);
     var m = d.meses[i];
     dica.textContent = '';
     var t = el('div', 't');
@@ -592,18 +648,24 @@
       dica.appendChild(el('div', 'sep'));
       linha('cancelada', 'Canceladas (fora do total)');
     }
+    dica.appendChild(el('div', 'ajuda', 'Clique numa cor para ver as OPs, ou no mês para ver todas'));
     var ver = el('button', 'ver', 'Ver as OPs do mês');
     ver.type = 'button';
     ver.addEventListener('click', function () { abrirOpsDoGrafico(i, null); });
     dica.appendChild(ver);
+    var estavaVisivel = !dica.hidden && dica.classList.contains('on');
     dica.hidden = false;
-    if (telaEstreita()) { dica.style.left = ''; return; }
-    var col = $('ano-grafico').querySelector('.ano-col[data-i="' + i + '"]');
+    if (telaEstreita()) { dica.style.transform = ''; dica.classList.add('on'); return; }
+    var barra = $('ano-grafico').querySelector('.ano-col[data-i="' + i + '"] .ano-pilha');
     var area = $('ano-area').getBoundingClientRect();
-    var r = col.getBoundingClientRect();
-    var esquerda = r.right - area.left + 8;
-    if (esquerda + 300 > area.width) esquerda = r.left - area.left - 308;
-    dica.style.left = Math.max(0, esquerda) + 'px';
+    var r = barra.getBoundingClientRect();
+    var esquerda = r.right - area.left + 12;
+    if (esquerda + 300 > area.width) esquerda = r.left - area.left - 312;
+    /* aparecendo agora: nasce ja no lugar, em vez de atravessar o grafico */
+    if (!estavaVisivel) dica.style.transition = 'none';
+    dica.style.transform = 'translateX(' + Math.max(0, Math.round(esquerda)) + 'px)';
+    if (!estavaVisivel) { void dica.offsetWidth; dica.style.transition = ''; }
+    dica.classList.add('on');
   }
 
   /* ---------- filtro proprio do card: so vale depois de Aplicar ---------- */
@@ -758,7 +820,13 @@
     iniciarFiltroAno();
     iniciarOpsDoAno();
     $('ano-tentar').addEventListener('click', function () { carregarAno(true); });
-    window.addEventListener('resize', function () { if (estado.ano.dados && !$('painel').hidden) desenharAno(); });
+    /* o grafico se ajusta sozinho pela grade: so redesenha ao passar entre celular e computador */
+    window.matchMedia('(max-width:640px)').addEventListener('change', function () {
+      estado.ano.ativo = -1;
+      if (estado.ano.dados && !$('painel').hidden) desenharAno();
+    });
+    /* o balao e posicionado pela barra: mudou a largura, fecha */
+    window.addEventListener('resize', function () { if (!telaEstreita()) esconderDica(true); });
   }
 
   /* ---------- filtros gerais ---------- */
