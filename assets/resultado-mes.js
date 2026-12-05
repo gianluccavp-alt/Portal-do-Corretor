@@ -175,6 +175,12 @@
     return '';
   }
 
+  /* 'yyyy-MM-ddTHH:mm' quando a celula traz horario; senao so a data */
+  function dataHora(v) {
+    var m = texto(v).match(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/);
+    return m ? m[0] : dataIso(v);
+  }
+
   function faseConta(fase) { return FASES_CONTAM.indexOf(semAcento(texto(fase))) >= 0; }
 
   function chaveOp(nome, unidade, emp) {
@@ -277,7 +283,8 @@
   }
 
   /* aba "Envios D4Sign" -> { 'OP-1': envio que vale | null (todos cancelados) }.
-     Vale o envio nao cancelado mais recente; na mesma data, o Finalizado. */
+     Vale o envio nao cancelado mais recente; na mesma data, o Finalizado e,
+     empatando, o de horario mais tarde. */
   function envioQueVale(aba) {
     var cab = (aba.cabecalho || []).map(texto);
     var idx = {};
@@ -298,7 +305,8 @@
       var vivos = porOp[k].filter(function (e) { return e.status !== 'cancelado'; })
         .sort(function (a, b) {
           return dataIso(b.criado).localeCompare(dataIso(a.criado)) ||
-            (b.status === 'finalizado') - (a.status === 'finalizado');
+            (b.status === 'finalizado') - (a.status === 'finalizado') ||
+            dataHora(b.criado).localeCompare(dataHora(a.criado));
         });
       saida[k] = vivos[0] || null;
     });
@@ -316,12 +324,12 @@
     return saida;
   }
 
-  /* -> { 'OP-1': 'yyyy-MM-dd' } data de criacao do envio que vale */
+  /* -> { 'OP-1': 'yyyy-MM-dd[THH:mm]' } criacao do envio que vale */
   function criacaoD4sign(aba) {
     var envios = envioQueVale(aba);
     var saida = {};
     Object.keys(envios).forEach(function (k) {
-      if (envios[k]) saida[k] = dataIso(envios[k].criado);
+      if (envios[k]) saida[k] = dataHora(envios[k].criado);
     });
     return saida;
   }
