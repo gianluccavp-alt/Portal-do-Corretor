@@ -46,8 +46,10 @@ comercial.
 
 - **Mês de cada OP**: a regra da página para todas as partes, incluindo as
   canceladas: mês da Data Confirmação 2.0; sem ela, mês da Data da venda.
-- **Total em cima da coluna**: comerciais + convertidas + a comunicar. As canceladas
-  aparecem empilhadas no topo, separadas por um respiro, e ficam **fora** do total.
+- **Total em cima da coluna**: soma das quatro partes, canceladas incluídas (decisão
+  do usuário em 05/12/2026). As canceladas aparecem empilhadas no topo, separadas por
+  um respiro.
+- **Canceladas sem Data Confirmação 2.0** não aparecem no gráfico (05/12/2026).
 - **Convertidas**: o detalhe mostra a média de dias entre Data Confirmação 2.0 e
   Data 1º envio secretaria (só entre as que têm as duas datas).
 

@@ -509,7 +509,7 @@
       comercial: plural(t.comercial.n, 'venda', 'vendas'),
       convertida: pct(t.convertida.vgv) + (media === null ? '' : ' · ' + plural(media, 'dia', 'dias') + ' em média'),
       acomunicar: pct(t.acomunicar.vgv),
-      cancelada: d.temCotacoes ? pct(t.cancelada.vgv) + ' · fora do total' : 'Aguardando a aba de cotações'
+      cancelada: d.temCotacoes ? pct(t.cancelada.vgv) : 'Aguardando a aba de cotações'
     };
     var box = $('ano-legenda');
     box.textContent = '';
@@ -601,7 +601,7 @@
     var meses = estado.ano.dados.meses;
     var atual = mesAtual();
     for (var i = 11; i >= 0; i--) if (meses[i].mes === atual && meses[i].total.n) return i;
-    for (var j = 11; j >= 0; j--) if (meses[j].total.n || meses[j].partes.cancelada.n) return j;
+    for (var j = 11; j >= 0; j--) if (meses[j].total.n) return j;
     return -1;
   }
 
@@ -646,7 +646,7 @@
     linha('acomunicar', 'Facilitadas a comunicar');
     if (d.temCotacoes) {
       dica.appendChild(el('div', 'sep'));
-      linha('cancelada', 'Canceladas (fora do total)');
+      linha('cancelada', 'Facilitadas canceladas');
     }
     dica.appendChild(el('div', 'ajuda', 'Clique numa cor para ver as OPs, ou no mês para ver todas'));
     var ver = el('button', 'ver', 'Ver as OPs do mês');
@@ -761,7 +761,7 @@
       if (parte === 'convertida' && m.diasMedia !== null) sub += ' · em média ' + plural(m.diasMedia, 'dia', 'dias') + ' da Confirmação 2.0 ao 1º envio secretaria';
     } else {
       sub = plural(m.total.n, 'OP', 'OPs') + ' · ' + mi(m.total.vgv);
-      if (m.partes.cancelada.n) sub += ' · mais ' + plural(m.partes.cancelada.n, 'cancelada', 'canceladas') + ' fora do total';
+      if (m.partes.cancelada.n) sub += ' · inclui ' + plural(m.partes.cancelada.n, 'cancelada', 'canceladas');
     }
     $('ano-ops-sub').textContent = sub;
     var tags = $('ano-ops-tags');
