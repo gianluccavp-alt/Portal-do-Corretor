@@ -150,3 +150,10 @@ test('grafico: distrato continua fora mesmo vindo das cotacoes', () => {
     comCanceladas([['OP-4', 'Cancelada']], [{ op: 4 }, { op: 5, contrato: 'Distratado' }]));
   assert.deepEqual(partes(g), {});
 });
+
+test('grafico: parte pequena ganha altura minima sem aumentar a coluna', () => {
+  // abril: 23 mi em vermelho e 0,4 mi em verde, com 4 px por milhao
+  assert.deepEqual(R.alturasDaPilha([0.4, 23], 4, 9), [9, 85]);
+  assert.deepEqual(R.alturasDaPilha([10, 0, 20], 4, 9), [40, 0, 80]);
+  assert.deepEqual(R.alturasDaPilha([0.2, 0.4], 4, 9), [9, 9]);
+});

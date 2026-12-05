@@ -496,13 +496,26 @@ function gravarAba_(dados) {
   var valores = [dados.headers];
   for (var i = 0; i < n; i++) valores.push(converterLinha_(dados.rows[i], dados.types));
 
-  if (sh.getMaxRows() < n + 1) sh.insertRowsAfter(sh.getMaxRows(), n + 1 - sh.getMaxRows());
-  if (sh.getMaxColumns() < c) sh.insertColumnsAfter(sh.getMaxColumns(), c - sh.getMaxColumns());
+  garantirTamanho_(sh, n + 1, c);
 
-  // Em blocos: um setValues com milhares de linhas estoura o tempo do servico Planilhas.
-  for (var ini = 0; ini < valores.length; ini += CONFIG.blocoGravacao) {
-    var bloco = valores.slice(ini, ini + CONFIG.blocoGravacao);
-    sh.getRange(ini + 1, 1, bloco.length, c).setValues(bloco);
+  // Em blocos (um setValues com milhares de linhas estoura o tempo do servico Planilhas), numa aba
+  // de rascunho: se um bloco falhar, a aba de verdade continua inteira com os dados anteriores.
+  var nomeRascunho = '_tmp ' + dados.aba;
+  var sobra = ss.getSheetByName(nomeRascunho);
+  if (sobra) ss.deleteSheet(sobra);
+  var rascunho = ss.insertSheet(nomeRascunho);
+  try {
+    rascunho.hideSheet();
+    garantirTamanho_(rascunho, n + 1, c);
+    for (var ini = 0; ini < valores.length; ini += CONFIG.blocoGravacao) {
+      var bloco = valores.slice(ini, ini + CONFIG.blocoGravacao);
+      rascunho.getRange(ini + 1, 1, bloco.length, c).setValues(bloco);
+    }
+    SpreadsheetApp.flush();
+    // copia pronta em uma chamada so; a aba continua a mesma, sem quebrar formulas que apontam para ela
+    rascunho.getRange(1, 1, n + 1, c).copyTo(sh.getRange(1, 1, n + 1, c), SpreadsheetApp.CopyPasteType.PASTE_VALUES, false);
+  } finally {
+    ss.deleteSheet(rascunho);
   }
 
   var ultima = sh.getLastRow();
@@ -525,6 +538,11 @@ function gravarAba_(dados) {
   sh.setFrozenRows(1);
   sh.getRange(1, 1).setNote('Atualizado em ' + Utilities.formatDate(new Date(), CONFIG.fuso, 'dd/MM/yyyy HH:mm') +
     ' a partir do relatorio do Salesforce. Nao edite estas celulas: a proxima atualizacao sobrescreve.');
+}
+
+function garantirTamanho_(sh, linhas, colunas) {
+  if (sh.getMaxRows() < linhas) sh.insertRowsAfter(sh.getMaxRows(), linhas - sh.getMaxRows());
+  if (sh.getMaxColumns() < colunas) sh.insertColumnsAfter(sh.getMaxColumns(), colunas - sh.getMaxColumns());
 }
 
 function converterLinha_(linha, tipos) {
