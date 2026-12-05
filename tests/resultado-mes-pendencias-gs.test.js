@@ -112,7 +112,7 @@ const abas = (linhas) => [{ cabecalho: CAB, linhas }];
 const grafico = (linhas, cot) => R.graficoAno(abas(linhas), '2026', cot, null, { emps: [], cidades: [], canal: '' }, R.filtroCardVazio());
 
 test('status acentuado ou em maiusculas e reconhecido na pagina e no Web App', () => {
-  const g = grafico([['2026-03-02', 'Proposta Aprovada', 'OP-1 - X', 100, true, '']],
+  const g = grafico([['2026-03-02', 'Proposta Aprovada', 'OP-1 - X', 100, true, '2026-03-02']],
     { cabecalho: ['Oportunidade', 'Status'], linhas: [['OP-1', 'CANCELÁDA']] });
   assert.equal(g.meses[2].partes.cancelada.n, 1);
   const cab = ['Nome da oportunidade', 'Status', 'Cotação facilitada', 'Venda facilitada', 'Regional', 'Imobiliária', 'Data da venda', 'Data Confirmação Venda 2.0'];

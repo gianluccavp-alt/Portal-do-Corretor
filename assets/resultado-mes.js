@@ -575,10 +575,11 @@
 
   /* ---------- grafico do ano por mes (2026-12-04) ----------
      Cada OP cai em uma parte so, nesta ordem: facilitada cancelada (nenhuma
-     cotacao Aprovada e pelo menos uma Cancelada, em qualquer fase) -> facilitada
+     cotacao Aprovada e pelo menos uma Cancelada, em qualquer fase; so aparece se
+     tiver Data Confirmacao 2.0, senao fica fora do grafico) -> facilitada
      convertida (fase comunicada) -> facilitada a comunicar -> comercial. O mes e
-     o da pagina (Confirmacao 2.0, senao Data da venda). Canceladas ficam fora do
-     total; distrato e RTC ficam fora de tudo. */
+     o da pagina (Confirmacao 2.0, senao Data da venda). O total do mes soma as quatro
+     partes (2026-12-05); distrato e RTC ficam fora de tudo. */
   var PARTES = ['comercial', 'convertida', 'acomunicar', 'cancelada'];
   var FASES_COMUNICADAS = ['Contrato comunicado', 'Contrato com pendência comercial', 'Enviado para Aprovação',
     'Repassado', 'Fechado e ganho', 'Em cessão'].map(semAcento);
@@ -670,7 +671,7 @@
       .filter(function (v) { return !v.rtc && noPeriodo(v.mesConta, ano); });
     filtrarGeral(vendas, geral).filter(function (v) { return passaCard(v, card); }).forEach(function (v) {
       var parte = parteDoGrafico(v, cot, caiu);
-      if (!parte) return;
+      if (!parte || (parte === 'cancelada' && !v.conf)) return;
       var m = porMes[v.mesConta];
       if (!m) return; // data invalida na planilha (mes 13, por exemplo)
       v.dias = parte === 'convertida' ? diasEntre(v.conf, v.secretaria) : null;
@@ -678,7 +679,8 @@
       alvo.vgv += v.valor;
       alvo.n++;
       alvo.ops.push(v);
-      if (parte !== 'cancelada') { m.total.vgv += v.valor; m.total.n++; }
+      m.total.vgv += v.valor;
+      m.total.n++;
     });
     meses.forEach(function (m) {
       var dias = m.partes.convertida.ops.filter(function (v) { return v.dias !== null; }).map(function (v) { return v.dias; });

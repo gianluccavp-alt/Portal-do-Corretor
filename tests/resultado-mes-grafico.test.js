@@ -34,7 +34,7 @@ test('grafico: cada parte pela ordem das checagens', () => {
     { op: 3, fac: true, fase: 'Repassado' },
     { op: 4, com: true, fac: true, fase: 'Contrato comunicado' },
     { op: 5, com: true, fac: true, fase: 'Proposta Aprovada' },
-    { op: 6, fac: true, fase: 'Em atendimento' }
+    { op: 6, fac: true, fase: 'Em atendimento', conf: '2026-03-02' }
   ], cot([['OP-6', 'Cancelada'], ['OP-3', 'Aprovada']]));
   assert.deepEqual(partes(g), { 'OP-1': 'comercial', 'OP-2': 'comercial', 'OP-3': 'convertida', 'OP-4': 'convertida', 'OP-5': 'acomunicar', 'OP-6': 'cancelada' });
 });
@@ -61,7 +61,7 @@ test('grafico: sem cotacao ou sem aba nunca e cancelada', () => {
 });
 
 test('grafico: status com acento e maiusculas', () => {
-  const g = grafico([{ op: 1, fac: true }, { op: 2, fac: true }],
+  const g = grafico([{ op: 1, fac: true, conf: '2026-03-02' }, { op: 2, fac: true }],
     cot([['OP-1', ' CANCELADA '], ['OP-2', 'Cancelada'], ['OP-2', 'Aprovado']]));
   assert.deepEqual(partes(g), { 'OP-1': 'cancelada', 'OP-2': 'acomunicar' });
 });
@@ -81,14 +81,14 @@ test('grafico: mes pela confirmacao, senao pela venda, ano inteiro', () => {
   assert.equal(Object.keys(partes(g)).length, 2);
 });
 
-test('grafico: total sem canceladas', () => {
+test('grafico: total soma tambem as canceladas', () => {
   const m = grafico([
     { op: 1, com: true, valor: 300000 },
     { op: 2, fac: true, fase: 'Fechado e ganho', valor: 200000 },
     { op: 3, fac: true, valor: 100000 },
-    { op: 4, fac: true, valor: 50000 }
+    { op: 4, fac: true, valor: 50000, conf: '2026-03-02' }
   ], cot([['OP-4', 'Cancelada']])).meses[2];
-  assert.deepEqual(m.total, { vgv: 600000, n: 3 });
+  assert.deepEqual(m.total, { vgv: 650000, n: 4 });
   assert.deepEqual([m.partes.cancelada.vgv, m.partes.cancelada.n], [50000, 1]);
 });
 
@@ -128,21 +128,31 @@ test('grafico: filtros do topo e do card', () => {
   assert.deepEqual(ops({ card: card({ diretores: ['D1'], gerentes: ['G1'] }) }), ['OP-1']);
 });
 
+test('grafico: cancelada sem Confirmacao 2.0 nao aparece em parte nenhuma', () => {
+  const g = grafico([{ op: 1, fac: true }, { op: 2, com: true }], {
+    ...cot([['OP-1', 'Cancelada']]),
+    canceladas: { cabecalho: CAB, linhas: [linha({ op: 2, com: true }), linha({ op: 3, fase: 'Fechado e perdido' })] }
+  });
+  assert.deepEqual(partes(g), {});
+  assert.deepEqual(g.meses[2].total, { vgv: 0, n: 0 });
+});
+
 // OPs canceladas que os relatorios de vendas nao trazem chegam junto das cotacoes
 const comCanceladas = (pares, lista) => ({ ...cot(pares), canceladas: { cabecalho: CAB, linhas: lista.map(linha) } });
 
-test('grafico: cancelada fora das abas de vendas entra como cancelada, fora do total', () => {
-  const g = grafico([{ op: 1, com: true }], comCanceladas([], [{ op: 2, fase: 'Fechado e perdido', valor: 200000 }]));
+test('grafico: cancelada fora das abas de vendas entra como cancelada e soma no total', () => {
+  const g = grafico([{ op: 1, com: true }], comCanceladas([], [{ op: 2, fase: 'Fechado e perdido', valor: 200000, conf: '2026-03-02' }]));
   assert.deepEqual(partes(g), { 'OP-1': 'comercial', 'OP-2': 'cancelada' });
-  assert.equal(g.meses[2].total.n, 1);
+  assert.deepEqual(g.meses[2].total, { vgv: 300000, n: 2 });
   assert.equal(g.meses[2].partes.cancelada.vgv, 200000);
 });
 
 test('grafico: cancelada que tambem esta nas vendas conta uma vez so', () => {
-  const g = grafico([{ op: 3, com: true }], comCanceladas([['OP-3', 'Cancelada']], [{ op: 3, com: true }]));
+  const g = grafico([{ op: 3, com: true, conf: '2026-03-02' }],
+    comCanceladas([['OP-3', 'Cancelada']], [{ op: 3, com: true, conf: '2026-03-02' }]));
   assert.deepEqual(partes(g), { 'OP-3': 'cancelada' });
   assert.equal(g.meses[2].partes.cancelada.n, 1);
-  assert.equal(g.meses[2].total.n, 0);
+  assert.equal(g.meses[2].total.n, 1);
 });
 
 test('grafico: distrato continua fora mesmo vindo das cotacoes', () => {
