@@ -137,6 +137,15 @@ test('data de criacao do envio D4Sign vem do envio que vale', () => {
   assert.equal(por['OP-3'].d4Criado, '');
 });
 
+test('criacao do envio D4Sign mantem o horario quando ele vem, e vale o mais recente do dia', () => {
+  const abas = [aba([{ op: 1, venda: '2026-12-02', pcv: '2026-12-02' }])];
+  const envios = d4([
+    ['OP-1 - Cliente: A', 'Aguardando Assinaturas', false, '2026-12-02T09:10'],
+    ['OP-1 - Cliente: A', 'Aguardando Assinaturas', false, '2026-12-02T21:58']
+  ]);
+  assert.equal(R.vendasDoMes(abas, '2026-12', envios)[0].d4Criado, '2026-12-02T21:58');
+});
+
 test('sem dados do D4Sign a assinatura fica desconhecida, nao pendente', () => {
   const lista = R.vendasDoMes([aba([{ op: 1, venda: '2026-11-01', boleto: 'Sim' }])], '2026-11');
   assert.equal(lista[0].assinatura, '');

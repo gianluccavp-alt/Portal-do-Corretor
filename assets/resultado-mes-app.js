@@ -1458,6 +1458,7 @@
   }
   function meioSinal(v) { return v.boleto && v.cartao ? 'Boleto/PIX e cartão' : v.boleto ? 'Boleto/PIX' : 'Cartão'; }
   function dma(iso) { return iso ? dm(iso) + '/' + iso.slice(0, 4) : '—'; }
+  function dmaHora(iso) { return dma(iso) + (iso && iso.length > 10 ? ' ' + iso.slice(11, 16) : ''); }
   /* 'yyyy-MM-dd HH:mm' -> '30/11 às 14:20' */
   function quandoTxt(t) {
     var m = String(t).match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/);
@@ -1550,7 +1551,7 @@
       ['Data da venda', dma(v.venda)], ['Data Confirmação 2.0', dma(v.conf)],
       ['Conta no resultado por', v.rtc ? 'Não conta (RTC)' : v.pelaConfirmacao ? 'Confirmação 2.0' : 'Data da venda'],
       ['Era facilitada', v.virouComercial ? 'Sim' : 'Não'],
-      ['Envio D4Sign: criação', dma(v.d4Criado)],
+      ['Envio D4Sign: criação', dmaHora(v.d4Criado)],
       ['Cliente assinou PCV', dma(v.pcv)], ['1º envio à secretaria', dma(v.secretaria)],
       ['Ranking', v.ranking], ['Origem do cliente', v.origem]
     ]);

@@ -205,27 +205,23 @@ var COTACOES_COLUNAS = [
   ['Diretor de vendas', 'Opportunity.Diretor_de_vendas__c', 'string'],
   ['Regional', 'Opportunity.Regional__c', 'string']
 ];
-var COTACOES_FILTRO = "Opportunity.RegionalComercial__c = 'SP INTERIOR'";
+// so os status que a pagina le: rascunho e rejeitada eram 60% das linhas (2026-12-05)
+var COTACOES_FILTRO = "Opportunity.RegionalComercial__c = 'SP INTERIOR' AND Status IN ('Aprovada', 'Cancelada')";
 
-/** Todas as cotacoes, com os campos da OP. Nao gasta a cota de 500 relatorios por hora. */
+/** Cotacoes aprovadas e canceladas, com os campos da OP. Nao gasta a cota de 500 relatorios por hora. */
 function puxarCotacoes_() {
   var campos = [];
   COTACOES_COLUNAS.forEach(function (c) {
     campos.push(c[1]);
     if (c[3]) campos.push(c[3]);
   });
-  var caminho = '/query?q=' + encodeURIComponent('SELECT ' + campos.join(', ') + ' FROM Quote WHERE ' + COTACOES_FILTRO);
-  var registros = [], pagina;
-  do {
-    pagina = sfFetchAll_([{ path: caminho }])[0];
-    Array.prototype.push.apply(registros, pagina.records);
-    // o endereco da proxima pagina vem completo; sfEnviar_ ja prefixa /services/data/vXX
-    caminho = pagina.done ? null : pagina.nextRecordsUrl.replace(/^\/services\/data\/v[\d.]+/, '');
-  } while (caminho);
-  if (registros.length !== pagina.totalSize) {
-    throw new Error('CONTAGEM: cotacoes vieram com ' + registros.length + ' linhas e o Salesforce informa ' + pagina.totalSize + '.');
+  var consulta = consultar_('SELECT ' + campos.join(', ') + ' FROM Quote WHERE ' + COTACOES_FILTRO);
+  var registros = consulta.registros;
+  if (registros.length !== consulta.total) {
+    throw new Error('CONTAGEM: cotacoes vieram com ' + registros.length + ' linhas e o Salesforce informa ' + consulta.total + '.');
   }
   return {
+    enxugar: true,
     headers: COTACOES_COLUNAS.map(function (c) { return c[0]; }),
     types: COTACOES_COLUNAS.map(function (c) { return c[2]; }),
     rows: registros.map(function (reg) {
@@ -235,6 +231,19 @@ function puxarCotacoes_() {
       });
     })
   };
+}
+
+/** Consulta SOQL com todas as paginas. */
+function consultar_(soql) {
+  var caminho = '/query?q=' + encodeURIComponent(soql);
+  var registros = [], pagina;
+  do {
+    pagina = sfFetchAll_([{ path: caminho }])[0];
+    Array.prototype.push.apply(registros, pagina.records);
+    // o endereco da proxima pagina vem completo; sfEnviar_ ja prefixa /services/data/vXX
+    caminho = pagina.done ? null : pagina.nextRecordsUrl.replace(/^\/services\/data\/v[\d.]+/, '');
+  } while (caminho);
+  return { registros: registros, total: pagina.totalSize };
 }
 
 /** 'Opportunity.Imobiliaria__r.Name' -> valor, ou '' se algum trecho for vazio. */
@@ -267,7 +276,44 @@ function puxarRelatorio_(rel) {
   if (linhas.rows.length !== esperado) {
     throw new Error('CONTAGEM: ' + rel.aba + ' veio com ' + linhas.rows.length + ' linhas e o Salesforce informa ' + esperado + '.');
   }
-  return linhas;
+  return rel.d4sign ? horaDosEnvios_(linhas) : linhas;
+}
+
+var D4SIGN_FILTRO = "Oportunidade__r.RegionalComercial__c = 'SP INTERIOR'";
+
+/** O relatorio D4Sign entrega a criacao do envio sem horario e com o dia em UTC (envio de
+    02/12 21:58 vira 03/12). A data e hora vem do proprio registro, como na tela do envio. */
+function horaDosEnvios_(dados) {
+  var iNome = dados.headers.indexOf('Envio D4Sign: Nome de Envio D4Sign');
+  var iCriado = dados.headers.indexOf('Envio D4Sign: Data de criação');
+  // sem essas colunas ou sem a consulta, as vendas nao podem parar: fica o que o relatorio trouxe
+  if (iNome < 0 || iCriado < 0) return dados;
+  var criado = {};
+  var buscar = function (filtro) {
+    consultar_('SELECT Name, CreatedDate FROM EnvioD4Sign__c WHERE ' + filtro).registros.forEach(function (r) { criado[r.Name] = r.CreatedDate; });
+  };
+  try {
+    // so os envios da regional (a empresa tem mais de 150 mil); os poucos de OP de outra
+    // regional vao pelo nome, em lotes curtos por causa do limite de tamanho do endereco
+    buscar(D4SIGN_FILTRO);
+    var faltam = dados.rows.map(function (l) { return String(l[iNome]); })
+      .filter(function (n) { return !criado[n] && /^[\w-]+$/.test(n); });
+    for (var i = 0; i < faltam.length; i += 40) buscar("Name IN ('" + faltam.slice(i, i + 40).join("','") + "')");
+  } catch (e) {
+    Logger.log('Envios D4Sign sem horario: ' + e.message);
+    return dados;
+  }
+  dados.types[iCriado] = 'datetime';
+  dados.rows.forEach(function (l) {
+    var v = criado[l[iNome]];
+    // sem o registro, mantem o dia do relatorio a meia-noite local (new Date('yyyy-MM-dd') seria UTC)
+    if (!v && l[iCriado]) {
+      var p = String(l[iCriado]).split('-');
+      v = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+    }
+    l[iCriado] = v || '';
+  });
+  return dados;
 }
 
 function rodar_(id, meta, detalhes) {
@@ -462,6 +508,10 @@ function gravarAba_(dados) {
   var ultima = sh.getLastRow();
   if (ultima > n + 1) sh.getRange(n + 2, 1, ultima - n - 1, sh.getMaxColumns()).clearContent();
   if (sh.getMaxColumns() > c) sh.getRange(1, c + 1, Math.max(n + 1, ultima), sh.getMaxColumns() - c).clearContent();
+
+  // apaga as linhas vazias do fim (fica ao menos uma abaixo do cabecalho congelado)
+  var manter = Math.max(n + 1, 2);
+  if (dados.enxugar && sh.getMaxRows() > manter) sh.deleteRows(manter + 1, sh.getMaxRows() - manter);
 
   // formatos
   dados.types.forEach(function (tipo, j) {

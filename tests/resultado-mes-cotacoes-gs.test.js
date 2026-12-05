@@ -189,3 +189,30 @@ test('atualizacao pelo botao nao puxa as cotacoes', () => {
   assert.deepEqual(puxadas, esperadas);
   assert.deepEqual(gravadas, esperadas);
 });
+
+// A pagina so le Aprovada e Cancelada: rascunho e rejeitada eram 60% da aba.
+test('a consulta traz so cotacoes aprovadas e canceladas, e a aba e enxugada', () => {
+  const ctx = contexto();
+  let caminho = '';
+  ctx.sfFetchAll_ = ([p]) => { caminho = p.path; return [{ totalSize: 1, done: true, records: [registro(1)] }]; };
+  const d = ctx.puxarCotacoes_();
+  assert.match(decodeURIComponent(caminho), /AND Status IN \('Aprovada', 'Cancelada'\)/);
+  assert.equal(d.enxugar, true);
+});
+
+// Limpar o conteudo nao basta: as milhares de linhas vazias continuariam na aba.
+test('aba enxugada apaga as linhas que sobram; as outras nao', () => {
+  const ctx = contexto();
+  const apagadas = [];
+  const faixa = () => ({ setValues() {}, clearContent() {}, setNumberFormat() { return this; },
+    setFontWeight() { return this; }, setBackground() { return this; }, setFontColor() { return this; }, setNote() { return this; } });
+  const sh = { getMaxRows: () => 16209, getMaxColumns: () => 1, getLastRow: () => 16209, getRange: faixa,
+    insertRowsAfter() {}, insertColumnsAfter() {}, setFrozenRows() {}, deleteRows: (de, n) => apagadas.push([de, n]) };
+  ctx.SpreadsheetApp = { openById: () => ({ getSheetByName: () => sh }) };
+  ctx.Utilities = { formatDate: () => '' };
+  const dados = { aba: 'X', headers: ['Status'], types: ['string'], rows: [['Aprovada'], ['Cancelada']] };
+  ctx.gravarAba_(dados);
+  assert.deepEqual(apagadas, []);
+  ctx.gravarAba_({ ...dados, enxugar: true });
+  assert.deepEqual(apagadas, [[4, 16206]]);
+});
