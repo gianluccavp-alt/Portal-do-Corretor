@@ -172,7 +172,9 @@ test('house, canal imob e cidade', () => {
   assert.equal(R.canalDe('DIRECIONAL VENDAS SPI – EQUIPE OTAVIO'), 'house');
   assert.equal(R.canalDe('RIVA VENDAS SPI – EQUIPE X'), 'house');
   assert.equal(R.canalDe('SPI - CANAL IMOB PJ - VITOR'), 'canal');
-  assert.equal(R.canalDe('DDS SPI - KAREN'), '');
+  assert.equal(R.canalDe('DDS SPI - KAREN'), 'house');
+  assert.equal(R.canalDe('Dds SPI - Karen Guireli'), 'house');
+  assert.equal(R.canalDe('OUTRA IMOBILIARIA'), '');
   assert.equal(R.cidadeDe('Village Gaia'), 'Ribeirão Preto');
   assert.equal(R.cidadeDe('Casa Prado Residencial Riva'), 'Campinas');
   assert.equal(R.cidadeDe('Conquista Vila da Mata'), 'Sorocaba');
