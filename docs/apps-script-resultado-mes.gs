@@ -4,9 +4,9 @@
    Backend da pagina /resultado-mes do Portal do Corretor.
    Fica no MESMO projeto do script que copia os relatorios do Salesforce
    (docs/apps-script-vendas-salesforce.gs) e usa o CONFIG de la.
-   Le as abas "VENDAS SPI XIMENES" e "VENDAS SPI 2.0 XIMENES" e devolve so
+   Le as abas "VENDAS REGIONAL" e "VENDAS REGIONAL 2.0" (SPC, SPI e RJ) e devolve so
    as linhas do mes pedido, mais os envios D4Sign dessas OPs (aba "Envios D4Sign")
-   e as cotacoes delas (aba "Cotações SPI"). A senha e conferida AQUI, no servidor: sem ela
+   e as cotacoes delas (aba "Cotações"). A senha e conferida AQUI, no servidor: sem ela
    nenhum dado sai da planilha.
    Tambem grava as marcacoes do comercial ("ato pago, nao vinculado" e RTC)
    na aba "Marcacoes", criada sozinha na primeira marcacao. Nao apague a aba:
@@ -358,7 +358,8 @@ function resCanceladas_(valores, periodo) {
     if (o.aprovada || !o.facilitada) return;
     var b = o.linha;
     var imob = String(b[i['Imobiliária']] || '').trim();
-    if (String(b[i.Regional]).trim() !== 'SP' || !imob || imob === '--') return;
+    var regional = String(b[i.Regional]).trim();
+    if ((regional !== 'SP' && regional !== 'RJ') || !imob || imob === '--') return;
     if (/taxa|comap/i.test(String(b[i['Nome da oportunidade']]))) return;
     var mes = resMesDe_(b[i['Data Confirmação Venda 2.0']]) || resMesDe_(b[i['Data da venda']]);
     if (mes && resNoPeriodo_(mes, periodo)) saida.linhas.push(b.map(resCelula_));

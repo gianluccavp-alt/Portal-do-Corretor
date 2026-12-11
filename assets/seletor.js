@@ -6,6 +6,8 @@
    "multiple" vira escolha multipla com caixas de marcar.
    Depois de trocar opcoes ou valor por codigo, chame .atualizar().
    Texto das opcoes entra sempre por textContent.
+   <optgroup label="..."> vira um titulo na lista, nao clicavel; sem label,
+   vira so um fio separando o grupo.
    ============================================================ */
 (function (raiz) {
   'use strict';
@@ -87,15 +89,27 @@
       botao.title = multi ? marcadas().map(function (o) { return o.textContent; }).join(', ') : valor.textContent;
     }
     function itens() {
-      return Array.prototype.filter.call(lista.children, function (i) { return !i.hidden; });
+      return Array.prototype.filter.call(lista.children, function (i) { return !i.hidden && i.classList.contains('sel-item'); });
     }
+    function linhas() { return Array.prototype.filter.call(lista.children, function (i) { return i.classList.contains('sel-item'); }); }
     function montarLista() {
       /* quem ouve o change pode refazer as opcoes: mantem rolagem e foco */
       var rolagem = lista.scrollTop;
       var focado = Array.prototype.indexOf.call(lista.children, document.activeElement);
       var chave = focado >= 0 ? lista.children[focado].dataset.v : null;
       lista.textContent = '';
+      var grupo = null;
       Array.prototype.forEach.call(select.options, function (o, i) {
+        var g = o.parentNode.tagName === 'OPTGROUP' ? o.parentNode : null;
+        if (g !== grupo) {
+          grupo = g;
+          if (g) {
+            /* grupo sem label ganha um divisor vazio: fecha a contagem do grupo anterior */
+            var tit = el('div', g.label ? 'sel-grupo' : 'sel-grupo sel-sem-titulo', g.label || '');
+            tit.setAttribute('role', 'presentation');
+            lista.appendChild(tit);
+          }
+        }
         var item = el('div', 'sel-item');
         item.setAttribute('role', 'option');
         item.setAttribute('aria-selected', o.selected ? 'true' : 'false');
@@ -117,13 +131,22 @@
     }
     function filtrar() {
       var q = semAcento(busca.value.trim());
-      Array.prototype.forEach.call(lista.children, function (i) {
+      linhas().forEach(function (i) {
         i.hidden = !!q && semAcento(i.textContent).indexOf(q) < 0;
       });
+      /* titulo cujo grupo ficou sem itens visiveis some junto */
+      var titulo = null, temItem = false;
+      Array.prototype.forEach.call(lista.children, function (i) {
+        if (i.classList.contains('sel-grupo')) {
+          if (titulo) titulo.hidden = !temItem;
+          titulo = i; temItem = false;
+        } else if (!i.hidden) temItem = true;
+      });
+      if (titulo) titulo.hidden = !temItem;
       nada.hidden = itens().length > 0;
     }
     function sincronizarMarcas() {
-      Array.prototype.forEach.call(lista.children, function (i) {
+      linhas().forEach(function (i) {
         i.setAttribute('aria-selected', select.options[i.dataset.i].selected ? 'true' : 'false');
       });
       limpar.disabled = !marcadas().length;
@@ -157,7 +180,7 @@
       painel.classList.remove('a-direita');
       if (painel.getBoundingClientRect().right > document.documentElement.clientWidth - 8) painel.classList.add('a-direita');
       aberto = controle;
-      var atual = lista.querySelector('[aria-selected="true"]') || lista.firstElementChild;
+      var atual = lista.querySelector('[aria-selected="true"]') || lista.querySelector('.sel-item');
       if (!busca.hidden) busca.focus();
       else if (atual) atual.focus();
     }

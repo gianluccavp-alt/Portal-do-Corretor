@@ -50,13 +50,15 @@ test('cache: pedaco que sumiu faz ler a planilha de novo', () => {
 // planilha de mentira: so o que gravarAba_ usa
 function planilhaFalsa(falharNoBloco) {
   const abas = {};
-  let blocos = 0;
+  let blocos = 0, criadas = 0;
   function aba(nome) {
     const sh = {
-      nome, celulas: [],
+      nome, celulas: [], oculta: false,
+      setName(novo) { delete abas[sh.nome]; sh.nome = novo; abas[novo] = sh; return sh; },
+      hideSheet() { sh.oculta = true; }, showSheet() { sh.oculta = false; },
       getMaxRows: () => Math.max(sh.celulas.length, 1000), getMaxColumns: () => 5,
       getLastRow: () => sh.celulas.length,
-      insertRowsAfter() {}, insertColumnsAfter() {}, deleteRows() {}, setFrozenRows() {}, hideSheet() {},
+      insertRowsAfter() {}, insertColumnsAfter() {}, deleteRows() {}, setFrozenRows() {},
       getRange(l, c, n = 1, m = 1) {
         const r = {
           setValues(v) {
@@ -75,10 +77,10 @@ function planilhaFalsa(falharNoBloco) {
   }
   const ss = {
     getSheetByName: (n) => abas[n] || null,
-    insertSheet: (n) => (abas[n] = aba(n)),
+    insertSheet: (n) => { criadas++; return (abas[n] = aba(n)); },
     deleteSheet: (sh) => { delete abas[sh.nome]; }
   };
-  return { ss, abas, zerar: () => { blocos = 0; } };
+  return { ss, abas, zerar: () => { blocos = 0; }, criadas: () => criadas };
 }
 function gravador(p) {
   const ctx = contexto({
@@ -97,14 +99,49 @@ test('gravacao: falha no meio nao mistura dados novos com os antigos', () => {
   assert.deepEqual(sh.celulas, [['A'], ['antigo1'], ['antigo2']]);
 });
 
-test('gravacao: troca o conteudo inteiro, mantem a aba e apaga o rascunho', () => {
+/* aba de 46 mil linhas (regional inteira): copiar o rascunho inteiro ou recriar o rascunho
+   a cada carga estoura o tempo do Planilhas (2026-12-11). O rascunho fica guardado e troca
+   de nome com a aba de verdade. */
+test('gravacao: troca de nome com o rascunho; a aba Vendas fica so com o conteudo novo', () => {
   const p = planilhaFalsa(0);
   const sh = p.ss.insertSheet('Vendas');
   sh.celulas = [['A'], ['antigo1'], ['antigo2'], ['antigo3']];
   gravador(p)(2);
-  assert.equal(p.abas.Vendas, sh);
-  assert.deepEqual(JSON.parse(JSON.stringify(sh.celulas)), [['A'], ['novo0'], ['novo1']]);
+  assert.deepEqual(JSON.parse(JSON.stringify(p.abas.Vendas.celulas)), [['A'], ['novo0'], ['novo1']]);
+  assert.equal(p.abas.Vendas.oculta, false);
+  assert.equal(p.abas['_tmp Vendas'], sh);
+  assert.equal(sh.oculta, true);
+  assert.deepEqual(Object.keys(p.abas).sort(), ['Vendas', '_tmp Vendas']);
+});
+
+test('gravacao: rascunho guardado e reaproveitado, sem criar aba nova', () => {
+  const p = planilhaFalsa(0);
+  p.ss.insertSheet('Vendas');
+  const grava = gravador(p);
+  grava(3);
+  const criadas = p.criadas();
+  grava(1);
+  grava(2);
+  assert.equal(p.criadas(), criadas);
+  assert.deepEqual(JSON.parse(JSON.stringify(p.abas.Vendas.celulas)), [['A'], ['novo0'], ['novo1']]);
+});
+
+test('gravacao: primeira carga sem a aba vira a aba Vendas', () => {
+  const p = planilhaFalsa(0);
+  gravador(p)(1);
+  assert.deepEqual(JSON.parse(JSON.stringify(p.abas.Vendas.celulas)), [['A'], ['novo0']]);
   assert.deepEqual(Object.keys(p.abas), ['Vendas']);
+});
+
+test('aba crescendo 45 mil linhas ganha as linhas em partes de ate 10 mil', () => {
+  const ctx = contexto();
+  const inseridas = [];
+  let max = 1000;
+  const sh = { getMaxRows: () => max, getMaxColumns: () => 30,
+    insertRowsAfter: (depois, n) => { inseridas.push(n); max += n; }, insertColumnsAfter() {} };
+  ctx.garantirTamanho_(sh, 46510, 23);
+  assert.ok(inseridas.every((n) => n <= 10000), JSON.stringify(inseridas));
+  assert.equal(max, 46510);
 });
 
 const CAB = ['Data da venda', 'Fase', 'Nome da oportunidade', 'Valor Real de Venda', 'Venda facilitada', 'Data Confirmação Venda 2.0'];
@@ -118,6 +155,13 @@ test('status acentuado ou em maiusculas e reconhecido na pagina e no Web App', (
   const cab = ['Nome da oportunidade', 'Status', 'Cotação facilitada', 'Venda facilitada', 'Regional', 'Imobiliária', 'Data da venda', 'Data Confirmação Venda 2.0'];
   const r = contexto().resCanceladas_([cab, ['OP-1 - X', 'Cancelàda', false, true, 'SP', 'Equipe A', '2026-03-02', '']], '2026');
   assert.equal(r.linhas.length, 1);
+});
+
+test('facilitada cancelada do RJ entra no grafico; outra regional nao', () => {
+  const cab = ['Nome da oportunidade', 'Status', 'Cotação facilitada', 'Venda facilitada', 'Regional', 'Imobiliária', 'Data da venda', 'Data Confirmação Venda 2.0'];
+  const linha = (op, reg) => [op + ' - X', 'Cancelada', true, false, reg, 'Equipe A', '2026-03-02', ''];
+  const r = contexto().resCanceladas_([cab, linha('OP-1', 'RJ'), linha('OP-2', 'SP'), linha('OP-3', 'MG')], '2026');
+  assert.deepEqual(JSON.parse(JSON.stringify(r.linhas.map((l) => l[0]))), ['OP-1 - X', 'OP-2 - X']);
 });
 
 test('data invalida deixa a venda fora do grafico, sem quebrar', () => {

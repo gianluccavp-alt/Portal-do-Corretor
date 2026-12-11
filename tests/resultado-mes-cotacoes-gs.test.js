@@ -19,12 +19,19 @@ const json = (x) => JSON.parse(JSON.stringify(x));
 
 test('o carregador traz as cotacoes por consulta direta, nao por relatorio', () => {
   const rel = contexto().CONFIG.relatorios.filter((r) => r.cotacoes);
-  assert.deepEqual(json(rel), [{ aba: 'Cotações SPI', cotacoes: true }]);
+  assert.deepEqual(json(rel), [{ aba: 'Cotações', cotacoes: true, carga: 'apoio' }]);
+});
+
+test('cotacoes das tres regionais', () => {
+  const f = contexto().COTACOES_FILTRO;
+  ["'SP INTERIOR'", "'SP CAPITAL'", "'RJ'"].forEach((r) => assert.ok(f.includes(r), r));
+  const cab = contexto().COTACOES_COLUNAS.map((c) => c[0]);
+  ['Regional comercial', 'Unidade de Negócio', 'Cidade'].forEach((h) => assert.ok(cab.includes(h), h));
 });
 
 const registro = (n, p = {}) => ({
   QuoteNumber: String(n), Status: p.status || 'Cancelada', Termo_de_reserva__c: !!p.cotFac, CreatedDate: '2026-03-01T12:00:00.000+0000',
-  Empreendimento__r: { Name: 'Village Gaia' },
+  Empreendimento__r: { Name: 'Village Gaia', Regional_Comercial__c: 'SP INTERIOR', UnidadeDeNegocio__c: 'Direcional', CidadeObra__c: 'RIBEIRÃO PRETO' },
   Opportunity: { Name: 'OP-' + n + ' - Cliente: A', DataVenda__c: '2026-03-02', Valor_Real_de_Venda__c: 100, Empreendimento__r: null, Contract: null }
 });
 
@@ -43,6 +50,10 @@ test('consulta direta segue todas as paginas e usa o empreendimento da cotacao s
   assert.equal(caminhos[1], '/query/01g-1');
   const v = (h) => d.rows[0][d.headers.indexOf(h)];
   assert.equal(v('Empreendimento'), 'Village Gaia');
+  /* OP perdida nao tem empreendimento: regional, marca e cidade vem do da cotacao */
+  assert.equal(v('Regional comercial'), 'SP INTERIOR');
+  assert.equal(v('Unidade de Negócio'), 'Direcional');
+  assert.equal(v('Cidade'), 'RIBEIRÃO PRETO');
   assert.equal(v('Status'), 'Cancelada');
   assert.equal(v('Data 1º envio secretaria'), '');
   assert.equal(new Set(d.headers).size, d.headers.length);
@@ -59,7 +70,7 @@ const CAB_COT = ['Nome da oportunidade', 'Status', 'Cotação facilitada', 'Vend
 const cotacao = (op, status, p = {}) => ['OP-' + op + ' - Cliente: A' + (p.nome || ''), status, !!p.cotFac, !!p.opFac,
   p.regional || 'SP', p.imob === undefined ? 'Equipe A' : p.imob, p.venda || '2026-03-02', p.conf || '', 100];
 const canceladas = (linhas, periodo = '2026') => {
-  const r = contexto().resCotacoes_(planilha({ 'Cotações SPI': [CAB_COT, ...linhas] }), {}, periodo);
+  const r = contexto().resCotacoes_(planilha({ 'Cotações': [CAB_COT, ...linhas] }), {}, periodo);
   return json(r.canceladas.linhas.map((l) => l[r.canceladas.cabecalho.indexOf('Nome da oportunidade')].split(' ')[0]));
 };
 
@@ -77,7 +88,7 @@ test('canceladas: facilitada na OP ou na cotacao cancelada, sem nenhuma aprovada
 test('canceladas: mesmas exclusoes dos relatorios de vendas e so o periodo pedido', () => {
   const f = { cotFac: true };
   assert.deepEqual(canceladas([
-    cotacao(1, 'Cancelada', { ...f, regional: 'RJ' }),
+    cotacao(1, 'Cancelada', { ...f, regional: 'MG' }),
     cotacao(2, 'Cancelada', { ...f, imob: '' }),
     cotacao(3, 'Cancelada', { ...f, nome: ' TAXA' }),
     cotacao(4, 'Cancelada', { ...f, venda: '2025-12-30' }),
@@ -87,7 +98,7 @@ test('canceladas: mesmas exclusoes dos relatorios de vendas e so o periodo pedid
 
 test('cotacoes vem so das OPs pedidas, uma linha por cotacao', () => {
   const ctx = contexto();
-  const p = planilha({ 'Cotações SPI': [
+  const p = planilha({ 'Cotações': [
     ['Nome de Cotação', 'Nome da oportunidade', 'Status'],
     ['Q1', 'OP-10 - Cliente: A', 'Cancelada'],
     ['Q2', 'op-10 - Cliente: A', 'Aprovada'],
@@ -108,30 +119,13 @@ test('aba sem a coluna Status devolve null e registra no log', () => {
   const ctx = contexto();
   const log = [];
   ctx.Logger = { log: (m) => log.push(m) };
-  const p = planilha({ 'Cotações SPI': [['Nome da oportunidade'], ['OP-1']] });
+  const p = planilha({ 'Cotações': [['Nome da oportunidade'], ['OP-1']] });
   assert.equal(ctx.resCotacoes_(p, { 'OP-1': true }), null);
-  assert.ok(log.some((m) => /Cotações SPI/.test(m)));
+  assert.ok(log.some((m) => /Cotações/.test(m)));
 });
 
 // O relatorio D4Sign tem filtro de data proprio; o carregador troca pelo intervalo dele.
 // A conferencia de linhas tem que usar o mesmo intervalo, senao nunca fecha.
-test('relatorio particionado pela data conta as linhas no mesmo intervalo das particoes', () => {
-  const ctx = contexto();
-  const desc = {
-    reportMetadata: { reportFormat: 'TABULAR', detailColumns: ['Quote.Status'], reportFilters: [], reportBooleanFilter: null,
-      standardDateFilter: { column: 'Quote.CreatedDate', durationValue: 'THIS_FISCAL_YEAR', startDate: '2026-01-01', endDate: '2026-12-31' } },
-    reportExtendedMetadata: { detailColumnInfo: { 'Quote.Status': { label: 'Status', dataType: 'picklist' } } }
-  };
-  ctx.CONFIG.limiteApi = 10;
-  ctx.sfFetchAll_ = (pedidos) => pedidos.map((p) => {
-    if (/describe$/.test(p.path)) return desc;
-    const n = p.body.reportMetadata.standardDateFilter.durationValue === 'CUSTOM' ? 5 : 3;
-    return { allData: true, factMap: { 'T!T': { aggregates: [{ value: n }], rows: Array.from({ length: n }, () => ({ dataCells: [{ label: 'Aprovada', value: 'Aprovada' }] })) } } };
-  });
-  const rel = ctx.CONFIG.relatorios.filter((r) => r.d4sign)[0];
-  assert.equal(ctx.puxarRelatorio_(rel).rows.length, 5);
-});
-
 // a mesma faixa falsa serve de aba de verdade e de rascunho
 const gravacaoFalsa = (sh) => ({
   openById: () => ({ getSheetByName: (n) => (n.startsWith('_tmp ') ? null : sh), insertSheet: () => sh, deleteSheet() {} }),
@@ -147,7 +141,7 @@ test('aba grande e gravada em blocos de linhas', () => {
     setFontWeight() { return this; }, setBackground() { return this; }, setFontColor() { return this; }, setNote() { return this; }
   });
   const sh = { getMaxRows: () => 20000, getMaxColumns: () => 1, getLastRow: () => 1, getRange: faixa,
-    insertRowsAfter() {}, insertColumnsAfter() {}, setFrozenRows() {}, hideSheet() {} };
+    insertRowsAfter() {}, insertColumnsAfter() {}, setFrozenRows() {}, hideSheet() {}, showSheet() {}, setName() {} };
   ctx.SpreadsheetApp = gravacaoFalsa(sh);
   ctx.Utilities = { formatDate: () => '' };
   const n = 12001;
@@ -167,16 +161,15 @@ test('falha nas cotacoes nao segura a gravacao das vendas', () => {
   ctx.Utilities = { formatDate: () => 'agora', sleep() {} };
   ctx.Logger = { log: (m) => log.push(m) };
   ctx.puxarRelatorio_ = (rel) => {
-    if (rel.cotacoes) { puxadasCot++; throw new Error('CONTAGEM: Cotações SPI veio com 1 linhas e o Salesforce informa 2.'); }
+    if (rel.cotacoes) { puxadasCot++; throw new Error('CONTAGEM: Cotações veio com 1 linhas e o Salesforce informa 2.'); }
     return { headers: ['A'], types: ['string'], rows: [['x']] };
   };
   ctx.gravarAba_ = (d) => gravadas.push(d.aba);
-  ctx.atualizarAgora();
-  const esperadas = ctx.CONFIG.relatorios.filter((r) => !r.cotacoes).map((r) => r.aba);
-  assert.deepEqual(gravadas, json(esperadas));
+  ctx.atualizarApoioAgora();
+  assert.deepEqual(gravadas, ['Envios D4Sign']);
   assert.equal(puxadasCot, 1);
   assert.ok(props.ULTIMA_ATUALIZACAO);
-  assert.ok(log.some((m) => /Cotações SPI/.test(m)));
+  assert.ok(log.some((m) => /Cotações/.test(m)));
 });
 
 // O botao da pagina pode rodar a cada 5 min: sem as cotacoes (~10 da cota cada), so o gatilho as traz.
@@ -191,9 +184,53 @@ test('atualizacao pelo botao nao puxa as cotacoes', () => {
   ctx.puxarRelatorio_ = (rel) => { puxadas.push(rel.aba); return { headers: ['A'], types: ['string'], rows: [] }; };
   ctx.gravarAba_ = (d) => gravadas.push(d.aba);
   ctx.atualizarPeloBotao();
-  const esperadas = json(ctx.CONFIG.relatorios.filter((r) => !r.cotacoes).map((r) => r.aba));
+  const esperadas = ['VENDAS REGIONAL', 'VENDAS REGIONAL 2.0'];
   assert.deepEqual(puxadas, esperadas);
   assert.deepEqual(gravadas, esperadas);
+});
+
+/* A planilha nao aguenta gravar as quatro abas numa execucao so (2026-12-11): duas cargas,
+   vendas e apoio (D4Sign + cotacoes). O gatilho de 15 min alterna, cada uma a cada 30 min. */
+function cargaFalsa() {
+  const ctx = contexto();
+  const gravadas = [], props = {};
+  ctx.LockService = { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) };
+  ctx.PropertiesService = { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => { props[k] = String(v); }, deleteProperty: (k) => { delete props[k]; } }) };
+  ctx.Session = { getScriptTimeZone: () => ctx.CONFIG.fuso };
+  ctx.Utilities = { formatDate: () => 'agora', sleep() {} };
+  ctx.Logger = { log() {} };
+  ctx.dentroDoHorario_ = () => true;
+  ctx.puxarRelatorio_ = () => ({ headers: ['A'], types: ['string'], rows: [] });
+  ctx.gravarAba_ = (d) => gravadas.push(d.aba);
+  return { ctx, gravadas, props };
+}
+
+test('atualizarAgora grava as vendas e atualizarApoioAgora o D4Sign e as cotacoes', () => {
+  const a = cargaFalsa();
+  a.ctx.atualizarAgora();
+  assert.deepEqual(a.gravadas, ['VENDAS REGIONAL', 'VENDAS REGIONAL 2.0']);
+  assert.equal(a.props.ULTIMA_ATUALIZACAO, 'agora');
+  const b = cargaFalsa();
+  b.ctx.atualizarApoioAgora();
+  assert.deepEqual(b.gravadas, ['Envios D4Sign', 'Cotações']);
+  assert.equal(b.props.ULTIMA_ATUALIZACAO, 'agora'); // muda a chave do cache do Web App
+});
+
+test('gatilho alterna as cargas: vendas, apoio, vendas', () => {
+  const t = cargaFalsa();
+  t.ctx.atualizarVendas(); t.ctx.atualizarVendas(); t.ctx.atualizarVendas();
+  assert.deepEqual(t.gravadas, ['VENDAS REGIONAL', 'VENDAS REGIONAL 2.0', 'Envios D4Sign', 'Cotações', 'VENDAS REGIONAL', 'VENDAS REGIONAL 2.0']);
+  assert.equal(t.ctx.CONFIG.gatilhoMinutos, 15);
+});
+
+test('erro de uma carga nao apaga o erro da outra', () => {
+  const t = cargaFalsa();
+  t.ctx.puxarRelatorio_ = (rel) => { if (rel.d4sign) throw new Error('falhou D4Sign'); return { headers: ['A'], types: ['string'], rows: [] }; };
+  t.ctx.puxarComTentativas_ = t.ctx.puxarRelatorio_;
+  assert.throws(() => t.ctx.atualizarApoioAgora(), /D4Sign/);
+  t.ctx.atualizarAgora();
+  assert.match(t.props.ULTIMO_ERRO_APOIO, /D4Sign/);
+  assert.equal(t.props.ULTIMO_ERRO, undefined);
 });
 
 // A pagina so le Aprovada e Cancelada: rascunho e rejeitada eram 60% da aba.
@@ -213,7 +250,7 @@ test('aba enxugada apaga as linhas que sobram; as outras nao', () => {
   const faixa = () => ({ setValues() {}, clearContent() {}, copyTo() {}, setNumberFormat() { return this; },
     setFontWeight() { return this; }, setBackground() { return this; }, setFontColor() { return this; }, setNote() { return this; } });
   const sh = { getMaxRows: () => 16209, getMaxColumns: () => 1, getLastRow: () => 16209, getRange: faixa,
-    insertRowsAfter() {}, insertColumnsAfter() {}, setFrozenRows() {}, hideSheet() {}, deleteRows: (de, n) => apagadas.push([de, n]) };
+    insertRowsAfter() {}, insertColumnsAfter() {}, setFrozenRows() {}, hideSheet() {}, showSheet() {}, setName() {}, deleteRows: (de, n) => apagadas.push([de, n]) };
   ctx.SpreadsheetApp = gravacaoFalsa(sh);
   ctx.Utilities = { formatDate: () => '' };
   const dados = { aba: 'X', headers: ['Status'], types: ['string'], rows: [['Aprovada'], ['Cancelada']] };

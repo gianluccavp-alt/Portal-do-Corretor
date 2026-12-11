@@ -1,8 +1,8 @@
 /* ============================================================
    RESULTADO DO MES - regras de negocio (sem DOM)
    ------------------------------------------------------------
-   Cruza as abas VENDAS SPI XIMENES (historico) e VENDAS SPI 2.0
-   XIMENES (confirmadas do mes) e monta os numeros da pagina
+   Cruza as abas VENDAS REGIONAL (historico) e VENDAS REGIONAL 2.0
+   (confirmadas do ano) e monta os numeros da pagina
    /resultado-mes. Regras combinadas com o comercial em 2026-11-24:
    - Mes da venda: com Data Confirmacao 2.0 -> mes dela;
      sem ela -> mes da Data da venda.
@@ -33,12 +33,19 @@
      boleto/PIX ou cartao; ai vale a tag normal "Pago".
    - RTC (venda refeita, ja contou no passado): aparece so na lista de OPs;
      fica fora de todos os numeros e das pendencias.
-   - Cidade vem do empreendimento (o relatorio nao traz cidade).
+   - Cidade vem do cadastro do empreendimento (coluna "Cidade"), com as
+     excecoes do comercial em CIDADES_EXCECAO (2026-12-11).
    Regras de 2026-12-01:
    - Ranking por corretor: mesma regra do de imobiliarias (maior VGV). A
      equipe mostrada e aquela em que o corretor mais vendeu no periodo.
    - Gerente regional vem da coluna "Gerente regional" dos relatorios e
      Diretor de vendas, da coluna "Diretor de vendas".
+   Regras de 2026-12-11 (regional comercial inteira: SPC, SPI e RJ):
+   - Regional comercial = regional do empreendimento + Unidade de Negocio do
+     empreendimento (Direcional ou Riva): 'SPC-Riva' etc. Sem um dos dois, a venda
+     so aparece com o filtro vazio.
+   - House = equipes "VENDAS SPI/SPC/RJ" (Direcional e Riva) e "DDS SPI/SPC/RJ";
+     Canal Imob = "CANAL IMOB" (inclui RJGC).
    Funciona no navegador (window.ResultadoMes) e no Node (testes).
    ============================================================ */
 (function (raiz) {
@@ -65,7 +72,10 @@
     contrato: 'Oportunidade: Status Contrato',
     secretaria: 'Data 1º envio secretaria',
     gerente: 'Gerente regional',
-    diretor: 'Diretor de vendas'
+    diretor: 'Diretor de vendas',
+    regional: 'Regional comercial',
+    marca: 'Unidade de Negócio',
+    cidade: 'Cidade'
   };
 
   var D4_INICIO = '2025-09-18';
@@ -77,64 +87,26 @@
     criado: 'Envio D4Sign: Data de criação'
   };
 
-  var CIDADES = {
-    'Alta Vista Mangará': 'Campinas',
-    'Cores da Mata Mangará': 'Campinas',
-    'Parque Alto Mangará': 'Campinas',
-    'Casa Prado Residencial Riva': 'Campinas',
-    'Seleto Amoreiras': 'Campinas',
-    'Village Park': 'Ribeirão Preto',
-    'Village Gaia': 'Ribeirão Preto',
-    'Reserva Direcional Jardim Botânico': 'Ribeirão Preto',
-    'Direcional Conquista Clube Ipiranga': 'Ribeirão Preto',
+  /* Cidade vem do cadastro do empreendimento (coluna "Cidade"). Excecoes do comercial
+     (2026-11-27): o cadastro esta errado na BNDU V (diz Belo Horizonte) e o comercial
+     mantem a Reserva Antonieta em Campinas (o cadastro diz Limeira). */
+  var CIDADES_EXCECAO = {
     'Compra e Venda de Bens Imóveis V - BNDU SPI': 'Ribeirão Preto',
-    'Conquista Vila da Mata': 'Sorocaba',
-    /* informadas pelo comercial em 2026-11-27. O cadastro do Salesforce esta
-       errado na BNDU V (diz Belo Horizonte) e o comercial manteve a Reserva
-       Antonieta em Campinas (o cadastro diz Limeira) */
-    'Compra e Venda de Bens Imóveis III - SP': 'Campinas',
-    'Conquista Nature': 'Campinas',
-    'Reserva Antonieta': 'Campinas',
-    'Conquista Macaúba': 'Ribeirão Preto',
-    'Conquista Horizonte': 'Ribeirão Preto',
-    'Dream Santo Antônio - Módulo 1': 'São Carlos',
-    'Dream Santo Antônio - Módulo 2': 'São Carlos',
-    'Dream Santo Antônio - Módulo 3': 'São Carlos',
-    'Dream Santo Antônio - Lotes': 'São Carlos',
-    'Residencial Parque das Flores': 'Piracicaba',
-    'Parque das Cerejeiras - Condomínio 4 - Mod. 3': 'Bragança Paulista',
-    /* cadastro do Salesforce (Empreendimento: Cidade), lido em 2026-11-27 */
-    'Alentejo Residencial': 'Campinas',
-    'Algarve Residencial': 'Campinas',
-    'Arbo Condomínio Parque': 'Campinas',
-    'Hotel Go Inn Campinas': 'Campinas',
-    'Reserva Amoreiras': 'Campinas',
-    'Reserva Family': 'Campinas',
-    'Reservatto Mansões Santo Antônio': 'Campinas',
-    'Rise Parque Prado': 'Campinas',
-    'Solaris Condomínio Parque': 'Campinas',
-    'Vert Condomínio Parque': 'Campinas',
-    'Village Novus': 'Ribeirão Preto',
-    'Village Novus II': 'Ribeirão Preto',
-    'Conquista Araraquara': 'Araraquara',
-    'Conquista Vila Acqua': 'Sorocaba',
-    'Conquista Vila do Sol': 'Sorocaba',
-    'Reserva Gran Village Ibiti': 'Sorocaba',
-    'Conquista Votorantim - 1ª Etapa': 'Votorantim',
-    'Conquista Votorantim - 2ª Etapa': 'Votorantim',
-    'Conquista Votorantim - 3ª Etapa': 'Votorantim',
-    'Conquista Vila Sônia': 'Piracicaba',
-    'Viva Vida Jequitibás': 'Piracicaba',
-    'Viva Vida Paineiras': 'Piracicaba',
-    'Conquista Parque Hipólito': 'Limeira',
-    'Reserva do Alto': 'Valinhos',
-    'Parque das Cerejeiras - Condomínio 1 - Mod. 4': 'Bragança Paulista',
-    'Parque das Cerejeiras - Condomínio 2 - Mod. 5': 'Bragança Paulista',
-    /* o relatorio traz este nome com o acento quebrado */
-    'Parque das Cerejeiras - CondomÃ\u00adnio 2 - Mod. 5': 'Bragança Paulista',
-    'Parque das Cerejeiras - Condomínio 3 - Mod. 2': 'Bragança Paulista',
-    'Parque das Cerejeiras - Condomínio 5 - Mod. 1': 'Bragança Paulista'
+    'Reserva Antonieta': 'Campinas'
   };
+
+  /* Filtro "Regional comercial" (2026-12-11): regional do empreendimento + marca
+     (Unidade de Negocio do empreendimento). */
+  var REGIOES = [
+    { id: 'SPC', titulo: 'SP Capital', sf: 'SP CAPITAL' },
+    { id: 'SPI', titulo: 'SP Interior', sf: 'SP INTERIOR' },
+    { id: 'RJ', titulo: 'Rio de Janeiro', sf: 'RJ' }
+  ];
+  var MARCAS = ['Direcional', 'Riva'];
+  var REGIONAIS = [];
+  REGIOES.forEach(function (r) {
+    MARCAS.forEach(function (m) { REGIONAIS.push({ id: r.id + '-' + m, rotulo: r.id + ' ' + m, regional: r.id }); });
+  });
 
   /* So contam estas fases (lista do comercial, 2026-11-30). Fase que nao
      estiver aqui fica fora, inclusive uma nova criada no Salesforce.
@@ -193,12 +165,29 @@
     return m ? m[1].trim() : '';
   }
 
-  function cidadeDe(emp) { return CIDADES[texto(emp)] || 'Outras'; }
+  var MINUSCULAS = ['de', 'do', 'da', 'dos', 'das', 'e'];
+  /* 'DUQUE DE CAXIAS' e 'Duque de Caxias' viram o mesmo nome */
+  function nomeDeCidade(v) {
+    return texto(v).toLowerCase().split(/\s+/).filter(Boolean).map(function (p, i) {
+      return i && MINUSCULAS.indexOf(p) >= 0 ? p : p.charAt(0).toUpperCase() + p.slice(1);
+    }).join(' ');
+  }
+
+  function cidadeDe(emp, cidadeCadastro) {
+    return CIDADES_EXCECAO[texto(emp)] || nomeDeCidade(cidadeCadastro) || 'Outras';
+  }
+
+  /* 'SP CAPITAL' + 'Riva' -> 'SPC-Riva'; faltando um dos dois, '' */
+  function regionalDe(regionalSf, marca) {
+    var r = REGIOES.filter(function (x) { return x.sf === texto(regionalSf).toUpperCase(); })[0];
+    var m = MARCAS.filter(function (x) { return x.toLowerCase() === texto(marca).toLowerCase(); })[0];
+    return r && m ? r.id + '-' + m : '';
+  }
 
   function canalDe(imob) {
     var t = texto(imob).toUpperCase();
     if (t.indexOf('CANAL IMOB') >= 0) return 'canal';
-    if (t.indexOf('VENDAS SPI') >= 0 || t.indexOf('DDS SPI') >= 0) return 'house';
+    if (/(VENDAS|DDS) (SPI|SPC|RJ)\b/.test(t)) return 'house';
     return '';
   }
 
@@ -223,7 +212,9 @@
       assinatura: '',
       secretaria: dataIso(o.secretaria),
       rtc: false, rtcEm: '', naoVinculado: false, atoEm: '',
-      cidade: cidadeDe(o.emp),
+      cidade: cidadeDe(o.emp, o.cidade),
+      regional: regionalDe(o.regional, o.marca),
+      regiao: regionalDe(o.regional, o.marca).split('-')[0],
       canal: canalDe(o.imob),
       venda: venda,
       conf: conf,
@@ -489,7 +480,19 @@
   /* filtros do topo: valem para a pagina inteira */
   function filtrarGeral(vendas, g) {
     return vendas.filter(function (v) {
-      return (!g.emps.length || g.emps.indexOf(v.emp) >= 0) && (!g.cidades.length || g.cidades.indexOf(v.cidade) >= 0) && (!g.canal || v.canal === g.canal);
+      return (!g.regionais || !g.regionais.length || g.regionais.indexOf(v.regional) >= 0) &&
+        (!g.emps.length || g.emps.indexOf(v.emp) >= 0) && (!g.cidades.length || g.cidades.indexOf(v.cidade) >= 0) && (!g.canal || v.canal === g.canal);
+    });
+  }
+
+  /* com regionais marcadas, cidade e empreendimento que nao tem venda delas saem da escolha */
+  function ajustarGeral(g, vendas) {
+    if (!g.regionais || !g.regionais.length) return g;
+    var dentro = vendas.filter(function (v) { return g.regionais.indexOf(v.regional) >= 0; });
+    function tem(campo, x) { return dentro.some(function (v) { return v[campo] === x; }); }
+    return Object.assign({}, g, {
+      emps: g.emps.filter(function (e) { return tem('emp', e); }),
+      cidades: g.cidades.filter(function (c) { return tem('cidade', c); })
     });
   }
 
@@ -716,6 +719,10 @@
     filtrarGeral: filtrarGeral,
     canalDe: canalDe,
     cidadeDe: cidadeDe,
+    regionalDe: regionalDe,
+    ajustarGeral: ajustarGeral,
+    REGIONAIS: REGIONAIS,
+    REGIOES: REGIOES,
     dataIso: dataIso,
     PARTES: PARTES,
     alturasDaPilha: alturasDaPilha,

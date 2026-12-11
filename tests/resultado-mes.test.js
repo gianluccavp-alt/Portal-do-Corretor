@@ -4,12 +4,18 @@ const R = require('../assets/resultado-mes.js');
 
 const CAB = ['Data da venda', 'Fase', 'Identificador', 'Empreendimento', 'Nome da oportunidade', 'Imobiliária',
   'Contato Corretor Proprietario', 'FID', 'Cliente assinou PCV', 'Data Confirmação Venda 2.0', 'Boleto/PIX Pago',
-  'Cartão Pago', 'Valor Real de Venda', 'Ranking', 'Venda Comercial?', 'Venda facilitada', 'Origem da Conta'];
+  'Cartão Pago', 'Valor Real de Venda', 'Ranking', 'Venda Comercial?', 'Venda facilitada', 'Origem da Conta',
+  'Regional comercial', 'Unidade de Negócio', 'Cidade'];
+/* cidade como o cadastro do Salesforce grava (caixa variando) */
+const CADASTRO = { 'Village Gaia': 'RIBEIRÃO PRETO', 'Village Park': 'Ribeirão Preto', 'Seleto Amoreiras': 'CAMPINAS',
+  'Conquista Vila da Mata': 'SOROCABA', 'Casa Prado Residencial Riva': 'Campinas' };
 
 function linha(p) {
   return [p.venda, p.fase || 'Proposta Aprovada', p.un || 'BL01-0101', p.emp || 'Village Gaia',
     'OP-' + p.op + ' - Cliente: TESTE', p.imob || 'Equipe A', 'Corretor', '', p.pcv || '', p.conf || '',
-    p.boleto || 'Não', p.cartao || 'Não', p.valor || 100000, '', p.com !== false, !!p.fac, ''];
+    p.boleto || 'Não', p.cartao || 'Não', p.valor || 100000, '', p.com !== false, !!p.fac, '',
+    'regional' in p ? p.regional : 'SP INTERIOR', 'marca' in p ? p.marca : 'Direcional',
+    'cidade' in p ? p.cidade : CADASTRO[p.emp || 'Village Gaia'] || ''];
 }
 const aba = (linhas) => ({ cabecalho: CAB, linhas: linhas.map(linha) });
 
@@ -175,25 +181,23 @@ test('house, canal imob e cidade', () => {
   assert.equal(R.canalDe('DDS SPI - KAREN'), 'house');
   assert.equal(R.canalDe('Dds SPI - Karen Guireli'), 'house');
   assert.equal(R.canalDe('OUTRA IMOBILIARIA'), '');
-  assert.equal(R.cidadeDe('Village Gaia'), 'Ribeirão Preto');
-  assert.equal(R.cidadeDe('Casa Prado Residencial Riva'), 'Campinas');
-  assert.equal(R.cidadeDe('Conquista Vila da Mata'), 'Sorocaba');
-  assert.equal(R.cidadeDe('Compra e Venda de Bens Imóveis V - BNDU SPI'), 'Ribeirão Preto');
-  assert.equal(R.cidadeDe('Compra e Venda de Bens Imóveis III - SP'), 'Campinas');
-  assert.equal(R.cidadeDe('Conquista Nature'), 'Campinas');
-  assert.equal(R.cidadeDe('Reserva Antonieta'), 'Campinas');
-  assert.equal(R.cidadeDe('Conquista Macaúba'), 'Ribeirão Preto');
-  assert.equal(R.cidadeDe('Conquista Horizonte'), 'Ribeirão Preto');
-  for (const e of ['Módulo 1', 'Módulo 2', 'Módulo 3', 'Lotes']) assert.equal(R.cidadeDe('Dream Santo Antônio - ' + e), 'São Carlos', e);
-  assert.equal(R.cidadeDe('Residencial Parque das Flores'), 'Piracicaba');
-  assert.equal(R.cidadeDe('Parque das Cerejeiras - Condomínio 4 - Mod. 3'), 'Bragança Paulista');
-  const doCadastro = {
-    'Conquista Araraquara': 'Araraquara', 'Rise Parque Prado': 'Campinas', 'Alentejo Residencial': 'Campinas',
-    'Village Novus II': 'Ribeirão Preto', 'Conquista Vila Acqua': 'Sorocaba', 'Conquista Votorantim - 2ª Etapa': 'Votorantim',
-    'Conquista Parque Hipólito': 'Limeira', 'Reserva do Alto': 'Valinhos', 'Viva Vida Paineiras': 'Piracicaba',
-    'Parque das Cerejeiras - CondomÃ\u00adnio 2 - Mod. 5': 'Bragança Paulista'
-  };
-  for (const [emp, cidade] of Object.entries(doCadastro)) assert.equal(R.cidadeDe(emp), cidade, emp);
+  assert.equal(R.canalDe('RIVA VENDAS SPC - EQUIPE ADRIANA MARIAH'), 'house');
+  assert.equal(R.canalDe('DIRECIONAL VENDAS RJ - EQUIPE DANIELE BARROS'), 'house');
+  assert.equal(R.canalDe('DIRECIONAL VENDAS SPC – EQUIPE WELLINGTON MESSIAS'), 'house');
+  assert.equal(R.canalDe('DDS SPC – EQUIPE ZONA LESTE'), 'house');
+  assert.equal(R.canalDe('RJGC - CANAL IMOB TRIP - PJ - EDNA MENDONÇA'), 'canal');
+  assert.equal(R.canalDe('SPC - CANAL IMOB PJ - RAFAEL SHIMURA'), 'canal');
+  assert.equal(R.canalDe('EMCCAMP'), '');
+});
+
+test('cidade vem do cadastro padronizada; excecoes do comercial valem', () => {
+  assert.equal(R.cidadeDe('X', 'SÃO PAULO'), 'São Paulo');
+  assert.equal(R.cidadeDe('Y', 'DUQUE DE CAXIAS'), 'Duque de Caxias');
+  assert.equal(R.cidadeDe('Z', 'Nova Iguaçu'), 'Nova Iguaçu');
+  assert.equal(R.cidadeDe('W', 'SÃO BERNARDO DO CAMPO'), 'São Bernardo do Campo');
+  assert.equal(R.cidadeDe('Compra e Venda de Bens Imóveis V - BNDU SPI', 'Belo Horizonte'), 'Ribeirão Preto');
+  assert.equal(R.cidadeDe('Reserva Antonieta', 'LIMEIRA'), 'Campinas');
+  assert.equal(R.cidadeDe('Sem cadastro', ''), 'Outras');
   assert.equal(R.cidadeDe('Empreendimento Novo'), 'Outras');
 });
 
@@ -473,4 +477,43 @@ test('diretor de vendas vem da planilha, a aba 2.0 completa e entra no ranking',
   assert.equal(R.cruzar([aba([venda])])[0].diretor, '');
   const g = R.resumo([{ ...base, canal: 'house', diretor: 'CARLA' }, { ...base, canal: 'house', diretor: '' }]).diretores;
   assert.deepEqual(g.map((x) => x.nome).sort(), ['(sem diretor)', 'CARLA']);
+});
+
+test('regional comercial: regional do empreendimento + marca', () => {
+  assert.equal(R.regionalDe('SP CAPITAL', 'Riva'), 'SPC-Riva');
+  assert.equal(R.regionalDe('SP INTERIOR', 'Direcional'), 'SPI-Direcional');
+  assert.equal(R.regionalDe('RJ', 'Riva'), 'RJ-Riva');
+  assert.equal(R.regionalDe('MG', 'Riva'), '');
+  assert.equal(R.regionalDe('RJ', ''), '');
+  assert.deepEqual(R.REGIONAIS.map((r) => r.rotulo), ['SPC Direcional', 'SPC Riva', 'SPI Direcional', 'SPI Riva', 'RJ Direcional', 'RJ Riva']);
+  assert.deepEqual(R.REGIOES.map((r) => r.titulo), ['SP Capital', 'SP Interior', 'Rio de Janeiro']);
+});
+
+test('lerLinha traz regional, regiao e cidade do cadastro', () => {
+  const v = R.lerLinha(CAB, linha({ op: 1, venda: '2026-11-01', emp: 'Viva Vida Recanto', regional: 'RJ', marca: 'Riva', cidade: 'DUQUE DE CAXIAS' }));
+  assert.equal(v.regional, 'RJ-Riva');
+  assert.equal(v.regiao, 'RJ');
+  assert.equal(v.cidade, 'Duque de Caxias');
+  const sem = R.lerLinha(CAB, linha({ op: 2, venda: '2026-11-01', emp: 'Sem', regional: '', marca: '', cidade: '' }));
+  assert.equal(sem.regional, '');
+  assert.equal(sem.regiao, '');
+  assert.equal(sem.cidade, 'Outras');
+});
+
+test('filtro de regionais: vazio = tudo, varias = soma, sem regional so aparece em tudo', () => {
+  const v = [{ regional: 'SPC-Riva', emp: 'a', cidade: 'São Paulo', canal: 'house' },
+    { regional: 'RJ-Direcional', emp: 'b', cidade: 'Rio de Janeiro', canal: 'house' },
+    { regional: '', emp: 'c', cidade: 'Outras', canal: 'house' }];
+  const g = (regionais) => ({ emps: [], cidades: [], canal: '', regionais });
+  assert.equal(R.filtrarGeral(v, g([])).length, 3);
+  assert.deepEqual(R.filtrarGeral(v, g(['SPC-Riva', 'RJ-Direcional'])).map((x) => x.emp), ['a', 'b']);
+});
+
+test('ajustarGeral desmarca cidade e empreendimento fora das regionais', () => {
+  const v = [{ regional: 'SPC-Riva', emp: 'a', cidade: 'São Paulo' }, { regional: 'RJ-Riva', emp: 'b', cidade: 'Rio de Janeiro' }];
+  const g = R.ajustarGeral({ emps: ['a', 'b'], cidades: ['São Paulo', 'Rio de Janeiro'], canal: '', regionais: ['RJ-Riva'] }, v);
+  assert.deepEqual(g.emps, ['b']);
+  assert.deepEqual(g.cidades, ['Rio de Janeiro']);
+  const todas = R.ajustarGeral({ emps: ['a'], cidades: ['São Paulo'], canal: '', regionais: [] }, v);
+  assert.deepEqual(todas.emps, ['a']);
 });
