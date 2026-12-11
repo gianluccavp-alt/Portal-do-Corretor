@@ -353,8 +353,7 @@
   function carregar(mes) {
     estado.mes = mes;
     if (estado.cache[mes]) { pedidoAtual++; receber(estado.cache[mes]); return; }
-    if ($('painel').hidden) mostrarEstado('carregando');
-    else $('conteudo').classList.add('carregando');
+    mostrarEstado('carregando'); // esqueleto no lugar do painel, tambem ao trocar de mes
     desenharPeriodo();
     var pedido = ++pedidoAtual;
     buscarPeriodo(mes, pedido).then(function (res) {

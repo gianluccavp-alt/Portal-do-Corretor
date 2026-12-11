@@ -218,6 +218,11 @@ h1,h2,p{margin:0}
 .sk-linha:nth-child(3) .sk,.sk-kpi:nth-child(3) .sk{animation-delay:.24s}
 .sk-linha:nth-child(4) .sk,.sk-kpi:nth-child(4) .sk{animation-delay:.36s}
 .sk-linha:nth-child(5) .sk{animation-delay:.48s}
+.ano-carregando{position:relative;overflow:hidden;border-radius:14px}
+.ano-sk{display:flex;align-items:flex-end;gap:2.2%;width:100%;height:160px;padding:0 1rem;border-bottom:1px solid rgba(58,64,67,.1)}
+.ano-sk .sk{flex:1;height:var(--h);width:auto;border-radius:8px 8px 0 0}
+.ano-sk .sk:nth-child(3n){animation-delay:.2s}.ano-sk .sk:nth-child(3n+1){animation-delay:.4s}
+.sr-so{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @keyframes sk-fio{from{left:-32%}to{left:100%}}
 @keyframes sk-brilho{from{background-position:100% 0}to{background-position:0 0}}
 @media (max-width:700px){#carregando{padding:1.4rem 1.1rem 1.6rem}.sk-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.sk-linha{grid-template-columns:1.6fr 1fr;gap:1rem}.sk-linha .sk:nth-child(n+3){display:none}}
@@ -704,7 +709,7 @@ button.emp-l:focus-visible{outline:none;box-shadow:var(--cel-sombra),var(--foco)
         </div>
         <div class="ano-legenda" id="ano-legenda"></div>
         <p class="ano-aviso" id="ano-sem-cot" hidden>Canceladas indisponíveis: a aba Cotações ainda não tem dados.</p>
-        <div class="ano-carregando" id="ano-carregando" hidden>Carregando o ano…</div>
+        <div class="ano-carregando" id="ano-carregando" role="status" hidden><span class="sk-fio" aria-hidden="true"></span><span class="sr-so">Carregando o ano…</span><div class="ano-sk" aria-hidden="true"><i class="sk" style="--h:38%"></i><i class="sk" style="--h:52%"></i><i class="sk" style="--h:64%"></i><i class="sk" style="--h:46%"></i><i class="sk" style="--h:72%"></i><i class="sk" style="--h:58%"></i><i class="sk" style="--h:80%"></i><i class="sk" style="--h:50%"></i><i class="sk" style="--h:66%"></i><i class="sk" style="--h:74%"></i><i class="sk" style="--h:44%"></i><i class="sk" style="--h:60%"></i></div></div>
         <div class="ano-erro" id="ano-erro" hidden><span id="ano-erro-txt"></span><button class="btn" id="ano-tentar" type="button">Tentar de novo</button></div>
         <div class="ano-area" id="ano-area">
           <div class="ano-rolagem">
