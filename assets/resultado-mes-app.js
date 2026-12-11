@@ -121,7 +121,7 @@
   }
   function dm(iso) { return iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) : ''; }
   function plural(n, um, varios) { return fmtInt.format(n) + ' ' + (n === 1 ? um : varios); }
-  var SIGLAS = ['SPI', 'PJ', 'LTDA', 'ME', 'EIRELI', 'RP'];
+  var SIGLAS = ['SPI', 'SPC', 'RJ', 'RJGC', 'DDS', 'PJ', 'LTDA', 'ME', 'EIRELI', 'RP'];
   var MINUSCULAS = ['de', 'da', 'do', 'das', 'dos', 'e'];
   function titulo(s) {
     if (s !== s.toUpperCase()) return s;
@@ -132,9 +132,11 @@
     });
   }
   function limparImob(s) {
-    return titulo(s.replace(/^DIRECIONAL VENDAS SPI\s*[–-]\s*/i, 'Vendas SPI · ')
-      .replace(/^SPI\s*-\s*CANAL IMOB PJ\s*[–-]\s*/i, 'Canal Imob PJ · ')
-      .replace(/^RIVA VENDAS SPI\s*[–-]\s*/i, 'Riva Vendas SPI · '))
+    /* SPI, SPC e RJ (2026-12-11): 'RIVA VENDAS SPC – EQUIPE X' -> 'Riva Vendas SPC · Equipe X' */
+    return titulo(s.replace(/^DIRECIONAL VENDAS (SPI|SPC|RJ)\s*[–-]\s*/i, function (_, r) { return 'Vendas ' + r.toUpperCase() + ' · '; })
+      .replace(/^(SPI|SPC|RJ|RJGC)\s*-\s*CANAL IMOB (PJ\s*[–-]\s*)?/i, function (_, r) { return 'Canal Imob ' + r.toUpperCase() + ' · '; })
+      .replace(/^RIVA VENDAS (SPI|SPC|RJ)\s*[–-]\s*/i, function (_, r) { return 'Riva Vendas ' + r.toUpperCase() + ' · '; })
+      .replace(/^DDS (SPI|SPC|RJ)\s*[–-]\s*/i, function (_, r) { return 'DDS ' + r.toUpperCase() + ' · '; }))
       .replace(/^(.+? · )(.*)$/, function (_, a, b) { return a + titulo(b); });
   }
 
@@ -736,6 +738,7 @@
   function etiquetasDoAno() {
     var g = estado.geral, c = estado.ano.card;
     var lista = [];
+    if (g.regionais.length) lista.push(tag('', 'Regional: ' + g.regionais.length));
     if (g.emps.length) lista.push(tag('', 'Empreendimento: ' + g.emps.length));
     if (g.cidades.length) lista.push(tag('', 'Cidade: ' + g.cidades.length));
     if (g.canal) lista.push(tag('', CANAIS[g.canal] || g.canal));
@@ -862,26 +865,64 @@
     return Object.keys(m).sort(function (a, b) { return a.localeCompare(b, 'pt-BR'); });
   }
 
+  /* cidades em grupos por regional (SP Capital, SP Interior, Rio de Janeiro); a cidade
+     entra no grupo da regional das suas vendas. "Outras" e sem regional ficam no fim. */
+  function encherCidades(sel, vendas, atuais) {
+    sel.textContent = '';
+    var porRegiao = {}, soltas = {};
+    vendas.forEach(function (v) {
+      if (!v.cidade) return;
+      if (v.regiao && v.cidade !== 'Outras') (porRegiao[v.regiao] = porRegiao[v.regiao] || {})[v.cidade] = true;
+      else soltas[v.cidade] = true;
+    });
+    var postas = {};
+    function opcao(pai, c) { var o = el('option', null, c); o.value = c; pai.appendChild(o); postas[c] = true; }
+    function ordem(a, b) { return a.localeCompare(b, 'pt-BR'); }
+    R.REGIOES.forEach(function (r) {
+      var lista = Object.keys(porRegiao[r.id] || {}).filter(function (c) { return !postas[c]; }).sort(ordem);
+      if (!lista.length) return;
+      var g = document.createElement('optgroup');
+      g.label = r.titulo;
+      lista.forEach(function (c) { opcao(g, c); });
+      sel.appendChild(g);
+    });
+    /* o que esta escolhido continua na lista mesmo sem venda no mes */
+    var resto = Object.keys(soltas).concat(atuais).filter(function (c) { return c && !postas[c]; });
+    resto = resto.filter(function (c, i) { return resto.indexOf(c) === i; })
+      .sort(function (a, b) { return (a === 'Outras') - (b === 'Outras') || ordem(a, b); });
+    if (resto.length) {
+      var g = document.createElement('optgroup');
+      g.label = '';
+      resto.forEach(function (c) { opcao(g, c); });
+      sel.appendChild(g);
+    }
+  }
+
   /* o que esta escolhido continua na lista mesmo sem venda no mes */
   function preencherGerais() {
     var g = estado.geral;
     function com(lista, atuais) {
       return lista.concat([].concat(atuais).filter(function (x) { return x && lista.indexOf(x) < 0; }));
     }
-    var daCidade = estado.todas.filter(function (v) { return !g.cidades.length || g.cidades.indexOf(v.cidade) >= 0; });
+    /* com regionais marcadas, cidade e empreendimento mostram so o que e delas */
+    var daRegional = estado.todas.filter(function (v) { return !g.regionais.length || g.regionais.indexOf(v.regional) >= 0; });
+    var daCidade = daRegional.filter(function (v) { return !g.cidades.length || g.cidades.indexOf(v.cidade) >= 0; });
     var emps = com(unicos(daCidade, 'emp'), g.emps);
     emps.sort(function (a, b) { return a.localeCompare(b, 'pt-BR'); });
     encher($('g-emp'), null, emps);
     Array.prototype.forEach.call($('g-emp').options, function (o) { o.selected = g.emps.indexOf(o.value) >= 0; });
-    var cidades = com(unicos(estado.todas, 'cidade'), g.cidades);
-    cidades.sort(function (a, b) { return (a === 'Outras') - (b === 'Outras') || a.localeCompare(b, 'pt-BR'); });
-    encher($('g-cidade'), null, cidades);
+    encher($('g-regional'), null, R.REGIONAIS.map(function (r) { return r.id; }), function (id) {
+      return R.REGIONAIS.filter(function (r) { return r.id === id; })[0].rotulo;
+    });
+    Array.prototype.forEach.call($('g-regional').options, function (o) { o.selected = g.regionais.indexOf(o.value) >= 0; });
+    encherCidades($('g-cidade'), daRegional, g.cidades);
     Array.prototype.forEach.call($('g-cidade').options, function (o) { o.selected = g.cidades.indexOf(o.value) >= 0; });
     $('g-canal').value = g.canal;
+    seletores['g-regional'].atualizar();
     seletores['g-emp'].atualizar();
     seletores['g-cidade'].atualizar();
     seletores['g-canal'].atualizar();
-    $('g-limpar').disabled = !g.emps.length && !g.cidades.length && !g.canal;
+    $('g-limpar').disabled = !g.regionais.length && !g.emps.length && !g.cidades.length && !g.canal;
   }
 
   /* ---------- topo ---------- */
@@ -1791,6 +1832,7 @@
     ['g-canal', 'f-imob'].forEach(function (id) { seletores[id] = window.Seletor.criar($(id)); });
     seletores['g-emp'] = window.Seletor.criar($('g-emp'), { vazio: 'Todos os empreendimentos', varias: 'selecionados' });
     seletores['g-cidade'] = window.Seletor.criar($('g-cidade'), { vazio: 'Todas as cidades', varias: 'cidades' });
+    seletores['g-regional'] = window.Seletor.criar($('g-regional'), { vazio: 'Todas as regionais', varias: 'regionais' });
     seletores['f-pend'] = window.Seletor.criar($('f-pend'), { vazio: 'Todas as situações' });
     iniciarPeriodo();
     iniciarAvancados();
@@ -1830,6 +1872,11 @@
       estado.filtro = filtroVazio();
       $('busca').value = '';
       reiniciarOps();
+    });
+    $('g-regional').addEventListener('change', function () {
+      estado.geral.regionais = selecionados(this);
+      estado.geral = R.ajustarGeral(estado.geral, estado.todas);
+      aplicarGeral();
     });
     $('g-emp').addEventListener('change', function () {
       estado.geral.emps = selecionados(this);

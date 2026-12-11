@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Resultado do mês · Vendas SPI</title>
+<title>Resultado do mês · Vendas</title>
 <link rel="icon" type="image/webp" href="assets/img/favicon.webp">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -186,6 +186,8 @@ h1,h2,p{margin:0}
 .sel-caixa{width:18px;height:18px;flex:none;position:relative;border-radius:6px;background:#fff;box-shadow:inset 0 0 0 1.5px rgba(40,46,52,.24)}
 .sel-item[aria-selected="true"] .sel-caixa{background:linear-gradient(170deg,#F2163C,#C9001F);box-shadow:none}
 .sel-item[aria-selected="true"] .sel-caixa::after{content:"";position:absolute;left:5.5px;top:2px;width:4px;height:8.5px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.sel-grupo{padding:.7rem .65rem .25rem;font-size:.66rem;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--slate);cursor:default}
+.sel-grupo:first-child{padding-top:.3rem}
 .sel-nada{padding:.6rem;font-size:.82rem;color:var(--slate-2)}
 .sel-limpar{border:0;border-top:1px solid var(--hair);background:none;padding:.6rem .65rem .4rem;text-align:left;font-size:.8rem;font-weight:600;color:var(--red);cursor:pointer}
 .sel-limpar:disabled{color:var(--slate);opacity:.45;cursor:default}
@@ -199,14 +201,14 @@ h1,h2,p{margin:0}
 .aviso-demo{padding:12px 18px;border-radius:16px;background:rgba(255,247,230,.85);box-shadow:inset 0 0 0 1px var(--warn-line);color:var(--warn);font-size:13.5px}
 
 /* filtros gerais: uma capsula so, cada campo com o rotulo em cima do valor */
-.gerais{z-index:3;display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;align-items:center;padding:.4rem;border-radius:999px}
+.gerais{z-index:3;display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;align-items:center;padding:.4rem;border-radius:999px}
 .gerais .campo{gap:0;padding:.35rem .5rem;min-width:0;position:relative}
 .gerais .campo + .campo::before{content:"";position:absolute;left:0;top:22%;bottom:22%;width:1px;background:var(--hair)}
 .gerais .campo .lab{padding:0 .85rem;line-height:1.4}
 .gerais .sel-botao{background:transparent;box-shadow:none;min-height:30px;padding:.1rem .85rem .2rem;font-size:.92rem}
 .gerais .sel-botao:hover{background:rgba(255,255,255,.7)}
 .gerais .lixeira{margin:0 .3rem 0 .5rem;width:46px;height:46px}
-@media (max-width:760px){.gerais{grid-template-columns:minmax(0,1fr) auto;border-radius:26px;padding:.5rem}.gerais .campo{grid-column:1}.gerais .campo + .campo::before{left:12px;right:12px;top:0;bottom:auto;width:auto;height:1px}.gerais .lixeira{grid-column:2;grid-row:1 / span 3}}
+@media (max-width:760px){.gerais{grid-template-columns:minmax(0,1fr) auto;border-radius:26px;padding:.5rem}.gerais .campo{grid-column:1}.gerais .campo + .campo::before{left:12px;right:12px;top:0;bottom:auto;width:auto;height:1px}.gerais .lixeira{grid-column:2;grid-row:1 / span 4}}
 
 /* numeros do periodo */
 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1.25rem}
@@ -542,7 +544,7 @@ button.emp-l:focus-visible{outline:none;box-shadow:var(--cel-sombra),var(--foco)
   <main class="gate-card">
     <img class="gate-logo" src="assets/img/logo-direcional-header.png" alt="Direcional">
     <div class="gate-titulo">
-      <div class="step">Relatório de vendas · SPI</div>
+      <div class="step">Relatório de vendas · Regional SP e RJ</div>
       <h1>Resultado do mês</h1>
       <p>Página interna do comercial. Digite a senha para ver as vendas.</p>
     </div>
@@ -565,7 +567,7 @@ button.emp-l:focus-visible{outline:none;box-shadow:var(--cel-sombra),var(--foco)
       <p class="sub" id="gate-demo" hidden>Modo demonstração: qualquer senha entra e os dados vêm do arquivo local.</p>
     </form>
   </main>
-  <p class="sub">Grupo Direcional · SPI</p>
+  <p class="sub">Grupo Direcional · Regional SP e RJ</p>
 </div>
 
 <div id="app" hidden>
@@ -577,7 +579,7 @@ button.emp-l:focus-visible{outline:none;box-shadow:var(--cel-sombra),var(--foco)
     <p class="atu-msg" id="atu-msg" role="status"></p>
     <div class="topo">
       <div class="topo-esq">
-        <div class="step">Relatório de vendas · SPI</div>
+        <div class="step">Relatório de vendas · Regional SP e RJ</div>
         <h1>Vendas <b id="per-titulo">do mês</b> <span id="mes-nome"></span></h1>
       </div>
         <div class="per" id="per">
@@ -629,6 +631,7 @@ button.emp-l:focus-visible{outline:none;box-shadow:var(--cel-sombra),var(--foco)
     <div id="painel" hidden style="display:flex;flex-direction:column;gap:inherit">
 
       <section aria-label="Filtros gerais" class="gerais vidro">
+        <div class="campo"><label class="lab" for="g-regional">Regional comercial</label><select class="inp" id="g-regional" multiple></select></div>
         <div class="campo"><label class="lab" for="g-emp">Empreendimento</label><select class="inp" id="g-emp" multiple></select></div>
         <div class="campo"><label class="lab" for="g-cidade">Cidade</label><select class="inp" id="g-cidade" multiple></select></div>
         <div class="campo"><label class="lab" for="g-canal">Imobiliária</label><select class="inp" id="g-canal">
@@ -657,7 +660,7 @@ button.emp-l:focus-visible{outline:none;box-shadow:var(--cel-sombra),var(--foco)
           </div>
         </div>
         <div class="ano-legenda" id="ano-legenda"></div>
-        <p class="ano-aviso" id="ano-sem-cot" hidden>Canceladas indisponíveis: a aba Cotações SPI ainda não tem dados.</p>
+        <p class="ano-aviso" id="ano-sem-cot" hidden>Canceladas indisponíveis: a aba Cotações ainda não tem dados.</p>
         <div class="ano-carregando" id="ano-carregando" hidden>Carregando o ano…</div>
         <div class="ano-erro" id="ano-erro" hidden><span id="ano-erro-txt"></span><button class="btn" id="ano-tentar" type="button">Tentar de novo</button></div>
         <div class="ano-area" id="ano-area">
