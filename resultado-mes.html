@@ -199,6 +199,29 @@ h1,h2,p{margin:0}
 @media (max-width:700px){.conteudo{padding:1.1rem 1rem 3rem;gap:1rem}}
 .cab{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;justify-content:space-between}
 .estado{padding:3rem 1.5rem;text-align:center;display:flex;flex-direction:column;align-items:center;gap:.8rem;color:var(--slate-2)}
+/* ---------- loader das vendas: esqueleto do painel ---------- */
+#carregando{position:relative;overflow:hidden;align-items:stretch;text-align:left;gap:1.4rem;padding:2rem 2rem 2.4rem}
+.sk-fio{position:absolute;left:0;top:0;height:2px;width:100%;background:rgba(228,3,43,.1);overflow:hidden}
+.sk-fio::after{content:"";position:absolute;top:0;bottom:0;width:32%;background:linear-gradient(90deg,transparent,var(--red),transparent);animation:sk-fio 1.6s cubic-bezier(.4,0,.2,1) infinite}
+.sk-cab{display:flex;align-items:center;gap:.7rem}
+.sk-anel{width:16px;height:16px;border-radius:50%;border:2px solid rgba(58,64,67,.14);border-top-color:var(--red);animation:girar .9s linear infinite}
+.sk-txt{margin:0;font-size:.82rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--slate-2)}
+.sk-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1rem}
+.sk-kpi{display:flex;flex-direction:column;gap:.9rem;padding:1.1rem 1.2rem;border-radius:18px;background:rgba(255,255,255,.55);box-shadow:inset 0 0 0 1px rgba(58,64,67,.07)}
+.sk-lista{display:flex;flex-direction:column;border-radius:18px;background:rgba(255,255,255,.4);box-shadow:inset 0 0 0 1px rgba(58,64,67,.07);overflow:hidden}
+.sk-linha{display:grid;grid-template-columns:2.2fr 1fr 1fr 1fr;gap:1.5rem;align-items:center;padding:1.05rem 1.3rem}
+.sk-linha+.sk-linha{border-top:1px solid rgba(58,64,67,.07)}
+.sk{display:block;width:var(--w,100%);height:12px;border-radius:6px;background:linear-gradient(100deg,rgba(58,64,67,.07) 30%,rgba(58,64,67,.15) 50%,rgba(58,64,67,.07) 70%) 100% 0/300% 100%;animation:sk-brilho 1.7s ease-in-out infinite}
+.sk-fino{height:9px}
+.sk-num{height:24px;width:58%;border-radius:8px}
+.sk-linha:nth-child(2) .sk,.sk-kpi:nth-child(2) .sk{animation-delay:.12s}
+.sk-linha:nth-child(3) .sk,.sk-kpi:nth-child(3) .sk{animation-delay:.24s}
+.sk-linha:nth-child(4) .sk,.sk-kpi:nth-child(4) .sk{animation-delay:.36s}
+.sk-linha:nth-child(5) .sk{animation-delay:.48s}
+@keyframes sk-fio{from{left:-32%}to{left:100%}}
+@keyframes sk-brilho{from{background-position:100% 0}to{background-position:0 0}}
+@media (max-width:700px){#carregando{padding:1.4rem 1.1rem 1.6rem}.sk-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.sk-linha{grid-template-columns:1.6fr 1fr;gap:1rem}.sk-linha .sk:nth-child(n+3){display:none}}
+@media (prefers-reduced-motion:reduce){.sk,.sk-fio::after{animation:pulsar 1.6s ease-in-out infinite}.sk-fio::after{width:100%;left:0}.sk-anel{animation:pulsar 1.6s ease-in-out infinite}}
 .aviso-demo{padding:12px 18px;border-radius:16px;background:rgba(255,247,230,.85);box-shadow:inset 0 0 0 1px var(--warn-line);color:var(--warn);font-size:13.5px}
 
 /* filtros gerais: uma capsula so, cada campo com o rotulo em cima do valor */
@@ -627,7 +650,26 @@ button.emp-l:focus-visible{outline:none;box-shadow:var(--cel-sombra),var(--foco)
       <p id="erro-txt"></p>
       <button class="btn" id="tentar" type="button">Tentar de novo</button>
     </div>
-    <div class="card estado" id="carregando">Carregando as vendas…</div>
+    <div class="card estado" id="carregando" role="status" aria-live="polite">
+      <span class="sk-fio" aria-hidden="true"></span>
+      <div class="sk-cab">
+        <span class="sk-anel" aria-hidden="true"></span>
+        <p class="sk-txt">Carregando as vendas</p>
+      </div>
+      <div class="sk-kpis" aria-hidden="true">
+        <div class="sk-kpi"><i class="sk sk-fino" style="--w:46%"></i><i class="sk sk-num"></i></div>
+        <div class="sk-kpi"><i class="sk sk-fino" style="--w:46%"></i><i class="sk sk-num"></i></div>
+        <div class="sk-kpi"><i class="sk sk-fino" style="--w:46%"></i><i class="sk sk-num"></i></div>
+        <div class="sk-kpi"><i class="sk sk-fino" style="--w:46%"></i><i class="sk sk-num"></i></div>
+      </div>
+      <div class="sk-lista" aria-hidden="true">
+        <div class="sk-linha"><i class="sk" style="--w:62%"></i><i class="sk sk-fino"></i><i class="sk sk-fino"></i><i class="sk sk-fino"></i></div>
+        <div class="sk-linha"><i class="sk" style="--w:48%"></i><i class="sk sk-fino"></i><i class="sk sk-fino"></i><i class="sk sk-fino"></i></div>
+        <div class="sk-linha"><i class="sk" style="--w:70%"></i><i class="sk sk-fino"></i><i class="sk sk-fino"></i><i class="sk sk-fino"></i></div>
+        <div class="sk-linha"><i class="sk" style="--w:55%"></i><i class="sk sk-fino"></i><i class="sk sk-fino"></i><i class="sk sk-fino"></i></div>
+        <div class="sk-linha"><i class="sk" style="--w:66%"></i><i class="sk sk-fino"></i><i class="sk sk-fino"></i><i class="sk sk-fino"></i></div>
+      </div>
+    </div>
 
     <div id="painel" hidden style="display:flex;flex-direction:column;gap:inherit">
 
