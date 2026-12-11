@@ -4,7 +4,7 @@
  *
  * Roda DENTRO da planilha (Extensoes > Apps Script) e, a cada 30 minutos, consulta o
  * Salesforce direto (SOQL) e grava quatro abas:
- *   - aba "VENDAS REGIONAL"      <- vendas, historico todo (uma linha por OP)
+ *   - aba "VENDAS REGIONAL"      <- vendas desde 2025 (uma linha por OP)
  *   - aba "VENDAS REGIONAL 2.0"  <- vendas com Data Confirmacao 2.0 no ano corrente
  *   - aba "Envios D4Sign"        <- envios D4Sign de PCV das OPs da regional
  *   - aba "Cotações"             <- cotacoes aprovadas e canceladas (opcional: se falhar,
@@ -205,6 +205,14 @@ var VENDAS_FASES_FORA = ['Aguardando aprovação comercial', 'Aguardando atendim
   'Proposta', 'Proposta Reprovada', 'Cancelado', 'Fechado e perdido', 'Distratado', 'Em cessão'];
 
 /** SOQL das vendas: 'historico' (tudo) ou 'ano' (Data Confirmacao 2.0 no ano corrente). */
+/* Historico a partir de 2025 (decisao de 2026-12-11): a regional inteira desde 2010 tem
+   46,5 mil vendas e a planilha nao aguenta gravar tudo numa execucao. Usa a mesma data que
+   poe a venda no mes: confirmacao 2.0, senao data da venda. */
+var HISTORICO_DESDE = '2025-01-01';
+function desde_(prefixo) {
+  return '(' + prefixo + 'DataVenda__c >= ' + HISTORICO_DESDE + ' OR ' + prefixo + 'DataConfirmacaoVenda2__c >= ' + HISTORICO_DESDE + ')';
+}
+
 function vendasSoql_(tipo) {
   var campos = VENDAS_COLUNAS.filter(function (c) { return c[3] !== 'contrato'; }).map(function (c) { return c[1]; });
   var fases = VENDAS_FASES_FORA.filter(function (f) { return tipo !== 'ano' || f !== 'Proposta Reprovada'; });
@@ -213,7 +221,7 @@ function vendasSoql_(tipo) {
     " FROM Opportunity WHERE StageName NOT IN ('" + fases.join("','") + "')" +
     " AND (NOT Name LIKE '%taxa%') AND (NOT Name LIKE '%COMAP%') AND Imobiliaria__r.Name != '--'" +
     ' AND (DirecionalVendas__c = true OR Termo_de_reserva__c = true) AND ' + REGIONAIS_SF +
-    (tipo === 'ano' ? ' AND DataConfirmacaoVenda2__c = THIS_YEAR' : '');
+    (tipo === 'ano' ? ' AND DataConfirmacaoVenda2__c = THIS_YEAR' : ' AND ' + desde_(''));
 }
 
 /** Uma linha por OP. Contrato cancelado nao conta; OP so com contratos cancelados sai
@@ -287,7 +295,7 @@ var COTACOES_COLUNAS = [
   ['Cidade', 'Opportunity.Empreendimento__r.CidadeObra__c', 'string', 'Empreendimento__r.CidadeObra__c']
 ];
 // so os status que a pagina le: rascunho e rejeitada eram 60% das linhas (2026-12-05)
-var COTACOES_FILTRO = "Opportunity.RegionalComercial__c IN ('SP INTERIOR','SP CAPITAL','RJ') AND Status IN ('Aprovada', 'Cancelada')";
+var COTACOES_FILTRO = "Opportunity.RegionalComercial__c IN ('SP INTERIOR','SP CAPITAL','RJ') AND Status IN ('Aprovada', 'Cancelada') AND " + desde_('Opportunity.');
 
 /** Cotacoes aprovadas e canceladas, com os campos da OP. Nao gasta a cota de 500 relatorios por hora. */
 function puxarCotacoes_() {

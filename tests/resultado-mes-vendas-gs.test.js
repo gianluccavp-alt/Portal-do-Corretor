@@ -71,3 +71,12 @@ test('puxarVendas_ confere a contagem e devolve cabecalho, tipos e linhas', () =
   c.consultar_ = () => ({ registros: [], total: 3 });
   assert.throws(() => c.puxarVendas_({ aba: 'VENDAS REGIONAL', vendas: 'historico' }), /CONTAGEM/);
 });
+
+/* A planilha nao aguenta gravar a regional inteira desde 2010 (46,5 mil vendas) numa execucao:
+   historico a partir de 2025, pela mesma data que poe a venda no mes (2026-12-11). */
+test('historico e cotacoes so a partir de 2025, pela confirmacao 2.0 ou pela data da venda', () => {
+  const c = contexto();
+  const q = c.vendasSoql_('historico');
+  assert.ok(q.includes('(DataVenda__c >= 2025-01-01 OR DataConfirmacaoVenda2__c >= 2025-01-01)'), q);
+  assert.ok(c.COTACOES_FILTRO.includes('(Opportunity.DataVenda__c >= 2025-01-01 OR Opportunity.DataConfirmacaoVenda2__c >= 2025-01-01)'), c.COTACOES_FILTRO);
+});
