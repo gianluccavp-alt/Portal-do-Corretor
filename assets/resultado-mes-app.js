@@ -43,7 +43,7 @@
     ano: { ano: '', res: null, pedido: 0, erro: '', card: R.filtroCardVazio(), dados: null, ativo: -1 }
   };
 
-  function geralVazio() { return { emps: [], cidades: [], canal: '' }; }
+  function geralVazio() { return { emps: [], cidades: [], canal: '', regionais: [] }; }
   function filtroVazio() { return { tipo: '', conf: '', pend: [], imob: '', pessoa: null, busca: '', av: R.avancadoVazio() }; }
   var seletores = {};
   var PERIODOS = { mes: 'mês', tri: 'trimestre', ano: 'ano', multi: 'período' };
@@ -1838,7 +1838,10 @@
     $('g-cidade').addEventListener('change', function () {
       var cidades = selecionados(this);
       estado.geral.cidades = cidades;
-      if (cidades.length) estado.geral.emps = estado.geral.emps.filter(function (e) { return cidades.indexOf(R.cidadeDe(e)) >= 0; });
+      /* a cidade agora vem do cadastro em cada venda, nao do nome do empreendimento */
+      if (cidades.length) estado.geral.emps = estado.geral.emps.filter(function (e) {
+        return estado.todas.some(function (v) { return v.emp === e && cidades.indexOf(v.cidade) >= 0; });
+      });
       aplicarGeral();
     });
     $('g-canal').addEventListener('change', function () { estado.geral.canal = this.value; aplicarGeral(); });
