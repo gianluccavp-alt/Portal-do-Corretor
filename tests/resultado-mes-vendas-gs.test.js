@@ -17,7 +17,7 @@ const json = (x) => JSON.parse(JSON.stringify(x));
 
 test('carregador traz vendas por consulta, sem relatorio', () => {
   const rel = contexto().CONFIG.relatorios.filter((r) => r.vendas);
-  assert.deepEqual(json(rel), [{ aba: 'VENDAS REGIONAL', vendas: 'historico' }, { aba: 'VENDAS REGIONAL 2.0', vendas: 'ano' }]);
+  assert.deepEqual(json(rel), [{ aba: 'VENDAS REGIONAL', vendas: 'historico', carga: 'vendas' }, { aba: 'VENDAS REGIONAL 2.0', vendas: 'ano', carga: 'vendas' }]);
 });
 
 test('consulta do historico repete os filtros do relatorio', () => {

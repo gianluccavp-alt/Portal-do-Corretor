@@ -19,7 +19,7 @@ const json = (x) => JSON.parse(JSON.stringify(x));
 
 test('o carregador traz as cotacoes por consulta direta, nao por relatorio', () => {
   const rel = contexto().CONFIG.relatorios.filter((r) => r.cotacoes);
-  assert.deepEqual(json(rel), [{ aba: 'Cotações', cotacoes: true }]);
+  assert.deepEqual(json(rel), [{ aba: 'Cotações', cotacoes: true, carga: 'apoio' }]);
 });
 
 test('cotacoes das tres regionais', () => {
@@ -165,9 +165,8 @@ test('falha nas cotacoes nao segura a gravacao das vendas', () => {
     return { headers: ['A'], types: ['string'], rows: [['x']] };
   };
   ctx.gravarAba_ = (d) => gravadas.push(d.aba);
-  ctx.atualizarAgora();
-  const esperadas = ctx.CONFIG.relatorios.filter((r) => !r.cotacoes).map((r) => r.aba);
-  assert.deepEqual(gravadas, json(esperadas));
+  ctx.atualizarApoioAgora();
+  assert.deepEqual(gravadas, ['Envios D4Sign']);
   assert.equal(puxadasCot, 1);
   assert.ok(props.ULTIMA_ATUALIZACAO);
   assert.ok(log.some((m) => /Cotações/.test(m)));
@@ -185,9 +184,53 @@ test('atualizacao pelo botao nao puxa as cotacoes', () => {
   ctx.puxarRelatorio_ = (rel) => { puxadas.push(rel.aba); return { headers: ['A'], types: ['string'], rows: [] }; };
   ctx.gravarAba_ = (d) => gravadas.push(d.aba);
   ctx.atualizarPeloBotao();
-  const esperadas = json(ctx.CONFIG.relatorios.filter((r) => !r.cotacoes).map((r) => r.aba));
+  const esperadas = ['VENDAS REGIONAL', 'VENDAS REGIONAL 2.0'];
   assert.deepEqual(puxadas, esperadas);
   assert.deepEqual(gravadas, esperadas);
+});
+
+/* A planilha nao aguenta gravar as quatro abas numa execucao so (2026-12-11): duas cargas,
+   vendas e apoio (D4Sign + cotacoes). O gatilho de 15 min alterna, cada uma a cada 30 min. */
+function cargaFalsa() {
+  const ctx = contexto();
+  const gravadas = [], props = {};
+  ctx.LockService = { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) };
+  ctx.PropertiesService = { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => { props[k] = String(v); }, deleteProperty: (k) => { delete props[k]; } }) };
+  ctx.Session = { getScriptTimeZone: () => ctx.CONFIG.fuso };
+  ctx.Utilities = { formatDate: () => 'agora', sleep() {} };
+  ctx.Logger = { log() {} };
+  ctx.dentroDoHorario_ = () => true;
+  ctx.puxarRelatorio_ = () => ({ headers: ['A'], types: ['string'], rows: [] });
+  ctx.gravarAba_ = (d) => gravadas.push(d.aba);
+  return { ctx, gravadas, props };
+}
+
+test('atualizarAgora grava as vendas e atualizarApoioAgora o D4Sign e as cotacoes', () => {
+  const a = cargaFalsa();
+  a.ctx.atualizarAgora();
+  assert.deepEqual(a.gravadas, ['VENDAS REGIONAL', 'VENDAS REGIONAL 2.0']);
+  assert.equal(a.props.ULTIMA_ATUALIZACAO, 'agora');
+  const b = cargaFalsa();
+  b.ctx.atualizarApoioAgora();
+  assert.deepEqual(b.gravadas, ['Envios D4Sign', 'Cotações']);
+  assert.equal(b.props.ULTIMA_ATUALIZACAO, 'agora'); // muda a chave do cache do Web App
+});
+
+test('gatilho alterna as cargas: vendas, apoio, vendas', () => {
+  const t = cargaFalsa();
+  t.ctx.atualizarVendas(); t.ctx.atualizarVendas(); t.ctx.atualizarVendas();
+  assert.deepEqual(t.gravadas, ['VENDAS REGIONAL', 'VENDAS REGIONAL 2.0', 'Envios D4Sign', 'Cotações', 'VENDAS REGIONAL', 'VENDAS REGIONAL 2.0']);
+  assert.equal(t.ctx.CONFIG.gatilhoMinutos, 15);
+});
+
+test('erro de uma carga nao apaga o erro da outra', () => {
+  const t = cargaFalsa();
+  t.ctx.puxarRelatorio_ = (rel) => { if (rel.d4sign) throw new Error('falhou D4Sign'); return { headers: ['A'], types: ['string'], rows: [] }; };
+  t.ctx.puxarComTentativas_ = t.ctx.puxarRelatorio_;
+  assert.throws(() => t.ctx.atualizarApoioAgora(), /D4Sign/);
+  t.ctx.atualizarAgora();
+  assert.match(t.props.ULTIMO_ERRO_APOIO, /D4Sign/);
+  assert.equal(t.props.ULTIMO_ERRO, undefined);
 });
 
 // A pagina so le Aprovada e Cancelada: rascunho e rejeitada eram 60% da aba.

@@ -38,15 +38,17 @@ var CONFIG = {
   relatorios: [
     // vendas da regional inteira (SPC, SPI e RJ) por consulta direta (2026-12-11): nao gasta a
     // cota de 500 relatorios/hora da empresa nem tem o limite de 2.000 linhas
-    { aba: 'VENDAS REGIONAL', vendas: 'historico' },
-    { aba: 'VENDAS REGIONAL 2.0', vendas: 'ano' },
-    { aba: 'Envios D4Sign', d4sign: true },
-    // cotacoes com os campos da OP, historico todo (2026-12-04)
-    { aba: 'Cotações', cotacoes: true }
+    // Duas cargas (2026-12-11): a planilha nao aguenta gravar as quatro abas numa execucao.
+    { aba: 'VENDAS REGIONAL', vendas: 'historico', carga: 'vendas' },
+    { aba: 'VENDAS REGIONAL 2.0', vendas: 'ano', carga: 'vendas' },
+    { aba: 'Envios D4Sign', d4sign: true, carga: 'apoio' },
+    // cotacoes com os campos da OP (2026-12-04)
+    { aba: 'Cotações', cotacoes: true, carga: 'apoio' }
   ],
   apiVersao: 'v62.0',
   fuso: 'America/Sao_Paulo',
-  intervaloMinutos: 30,        // 1, 5, 10, 15 ou 30
+  intervaloMinutos: 30,        // de quanto em quanto cada carga se repete (a pagina mostra)
+  gatilhoMinutos: 15,          // o gatilho alterna vendas e apoio: cada uma a cada 30 min
   horario: { inicio: 7, fim: 22 }, // so atualiza entre 7h e 22h (horario de Sao Paulo)
   blocoGravacao: 5000, // linhas por setValues ao gravar uma aba
   paralelo: 8,                 // chamadas simultaneas (o Salesforce aceita ate 20)
@@ -56,14 +58,22 @@ var CONFIG = {
 
 /* ============================ PONTOS DE ENTRADA ============================ */
 
-/** Gatilho automatico. Respeita o horario comercial. */
-function atualizarVendas() { executar_(false); }
+/** Gatilho automatico. Respeita o horario comercial e alterna as cargas: vendas, apoio, vendas... */
+function atualizarVendas() {
+  var props = PropertiesService.getScriptProperties();
+  var carga = props.getProperty('PROXIMA_CARGA') === 'apoio' ? 'apoio' : 'vendas';
+  props.setProperty('PROXIMA_CARGA', carga === 'apoio' ? 'vendas' : 'apoio');
+  executar_(false, carga);
+}
 
-/** Botao manual: atualiza agora, em qualquer horario. */
-function atualizarAgora() { executar_(true); }
+/** Botao manual: atualiza as vendas agora, em qualquer horario. */
+function atualizarAgora() { executar_(true, 'vendas'); }
 
-/** Botao da pagina /resultado-mes: como atualizarAgora, sem as cotacoes (so o gatilho as traz). */
-function atualizarPeloBotao() { executar_(true, true); }
+/** Botao manual: atualiza os envios D4Sign e as cotacoes agora. */
+function atualizarApoioAgora() { executar_(true, 'apoio'); }
+
+/** Botao da pagina /resultado-mes: so as vendas (D4Sign e cotacoes vem pelo gatilho). */
+function atualizarPeloBotao() { executar_(true, 'vendas'); }
 
 /** Confere usuario, senha e token sem mexer na planilha. */
 function testarLogin() {
@@ -76,8 +86,8 @@ function instalarGatilho() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
     if (t.getHandlerFunction() === 'atualizarVendas') ScriptApp.deleteTrigger(t);
   });
-  ScriptApp.newTrigger('atualizarVendas').timeBased().everyMinutes(CONFIG.intervaloMinutos).create();
-  Logger.log('Gatilho criado: a cada ' + CONFIG.intervaloMinutos + ' minutos, entre ' +
+  ScriptApp.newTrigger('atualizarVendas').timeBased().everyMinutes(CONFIG.gatilhoMinutos).create();
+  Logger.log('Gatilho criado: a cada ' + CONFIG.gatilhoMinutos + ' minutos (vendas e apoio alternados), entre ' +
     CONFIG.horario.inicio + 'h e ' + CONFIG.horario.fim + 'h.');
 }
 
@@ -92,15 +102,17 @@ function removerGatilho() {
 function statusAtualizacao() {
   var p = PropertiesService.getScriptProperties();
   Logger.log('Ultima atualizacao: ' + (p.getProperty('ULTIMA_ATUALIZACAO') || 'nunca') +
-    ' | Ultimo erro: ' + (p.getProperty('ULTIMO_ERRO') || 'nenhum'));
+    ' | Ultimo erro das vendas: ' + (p.getProperty('ULTIMO_ERRO') || 'nenhum') +
+    ' | Ultimo erro do apoio: ' + (p.getProperty('ULTIMO_ERRO_APOIO') || 'nenhum'));
 }
 
 /* ============================== ORQUESTRACAO =============================== */
 
-function executar_(forcar, semCotacoes) {
+function executar_(forcar, carga) {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(2000)) return; // ja tem uma atualizacao rodando
   var props = PropertiesService.getScriptProperties();
+  var chaveErro = carga === 'apoio' ? 'ULTIMO_ERRO_APOIO' : 'ULTIMO_ERRO';
   try {
     if (!forcar && !dentroDoHorario_()) return;
     if (Session.getScriptTimeZone() !== CONFIG.fuso) {
@@ -112,7 +124,7 @@ function executar_(forcar, semCotacoes) {
     var resultados = [];
     CONFIG.relatorios.forEach(function (r) {
       var dados;
-      if (r.cotacoes && semCotacoes) return;
+      if (r.carga !== carga) return;
       if (r.cotacoes) {
         // opcional: so alimenta o grafico do ano. Uma tentativa so e, se falhar, as
         // vendas seguem e a aba de cotacoes fica como estava.
@@ -128,11 +140,11 @@ function executar_(forcar, semCotacoes) {
     });
     resultados.forEach(gravarAba_);
     props.setProperty('ULTIMA_ATUALIZACAO', Utilities.formatDate(new Date(), CONFIG.fuso, 'yyyy-MM-dd HH:mm:ss'));
-    props.deleteProperty('ULTIMO_ERRO');
+    props.deleteProperty(chaveErro);
     Logger.log(resultados.map(function (d) { return d.aba + ': ' + d.rows.length + ' linhas'; }).join(' | ') +
       ' em ' + Math.round((Date.now() - inicio) / 1000) + 's');
   } catch (e) {
-    props.setProperty('ULTIMO_ERRO', Utilities.formatDate(new Date(), CONFIG.fuso, 'yyyy-MM-dd HH:mm:ss') + ' ' + e.message);
+    props.setProperty(chaveErro, Utilities.formatDate(new Date(), CONFIG.fuso, 'yyyy-MM-dd HH:mm:ss') + ' ' + e.message);
     throw e;
   } finally {
     lock.releaseLock();

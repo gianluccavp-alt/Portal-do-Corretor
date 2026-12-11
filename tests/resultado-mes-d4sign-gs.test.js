@@ -22,8 +22,8 @@ const doc = (n) => ({
 
 test('o carregador usa consulta direta para os envios D4Sign e para as cotacoes', () => {
   assert.deepEqual(json(contexto().CONFIG.relatorios), [
-    { aba: 'VENDAS REGIONAL', vendas: 'historico' }, { aba: 'VENDAS REGIONAL 2.0', vendas: 'ano' },
-    { aba: 'Envios D4Sign', d4sign: true }, { aba: 'Cotações', cotacoes: true }]);
+    { aba: 'VENDAS REGIONAL', vendas: 'historico', carga: 'vendas' }, { aba: 'VENDAS REGIONAL 2.0', vendas: 'ano', carga: 'vendas' },
+    { aba: 'Envios D4Sign', d4sign: true, carga: 'apoio' }, { aba: 'Cotações', cotacoes: true, carga: 'apoio' }]);
 });
 
 test('envios D4Sign: mesmas colunas do relatorio, com data e hora do envio', () => {
