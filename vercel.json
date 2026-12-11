@@ -1,5 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "cleanUrls": true,
-  "trailingSlash": false
+  "trailingSlash": false,
+  "redirects": [
+    { "source": "/simulador-associativo-blackfriday", "destination": "/simulador-associativo", "permanent": false },
+    { "source": "/simulador-associativo-blackfriday.html", "destination": "/simulador-associativo", "permanent": false }
+  ]
 }
