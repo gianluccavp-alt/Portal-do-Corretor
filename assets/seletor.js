@@ -6,8 +6,8 @@
    "multiple" vira escolha multipla com caixas de marcar.
    Depois de trocar opcoes ou valor por codigo, chame .atualizar().
    Texto das opcoes entra sempre por textContent.
-   <optgroup label="..."> vira um titulo na lista, nao clicavel (sem label,
-   so separa o grupo, sem titulo).
+   <optgroup label="..."> vira um titulo na lista, nao clicavel; sem label,
+   vira so um fio separando o grupo.
    ============================================================ */
 (function (raiz) {
   'use strict';
@@ -103,8 +103,9 @@
         var g = o.parentNode.tagName === 'OPTGROUP' ? o.parentNode : null;
         if (g !== grupo) {
           grupo = g;
-          if (g && g.label) {
-            var tit = el('div', 'sel-grupo', g.label);
+          if (g) {
+            /* grupo sem label ganha um divisor vazio: fecha a contagem do grupo anterior */
+            var tit = el('div', g.label ? 'sel-grupo' : 'sel-grupo sel-sem-titulo', g.label || '');
             tit.setAttribute('role', 'presentation');
             lista.appendChild(tit);
           }

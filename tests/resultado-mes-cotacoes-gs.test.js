@@ -31,7 +31,7 @@ test('cotacoes das tres regionais', () => {
 
 const registro = (n, p = {}) => ({
   QuoteNumber: String(n), Status: p.status || 'Cancelada', Termo_de_reserva__c: !!p.cotFac, CreatedDate: '2026-03-01T12:00:00.000+0000',
-  Empreendimento__r: { Name: 'Village Gaia' },
+  Empreendimento__r: { Name: 'Village Gaia', Regional_Comercial__c: 'SP INTERIOR', UnidadeDeNegocio__c: 'Direcional', CidadeObra__c: 'RIBEIRÃO PRETO' },
   Opportunity: { Name: 'OP-' + n + ' - Cliente: A', DataVenda__c: '2026-03-02', Valor_Real_de_Venda__c: 100, Empreendimento__r: null, Contract: null }
 });
 
@@ -50,6 +50,10 @@ test('consulta direta segue todas as paginas e usa o empreendimento da cotacao s
   assert.equal(caminhos[1], '/query/01g-1');
   const v = (h) => d.rows[0][d.headers.indexOf(h)];
   assert.equal(v('Empreendimento'), 'Village Gaia');
+  /* OP perdida nao tem empreendimento: regional, marca e cidade vem do da cotacao */
+  assert.equal(v('Regional comercial'), 'SP INTERIOR');
+  assert.equal(v('Unidade de Negócio'), 'Direcional');
+  assert.equal(v('Cidade'), 'RIBEIRÃO PRETO');
   assert.equal(v('Status'), 'Cancelada');
   assert.equal(v('Data 1º envio secretaria'), '');
   assert.equal(new Set(d.headers).size, d.headers.length);
@@ -84,7 +88,7 @@ test('canceladas: facilitada na OP ou na cotacao cancelada, sem nenhuma aprovada
 test('canceladas: mesmas exclusoes dos relatorios de vendas e so o periodo pedido', () => {
   const f = { cotFac: true };
   assert.deepEqual(canceladas([
-    cotacao(1, 'Cancelada', { ...f, regional: 'RJ' }),
+    cotacao(1, 'Cancelada', { ...f, regional: 'MG' }),
     cotacao(2, 'Cancelada', { ...f, imob: '' }),
     cotacao(3, 'Cancelada', { ...f, nome: ' TAXA' }),
     cotacao(4, 'Cancelada', { ...f, venda: '2025-12-30' }),

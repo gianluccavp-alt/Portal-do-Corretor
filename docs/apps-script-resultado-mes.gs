@@ -358,7 +358,8 @@ function resCanceladas_(valores, periodo) {
     if (o.aprovada || !o.facilitada) return;
     var b = o.linha;
     var imob = String(b[i['Imobiliária']] || '').trim();
-    if (String(b[i.Regional]).trim() !== 'SP' || !imob || imob === '--') return;
+    var regional = String(b[i.Regional]).trim();
+    if ((regional !== 'SP' && regional !== 'RJ') || !imob || imob === '--') return;
     if (/taxa|comap/i.test(String(b[i['Nome da oportunidade']]))) return;
     var mes = resMesDe_(b[i['Data Confirmação Venda 2.0']]) || resMesDe_(b[i['Data da venda']]);
     if (mes && resNoPeriodo_(mes, periodo)) saida.linhas.push(b.map(resCelula_));

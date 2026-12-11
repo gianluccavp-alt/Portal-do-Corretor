@@ -282,9 +282,9 @@ var COTACOES_COLUNAS = [
   ['Gerente regional', 'Opportunity.Gerente_regional__c', 'string'],
   ['Diretor de vendas', 'Opportunity.Diretor_de_vendas__c', 'string'],
   ['Regional', 'Opportunity.Regional__c', 'string'],
-  ['Regional comercial', 'Opportunity.Empreendimento__r.Regional_Comercial__c', 'string'],
-  ['Unidade de Negócio', 'Opportunity.Empreendimento__r.UnidadeDeNegocio__c', 'string'],
-  ['Cidade', 'Opportunity.Empreendimento__r.CidadeObra__c', 'string']
+  ['Regional comercial', 'Opportunity.Empreendimento__r.Regional_Comercial__c', 'string', 'Empreendimento__r.Regional_Comercial__c'],
+  ['Unidade de Negócio', 'Opportunity.Empreendimento__r.UnidadeDeNegocio__c', 'string', 'Empreendimento__r.UnidadeDeNegocio__c'],
+  ['Cidade', 'Opportunity.Empreendimento__r.CidadeObra__c', 'string', 'Empreendimento__r.CidadeObra__c']
 ];
 // so os status que a pagina le: rascunho e rejeitada eram 60% das linhas (2026-12-05)
 var COTACOES_FILTRO = "Opportunity.RegionalComercial__c IN ('SP INTERIOR','SP CAPITAL','RJ') AND Status IN ('Aprovada', 'Cancelada')";

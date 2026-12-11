@@ -120,6 +120,13 @@ test('status acentuado ou em maiusculas e reconhecido na pagina e no Web App', (
   assert.equal(r.linhas.length, 1);
 });
 
+test('facilitada cancelada do RJ entra no grafico; outra regional nao', () => {
+  const cab = ['Nome da oportunidade', 'Status', 'Cotação facilitada', 'Venda facilitada', 'Regional', 'Imobiliária', 'Data da venda', 'Data Confirmação Venda 2.0'];
+  const linha = (op, reg) => [op + ' - X', 'Cancelada', true, false, reg, 'Equipe A', '2026-03-02', ''];
+  const r = contexto().resCanceladas_([cab, linha('OP-1', 'RJ'), linha('OP-2', 'SP'), linha('OP-3', 'MG')], '2026');
+  assert.deepEqual(JSON.parse(JSON.stringify(r.linhas.map((l) => l[0]))), ['OP-1 - X', 'OP-2 - X']);
+});
+
 test('data invalida deixa a venda fora do grafico, sem quebrar', () => {
   const g = grafico(['2026-13-01', '2026-00-10', '45/45/2026', 'sem data', '', null]
     .map((d, i) => [d, 'Fechado e ganho', 'OP-' + (i + 1) + ' - X', 100, false, '']), null);
