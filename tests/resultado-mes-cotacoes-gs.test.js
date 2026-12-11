@@ -141,7 +141,7 @@ test('aba grande e gravada em blocos de linhas', () => {
     setFontWeight() { return this; }, setBackground() { return this; }, setFontColor() { return this; }, setNote() { return this; }
   });
   const sh = { getMaxRows: () => 20000, getMaxColumns: () => 1, getLastRow: () => 1, getRange: faixa,
-    insertRowsAfter() {}, insertColumnsAfter() {}, setFrozenRows() {}, hideSheet() {} };
+    insertRowsAfter() {}, insertColumnsAfter() {}, setFrozenRows() {}, hideSheet() {}, showSheet() {}, setName() {} };
   ctx.SpreadsheetApp = gravacaoFalsa(sh);
   ctx.Utilities = { formatDate: () => '' };
   const n = 12001;
@@ -207,7 +207,7 @@ test('aba enxugada apaga as linhas que sobram; as outras nao', () => {
   const faixa = () => ({ setValues() {}, clearContent() {}, copyTo() {}, setNumberFormat() { return this; },
     setFontWeight() { return this; }, setBackground() { return this; }, setFontColor() { return this; }, setNote() { return this; } });
   const sh = { getMaxRows: () => 16209, getMaxColumns: () => 1, getLastRow: () => 16209, getRange: faixa,
-    insertRowsAfter() {}, insertColumnsAfter() {}, setFrozenRows() {}, hideSheet() {}, deleteRows: (de, n) => apagadas.push([de, n]) };
+    insertRowsAfter() {}, insertColumnsAfter() {}, setFrozenRows() {}, hideSheet() {}, showSheet() {}, setName() {}, deleteRows: (de, n) => apagadas.push([de, n]) };
   ctx.SpreadsheetApp = gravacaoFalsa(sh);
   ctx.Utilities = { formatDate: () => '' };
   const dados = { aba: 'X', headers: ['Status'], types: ['string'], rows: [['Aprovada'], ['Cancelada']] };

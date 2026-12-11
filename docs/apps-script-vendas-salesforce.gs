@@ -445,37 +445,37 @@ function sfEnviar_(lote, sessao) {
 
 function gravarAba_(dados) {
   var ss = SpreadsheetApp.openById(CONFIG.planilhaId); // funciona com o script dentro da planilha ou solto
-  var sh = ss.getSheetByName(dados.aba) || ss.insertSheet(dados.aba);
   var n = dados.rows.length, c = dados.headers.length;
 
   var valores = [dados.headers];
   for (var i = 0; i < n; i++) valores.push(converterLinha_(dados.rows[i], dados.types));
 
-  garantirTamanho_(sh, n + 1, c);
-
-  // Em blocos (um setValues com milhares de linhas estoura o tempo do servico Planilhas), numa aba
-  // de rascunho: se um bloco falhar, a aba de verdade continua inteira com os dados anteriores.
+  // Grava num rascunho oculto e troca o nome com a aba de verdade no fim: se um bloco falhar,
+  // a aba de verdade continua inteira com os dados anteriores. O rascunho fica guardado (e a
+  // aba anterior da carga passada): com a regional inteira (~46 mil linhas, 2026-12-11) recriar
+  // o rascunho ou copiar ele inteiro para a aba estourava o tempo do servico Planilhas.
   var nomeRascunho = '_tmp ' + dados.aba;
-  var sobra = ss.getSheetByName(nomeRascunho);
-  if (sobra) ss.deleteSheet(sobra);
-  var rascunho = ss.insertSheet(nomeRascunho);
-  try {
-    rascunho.hideSheet();
-    garantirTamanho_(rascunho, n + 1, c);
-    for (var ini = 0; ini < valores.length; ini += CONFIG.blocoGravacao) {
-      var bloco = valores.slice(ini, ini + CONFIG.blocoGravacao);
-      rascunho.getRange(ini + 1, 1, bloco.length, c).setValues(bloco);
-    }
-    SpreadsheetApp.flush();
-    // copia pronta em uma chamada so; a aba continua a mesma, sem quebrar formulas que apontam para ela
-    rascunho.getRange(1, 1, n + 1, c).copyTo(sh.getRange(1, 1, n + 1, c), SpreadsheetApp.CopyPasteType.PASTE_VALUES, false);
-  } finally {
-    ss.deleteSheet(rascunho);
+  var rascunho = ss.getSheetByName(nomeRascunho) || ss.insertSheet(nomeRascunho);
+  rascunho.hideSheet();
+  garantirTamanho_(rascunho, n + 1, c);
+  // Em blocos: um setValues com milhares de linhas estoura o tempo do servico Planilhas.
+  for (var ini = 0; ini < valores.length; ini += CONFIG.blocoGravacao) {
+    var bloco = valores.slice(ini, ini + CONFIG.blocoGravacao);
+    rascunho.getRange(ini + 1, 1, bloco.length, c).setValues(bloco);
   }
+  // o rascunho reaproveitado traz a carga anterior: limpa o que passou do tamanho novo
+  var ultima = rascunho.getLastRow();
+  if (ultima > n + 1) rascunho.getRange(n + 2, 1, ultima - n - 1, rascunho.getMaxColumns()).clearContent();
+  if (rascunho.getMaxColumns() > c) rascunho.getRange(1, c + 1, Math.max(n + 1, ultima), rascunho.getMaxColumns() - c).clearContent();
+  SpreadsheetApp.flush();
 
-  var ultima = sh.getLastRow();
-  if (ultima > n + 1) sh.getRange(n + 2, 1, ultima - n - 1, sh.getMaxColumns()).clearContent();
-  if (sh.getMaxColumns() > c) sh.getRange(1, c + 1, Math.max(n + 1, ultima), sh.getMaxColumns() - c).clearContent();
+  // troca: a aba de verdade vira o rascunho da proxima carga (a pagina le a aba pelo nome)
+  var antiga = ss.getSheetByName(dados.aba);
+  if (antiga) antiga.setName('_troca ' + dados.aba);
+  rascunho.setName(dados.aba);
+  rascunho.showSheet();
+  if (antiga) { antiga.setName(nomeRascunho); antiga.hideSheet(); }
+  var sh = rascunho;
 
   // apaga as linhas vazias do fim (fica ao menos uma abaixo do cabecalho congelado)
   var manter = Math.max(n + 1, 2);
@@ -496,7 +496,8 @@ function gravarAba_(dados) {
 }
 
 function garantirTamanho_(sh, linhas, colunas) {
-  if (sh.getMaxRows() < linhas) sh.insertRowsAfter(sh.getMaxRows(), linhas - sh.getMaxRows());
+  // em partes: inserir ~45 mil linhas numa chamada so estourou o tempo do Planilhas (2026-12-11)
+  while (sh.getMaxRows() < linhas) sh.insertRowsAfter(sh.getMaxRows(), Math.min(10000, linhas - sh.getMaxRows()));
   if (sh.getMaxColumns() < colunas) sh.insertColumnsAfter(sh.getMaxColumns(), colunas - sh.getMaxColumns());
 }
 
