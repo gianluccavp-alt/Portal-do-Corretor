@@ -1217,7 +1217,7 @@
     });
     var corpo = $('imob-corpo');
     corpo.textContent = '';
-    g.slice(0, estado.verImob).forEach(function (x, i) {
+    g.forEach(function (x, i) {
       var tr = el('tr');
       tr.addEventListener('click', function () {
         if (String(window.getSelection())) return; // so copiando um texto
@@ -1237,12 +1237,7 @@
       tr.appendChild(el('td', 'num r nw', mi(x.vgv)));
       corpo.appendChild(tr);
     });
-    $('imob-sub').textContent = g.length > PAGINA_IMOB && estado.verImob < g.length
-      ? 'Top ' + PAGINA_IMOB + ' de ' + g.length + ' por VGV'
-      : plural(g.length, r.um, r.varios);
-    var mais = $('imob-mais');
-    mais.hidden = g.length <= PAGINA_IMOB;
-    mais.textContent = estado.verImob < g.length ? r.todos + g.length : 'Mostrar só o top ' + PAGINA_IMOB;
+    $('imob-sub').textContent = plural(g.length, r.um, r.varios);
   }
 
   /* clique no ranking: a lista mostra so as vendas daquela linha. Os outros
@@ -1899,10 +1894,6 @@
       t = setTimeout(function () { estado.filtro.busca = v; reiniciarOps(); }, 150);
     });
     $('ops-mais').addEventListener('click', function () { estado.verOps = Infinity; desenharOps(); });
-    $('imob-mais').addEventListener('click', function () {
-      estado.verImob = estado.verImob < estado.resumo[RANKINGS[estado.rankPor].lista].length ? Infinity : PAGINA_IMOB;
-      desenharImobiliarias();
-    });
     Array.prototype.forEach.call(document.querySelectorAll('#rank-seg [data-rank]'), function (b) {
       b.addEventListener('click', function () {
         if (estado.rankPor === b.dataset.rank) return;

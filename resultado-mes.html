@@ -364,6 +364,7 @@ h1,h2,p{margin:0}
 .painel{padding:1.75rem;display:flex;flex-direction:column;gap:1.15rem}
 @media (max-width:640px){.painel{padding:1.15rem;border-radius:22px}}
 #pend-lista,#emp-lista{display:flex;flex-direction:column;gap:.5rem}
+#emp-lista{max-height:600px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding-bottom:.5rem;-webkit-mask-image:linear-gradient(#000 calc(100% - 28px),transparent);mask-image:linear-gradient(#000 calc(100% - 28px),transparent)}
 .pend-l{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.5rem .9rem;align-items:center;width:100%;padding:.85rem 1.1rem;border:0;border-radius:18px;background:var(--cel);box-shadow:var(--cel-sombra);text-align:left;cursor:pointer;color:var(--ink-2);transition:background .15s,box-shadow .15s}
 .pend-l:hover:not(:disabled){background:rgba(255,255,255,.95);box-shadow:inset 0 1px 0 #fff,0 0 0 1px rgba(228,3,43,.2),0 10px 24px -14px rgba(228,3,43,.4)}
 .pend-l:disabled{cursor:default}
@@ -398,7 +399,9 @@ button.emp-l:focus-visible{outline:none;box-shadow:var(--cel-sombra),var(--foco)
 @media (max-width:640px){.emp-l{grid-template-columns:1fr 40px 84px;row-gap:.45rem;padding:.75rem .9rem}.emp-l .emp-barra{grid-column:1/-1;grid-row:2}.emp-l .conf{display:none}}
 
 /* tabelas: cada linha e uma capsula */
-.tbl-box{overflow-x:auto;margin:0 -.25rem;padding:0 .25rem}
+.tbl-box{overflow:auto;max-height:min(72vh,760px);overscroll-behavior:contain;scrollbar-width:none;margin:0 -.25rem;padding:0 .25rem}
+.tbl-box::-webkit-scrollbar,#emp-lista::-webkit-scrollbar{display:none}
+.tbl-box .tbl-ops th,.tbl-box .tbl-imob th{position:sticky;top:0;z-index:2;background:rgba(250,246,248,.94);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
 .tbl{width:100%;border-collapse:separate;border-spacing:0 6px;font-size:.85rem}
 .tbl th{text-align:left;font-size:.68rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--slate-2);padding:.3rem .8rem 0;white-space:nowrap}
 .tbl td{padding:.85rem .8rem;background:var(--cel);vertical-align:middle;color:var(--ink-2)}
@@ -778,13 +781,12 @@ button.emp-l:focus-visible{outline:none;box-shadow:var(--cel-sombra),var(--foco)
           </div>
           <span class="sub" id="imob-sub"></span>
         </div>
-        <div style="overflow-x:auto">
+        <div class="tbl-box">
           <table class="tbl tbl-imob">
             <thead><tr><th style="width:40px">#</th><th id="rank-col">Imobiliária / equipe</th><th class="c">Comerciais</th><th class="c">Facilitadas</th><th class="c">Confirmadas</th><th class="c">Total</th><th class="r">VGV</th></tr></thead>
             <tbody id="imob-corpo"></tbody>
           </table>
         </div>
-        <div style="display:flex;justify-content:center"><button class="btn" id="imob-mais" type="button"></button></div>
       </section>
 
       <section id="ops" aria-labelledby="t-ops" class="vidro painel">
