@@ -24,7 +24,7 @@
    - Pendencias (assinatura, FID, sinal) olham todas as vendas do mes,
      com ou sem Data Confirmacao 2.0.
    - Imobiliaria: "CANAL IMOB" = Canal Imob; "VENDAS SPI" (Direcional e
-     Riva) = House. O resto so aparece em "Todas".
+     Riva) e "DDS SPI" (2026-12-11) = House. O resto so aparece em "Todas".
    - Contrato distratado (coluna "Oportunidade: Status Contrato") nao
      conta, mesmo que a fase continue "Fechado e ganho" (2026-11-27).
    Regras de 2026-11-30 (marcacoes do comercial, guardadas na aba
@@ -198,7 +198,7 @@
   function canalDe(imob) {
     var t = texto(imob).toUpperCase();
     if (t.indexOf('CANAL IMOB') >= 0) return 'canal';
-    if (t.indexOf('VENDAS SPI') >= 0) return 'house';
+    if (t.indexOf('VENDAS SPI') >= 0 || t.indexOf('DDS SPI') >= 0) return 'house';
     return '';
   }
 
