@@ -46,8 +46,10 @@
 var CONFIG = {
   planilhaId: '1WGgOMdVP_FMTjXgNpi5dodX44YNH-dqv4Cb5yglb0l4', // RELATORIO VENDAS 2.0
   relatorios: [
-    { aba: 'VENDAS SPI XIMENES', id: '00OU600000OaAcYMAV' },
-    { aba: 'VENDAS SPI 2.0 XIMENES', id: '00OU600000O7OxRMAV' },
+    // vendas da regional inteira (SPC, SPI e RJ) por consulta direta (2026-12-11): nao gasta a
+    // cota de 500 relatorios/hora da empresa nem tem o limite de 2.000 linhas
+    { aba: 'VENDAS REGIONAL', vendas: 'historico' },
+    { aba: 'VENDAS REGIONAL 2.0', vendas: 'ano' },
     // relatorio D4Sign SPI: tabular, sem Data de criacao da OP; divide pelo filtro de data do proprio relatorio
     { aba: 'Envios D4Sign', id: '00OU600000NJLYHMA5', d4sign: true, particao: 'filtroDeData' },
     // cotacoes com os campos da OP: consulta direta (SOQL), historico todo. Nenhum tipo de
@@ -170,6 +172,97 @@ function puxarComTentativas_(rel) {
   throw ultimoErro;
 }
 
+/* ========================== VENDAS (consulta direta) ======================= */
+
+/* Regional comercial do empreendimento + estado da OP, como os relatorios XIMENES
+   faziam com "Regional = SP" e "Regional Comercial = SP INTERIOR". prefixo leva ate a OP
+   (ex.: 'Envio_D4Sign__r.Oportunidade__r.'). */
+function regionaisSf_(prefixo) {
+  var p = prefixo || '';
+  return "((" + p + "Empreendimento__r.Regional_Comercial__c IN ('SP INTERIOR','SP CAPITAL') AND " + p + "Regional__c = 'SP') OR (" +
+    p + "Empreendimento__r.Regional_Comercial__c = 'RJ' AND " + p + "Regional__c = 'RJ'))";
+}
+var REGIONAIS_SF = regionaisSf_('');
+
+/* [cabecalho na aba, campo na consulta, tipo, calculo]. Cabecalhos iguais aos do relatorio
+   VENDAS SPI XIMENES, que a pagina ja le. calculo 'pago': valor >= 1 vira 'Sim' (como os
+   campos de agrupamento do relatorio); 'contrato': vem do contrato nao cancelado mais recente.
+   Sem a coluna "Oportunidade: Status Contrato": distratadas continuam contando (2026-12-11). */
+var VENDAS_COLUNAS = [
+  ['Data da venda', 'DataVenda__c', 'date'],
+  ['Fase', 'StageName', 'string'],
+  ['Identificador', 'Identificador__c', 'string'],
+  ['Empreendimento', 'Empreendimento__r.Name', 'string'],
+  ['Nome da oportunidade', 'Name', 'string'],
+  ['Imobiliária', 'Imobiliaria__r.Name', 'string'],
+  ['Contato Corretor Proprietario', 'Contato_Corretor_Proprietario1__r.Name', 'string'],
+  ['FID', 'FID__c', 'double'],
+  ['Cliente assinou PCV', 'Cliente_assinou_PCV__c', 'datetime'],
+  ['Data Confirmação Venda 2.0', 'DataConfirmacaoVenda2__c', 'date'],
+  ['Boleto/PIX Pago', 'Cotacao__r.TotalRecebidoBoleto__c', 'string', 'pago'],
+  ['Cartão Pago', 'Cotacao__r.Total_Recebido_Cartao__c', 'string', 'pago'],
+  ['Valor Real de Venda', 'Valor_Real_de_Venda__c', 'currency'],
+  ['Ranking', 'Ranking__c', 'string'],
+  ['Venda Comercial?', 'DirecionalVendas__c', 'boolean'],
+  ['Venda facilitada', 'Termo_de_reserva__c', 'boolean'],
+  ['Origem da Conta', 'OrigemConta__c', 'string'],
+  ['Data 1º envio secretaria', 'Data_1_envio_secretaria__c', 'datetime', 'contrato'],
+  ['Gerente regional', 'Gerente_regional__c', 'string'],
+  ['Diretor de vendas', 'Diretor_de_vendas__c', 'string'],
+  ['Regional comercial', 'Empreendimento__r.Regional_Comercial__c', 'string'],
+  ['Unidade de Negócio', 'Empreendimento__r.UnidadeDeNegocio__c', 'string'],
+  ['Cidade', 'Empreendimento__r.CidadeObra__c', 'string']
+];
+
+/* fases que os relatorios XIMENES excluiam; o 2.0 nao excluia Proposta Reprovada */
+var VENDAS_FASES_FORA = ['Aguardando aprovação comercial', 'Aguardando atendimento Corretor', 'Em atendimento',
+  'Visita Agendada', 'Visita Realizada', 'Em elaboração', 'Em Análise de Crédito', 'Análise de Crédito Realizada',
+  'Proposta', 'Proposta Reprovada', 'Cancelado', 'Fechado e perdido', 'Distratado', 'Em cessão'];
+
+/** SOQL das vendas: 'historico' (tudo) ou 'ano' (Data Confirmacao 2.0 no ano corrente). */
+function vendasSoql_(tipo) {
+  var campos = VENDAS_COLUNAS.filter(function (c) { return c[3] !== 'contrato'; }).map(function (c) { return c[1]; });
+  var fases = VENDAS_FASES_FORA.filter(function (f) { return tipo !== 'ano' || f !== 'Proposta Reprovada'; });
+  return 'SELECT ' + campos.join(', ') +
+    ', (SELECT Status, Data_1_envio_secretaria__c FROM Contratos__r ORDER BY CreatedDate DESC)' +
+    " FROM Opportunity WHERE StageName NOT IN ('" + fases.join("','") + "')" +
+    " AND (NOT Name LIKE '%taxa%') AND (NOT Name LIKE '%COMAP%') AND Imobiliaria__r.Name != '--'" +
+    ' AND (DirecionalVendas__c = true OR Termo_de_reserva__c = true) AND ' + REGIONAIS_SF +
+    (tipo === 'ano' ? ' AND DataConfirmacaoVenda2__c = THIS_YEAR' : '');
+}
+
+/** Uma linha por OP. Contrato cancelado nao conta; OP so com contratos cancelados sai
+    (o relatorio "com ou sem contrato" filtrava Status do contrato diferente de Cancelado). */
+function linhasVendas_(registros) {
+  var linhas = [];
+  registros.forEach(function (reg) {
+    var contratos = (reg.Contratos__r && reg.Contratos__r.records) || [];
+    var vivos = contratos.filter(function (k) { return k.Status !== 'Cancelado'; });
+    if (contratos.length && !vivos.length) return;
+    var contrato = vivos[0] || {};
+    linhas.push(VENDAS_COLUNAS.map(function (c) {
+      if (c[3] === 'contrato') { var v = contrato[c[1]]; return v === null || v === undefined ? '' : v; }
+      if (c[3] === 'pago') return Number(campo_(reg, c[1])) >= 1 ? 'Sim' : 'Não';
+      return campo_(reg, c[1]);
+    }));
+  });
+  return linhas;
+}
+
+/** Vendas da regional inteira, com a mesma conferencia de contagem das cotacoes. */
+function puxarVendas_(rel) {
+  var consulta = consultar_(vendasSoql_(rel.vendas));
+  if (consulta.registros.length !== consulta.total) {
+    throw new Error('CONTAGEM: ' + rel.aba + ' veio com ' + consulta.registros.length + ' OPs e o Salesforce informa ' + consulta.total + '.');
+  }
+  return {
+    enxugar: true,
+    headers: VENDAS_COLUNAS.map(function (c) { return c[0]; }),
+    types: VENDAS_COLUNAS.map(function (c) { return c[2]; }),
+    rows: linhasVendas_(consulta.registros)
+  };
+}
+
 /* ========================= COTACOES (consulta direta) ====================== */
 
 /* [cabecalho na aba, campo na consulta, tipo, campo reserva]. Os campos da OP usam
@@ -256,6 +349,7 @@ function campo_(registro, caminho) {
 
 function puxarRelatorio_(rel) {
   if (rel.cotacoes) return puxarCotacoes_();
+  if (rel.vendas) return puxarVendas_(rel);
   var desc = sfFetchAll_([{ path: '/analytics/reports/' + rel.id + '/describe' }])[0];
   var meta = desc.reportMetadata;
   // particionado pelo filtro de data: o total e a puxada unica usam o mesmo intervalo das
