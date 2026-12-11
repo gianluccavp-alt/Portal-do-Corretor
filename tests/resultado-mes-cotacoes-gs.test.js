@@ -19,7 +19,14 @@ const json = (x) => JSON.parse(JSON.stringify(x));
 
 test('o carregador traz as cotacoes por consulta direta, nao por relatorio', () => {
   const rel = contexto().CONFIG.relatorios.filter((r) => r.cotacoes);
-  assert.deepEqual(json(rel), [{ aba: 'Cotações SPI', cotacoes: true }]);
+  assert.deepEqual(json(rel), [{ aba: 'Cotações', cotacoes: true }]);
+});
+
+test('cotacoes das tres regionais', () => {
+  const f = contexto().COTACOES_FILTRO;
+  ["'SP INTERIOR'", "'SP CAPITAL'", "'RJ'"].forEach((r) => assert.ok(f.includes(r), r));
+  const cab = contexto().COTACOES_COLUNAS.map((c) => c[0]);
+  ['Regional comercial', 'Unidade de Negócio', 'Cidade'].forEach((h) => assert.ok(cab.includes(h), h));
 });
 
 const registro = (n, p = {}) => ({
@@ -59,7 +66,7 @@ const CAB_COT = ['Nome da oportunidade', 'Status', 'Cotação facilitada', 'Vend
 const cotacao = (op, status, p = {}) => ['OP-' + op + ' - Cliente: A' + (p.nome || ''), status, !!p.cotFac, !!p.opFac,
   p.regional || 'SP', p.imob === undefined ? 'Equipe A' : p.imob, p.venda || '2026-03-02', p.conf || '', 100];
 const canceladas = (linhas, periodo = '2026') => {
-  const r = contexto().resCotacoes_(planilha({ 'Cotações SPI': [CAB_COT, ...linhas] }), {}, periodo);
+  const r = contexto().resCotacoes_(planilha({ 'Cotações': [CAB_COT, ...linhas] }), {}, periodo);
   return json(r.canceladas.linhas.map((l) => l[r.canceladas.cabecalho.indexOf('Nome da oportunidade')].split(' ')[0]));
 };
 
@@ -87,7 +94,7 @@ test('canceladas: mesmas exclusoes dos relatorios de vendas e so o periodo pedid
 
 test('cotacoes vem so das OPs pedidas, uma linha por cotacao', () => {
   const ctx = contexto();
-  const p = planilha({ 'Cotações SPI': [
+  const p = planilha({ 'Cotações': [
     ['Nome de Cotação', 'Nome da oportunidade', 'Status'],
     ['Q1', 'OP-10 - Cliente: A', 'Cancelada'],
     ['Q2', 'op-10 - Cliente: A', 'Aprovada'],
@@ -108,30 +115,13 @@ test('aba sem a coluna Status devolve null e registra no log', () => {
   const ctx = contexto();
   const log = [];
   ctx.Logger = { log: (m) => log.push(m) };
-  const p = planilha({ 'Cotações SPI': [['Nome da oportunidade'], ['OP-1']] });
+  const p = planilha({ 'Cotações': [['Nome da oportunidade'], ['OP-1']] });
   assert.equal(ctx.resCotacoes_(p, { 'OP-1': true }), null);
-  assert.ok(log.some((m) => /Cotações SPI/.test(m)));
+  assert.ok(log.some((m) => /Cotações/.test(m)));
 });
 
 // O relatorio D4Sign tem filtro de data proprio; o carregador troca pelo intervalo dele.
 // A conferencia de linhas tem que usar o mesmo intervalo, senao nunca fecha.
-test('relatorio particionado pela data conta as linhas no mesmo intervalo das particoes', () => {
-  const ctx = contexto();
-  const desc = {
-    reportMetadata: { reportFormat: 'TABULAR', detailColumns: ['Quote.Status'], reportFilters: [], reportBooleanFilter: null,
-      standardDateFilter: { column: 'Quote.CreatedDate', durationValue: 'THIS_FISCAL_YEAR', startDate: '2026-01-01', endDate: '2026-12-31' } },
-    reportExtendedMetadata: { detailColumnInfo: { 'Quote.Status': { label: 'Status', dataType: 'picklist' } } }
-  };
-  ctx.CONFIG.limiteApi = 10;
-  ctx.sfFetchAll_ = (pedidos) => pedidos.map((p) => {
-    if (/describe$/.test(p.path)) return desc;
-    const n = p.body.reportMetadata.standardDateFilter.durationValue === 'CUSTOM' ? 5 : 3;
-    return { allData: true, factMap: { 'T!T': { aggregates: [{ value: n }], rows: Array.from({ length: n }, () => ({ dataCells: [{ label: 'Aprovada', value: 'Aprovada' }] })) } } };
-  });
-  const rel = ctx.CONFIG.relatorios.filter((r) => r.d4sign)[0];
-  assert.equal(ctx.puxarRelatorio_(rel).rows.length, 5);
-});
-
 // a mesma faixa falsa serve de aba de verdade e de rascunho
 const gravacaoFalsa = (sh) => ({
   openById: () => ({ getSheetByName: (n) => (n.startsWith('_tmp ') ? null : sh), insertSheet: () => sh, deleteSheet() {} }),
@@ -167,7 +157,7 @@ test('falha nas cotacoes nao segura a gravacao das vendas', () => {
   ctx.Utilities = { formatDate: () => 'agora', sleep() {} };
   ctx.Logger = { log: (m) => log.push(m) };
   ctx.puxarRelatorio_ = (rel) => {
-    if (rel.cotacoes) { puxadasCot++; throw new Error('CONTAGEM: Cotações SPI veio com 1 linhas e o Salesforce informa 2.'); }
+    if (rel.cotacoes) { puxadasCot++; throw new Error('CONTAGEM: Cotações veio com 1 linhas e o Salesforce informa 2.'); }
     return { headers: ['A'], types: ['string'], rows: [['x']] };
   };
   ctx.gravarAba_ = (d) => gravadas.push(d.aba);
@@ -176,7 +166,7 @@ test('falha nas cotacoes nao segura a gravacao das vendas', () => {
   assert.deepEqual(gravadas, json(esperadas));
   assert.equal(puxadasCot, 1);
   assert.ok(props.ULTIMA_ATUALIZACAO);
-  assert.ok(log.some((m) => /Cotações SPI/.test(m)));
+  assert.ok(log.some((m) => /Cotações/.test(m)));
 });
 
 // O botao da pagina pode rodar a cada 5 min: sem as cotacoes (~10 da cota cada), so o gatilho as traz.

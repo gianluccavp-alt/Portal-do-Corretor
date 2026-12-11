@@ -1,4 +1,5 @@
-// Envios D4Sign: o relatorio so entrega o dia da criacao; a data e hora vem do registro.
+// Envios D4Sign da regional inteira: consulta direta (SOQL) nos documentos PCV,
+// com a data e hora de criacao do proprio envio.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -11,54 +12,41 @@ function contexto() {
   return ctx;
 }
 const json = (x) => JSON.parse(JSON.stringify(x));
-const dados = () => ({
-  headers: ['Envio D4Sign: Nome de Envio D4Sign', 'Envio D4Sign: Status', 'Envio D4Sign: Data de criação'],
-  types: ['string', 'picklist', 'date'],
-  rows: [['D4S-1', 'Finalizado', '2026-12-03'], ['D4S-2', 'Cancelado', '2026-12-01']]
+const CAB = ['Envio D4Sign: Nome de Envio D4Sign', 'Template', 'Envio D4Sign: LInk do documento', 'Envio D4Sign: Oportunidade',
+  'Envio D4Sign: Status', 'Envio D4Sign: Cliente assinou?', 'Envio D4Sign: Data de criação'];
+const doc = (n) => ({
+  Template__r: { Name: 'PCV Direcional' },
+  Envio_D4Sign__r: { Name: 'D4S-' + n, link_documento__c: 'https://x/' + n, StatusName__c: 'Finalizado', Cliente_Assinou__c: true,
+    CreatedDate: '2026-12-02T21:58:00.000+0000', Oportunidade__r: { Name: 'OP-' + n + ' - Cliente: A' } }
 });
 
-test('a criacao do envio passa a ser a data e hora do registro, em todas as paginas', () => {
-  const ctx = contexto();
-  const caminhos = [];
-  ctx.sfFetchAll_ = ([p]) => {
-    caminhos.push(p.path);
-    return caminhos.length === 1
-      ? [{ done: false, nextRecordsUrl: '/services/data/v62.0/query/01g-1', records: [{ Name: 'D4S-1', CreatedDate: '2026-12-03T00:58:00.000+0000' }] }]
-      : [{ done: true, records: [{ Name: 'D4S-2', CreatedDate: '2026-12-01T15:00:00.000+0000' }] }];
-  };
-  const d = ctx.horaDosEnvios_(dados());
-  assert.match(decodeURIComponent(caminhos[0]), /SELECT Name, CreatedDate FROM EnvioD4Sign__c/);
-  assert.equal(caminhos[1], '/query/01g-1');
-  assert.equal(d.types[2], 'datetime');
-  assert.deepEqual(json(d.rows.map((r) => r[2])), ['2026-12-03T00:58:00.000+0000', '2026-12-01T15:00:00.000+0000']);
+test('o carregador usa consulta direta para os envios D4Sign e para as cotacoes', () => {
+  assert.deepEqual(json(contexto().CONFIG.relatorios), [
+    { aba: 'VENDAS REGIONAL', vendas: 'historico' }, { aba: 'VENDAS REGIONAL 2.0', vendas: 'ano' },
+    { aba: 'Envios D4Sign', d4sign: true }, { aba: 'Cotações', cotacoes: true }]);
 });
 
-test('consulta so a regional e busca pelo nome o envio que ficou de fora', () => {
+test('envios D4Sign: mesmas colunas do relatorio, com data e hora do envio', () => {
   const ctx = contexto();
   const consultas = [];
-  ctx.sfFetchAll_ = ([p]) => {
-    consultas.push(decodeURIComponent(p.path));
-    return [{ done: true, records: [{ Name: 'D4S-' + consultas.length, CreatedDate: '2026-12-01T15:00:00.000+0000' }] }];
-  };
-  const d = ctx.horaDosEnvios_(dados());
-  assert.equal(consultas.length, 2);
-  assert.match(consultas[0], /WHERE Oportunidade__r\.RegionalComercial__c = 'SP INTERIOR'$/);
-  assert.match(consultas[1], /WHERE Name IN \('D4S-2'\)$/);
-  assert.ok(d.rows.every((r) => r[2].includes('T')));
+  ctx.consultar_ = (q) => { consultas.push(q); return { registros: [doc(1)], total: 1 }; };
+  const d = ctx.puxarD4sign_();
+  assert.deepEqual(json(d.headers), CAB);
+  const i = d.headers.indexOf('Envio D4Sign: Data de criação');
+  assert.equal(d.types[i], 'datetime');
+  assert.equal(d.rows[0][i], '2026-12-02T21:58:00.000+0000');
+  assert.equal(d.rows[0][d.headers.indexOf('Envio D4Sign: Oportunidade')], 'OP-1 - Cliente: A');
+  assert.match(consultas[0], /FROM Documento_Enviado__c WHERE Template__r\.Name LIKE '%PCV%'/);
+  assert.match(consultas[0], /Envio_D4Sign__r\.Cotacao__r\.Empreendimento__r\.Regional_Comercial__c IN \('SP INTERIOR','SP CAPITAL','RJ'\)/);
 });
 
-test('envio que a consulta nao devolve continua no mesmo dia, sem virar o dia anterior', () => {
+test('envios D4Sign incompletos nao sao gravados', () => {
   const ctx = contexto();
-  ctx.sfFetchAll_ = () => [{ done: true, records: [] }];
-  const d = ctx.horaDosEnvios_(dados());
-  const v = ctx.converterLinha_(d.rows[0], d.types)[2];
-  assert.deepEqual([v.getFullYear(), v.getMonth() + 1, v.getDate(), v.getHours()], [2026, 12, 3, 0]);
+  ctx.consultar_ = () => ({ registros: [doc(1)], total: 2 });
+  assert.throws(() => ctx.puxarD4sign_(), /CONTAGEM/);
 });
 
-test('se a consulta falhar, fica o dia do relatorio e a carga segue', () => {
+test('o carregador nao roda mais relatorio do Salesforce', () => {
   const ctx = contexto();
-  ctx.sfFetchAll_ = () => { throw new Error('sem acesso ao objeto'); };
-  const d = ctx.horaDosEnvios_(dados());
-  assert.equal(d.types[2], 'date');
-  assert.equal(d.rows[0][2], '2026-12-03');
+  ['porParticoes_', 'achatar_', 'horaDosEnvios_', 'rodar_', 'total_'].forEach((f) => assert.equal(typeof ctx[f], 'undefined', f));
 });
