@@ -17,7 +17,9 @@
   var MSG_SENHA = 'Senha incorreta. Confira maiúsculas e tente de novo.';
   var TIMEOUT = 60000;
   var TIMEOUT_ATUALIZAR = 6 * 60000; // o Salesforce leva ~1 min; o Apps Script corta em 6
-  var PAGINA_OPS_LONGO = 300; // trimestre e ano: o resto sai no botao "Ver todas"
+  // linhas de cada card fechado; o botao "Ver mais" mostra o resto
+  var PAGINA_OPS = 10;
+  var PAGINA_EMP = 8;
   var PAGINA_IMOB = 8;
   var FUSO = 'America/Sao_Paulo';
   var MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -32,7 +34,8 @@
     resumo: null,
     geral: geralVazio(), // mantidos ao trocar de mes
     filtro: filtroVazio(),
-    verOps: Infinity,
+    verOps: PAGINA_OPS,
+    verEmp: PAGINA_EMP,
     verImob: PAGINA_IMOB,
     rankPor: 'equipe',
     ordem: null,     // { col, opt } da ordenacao da lista de OPs
@@ -50,7 +53,6 @@
   var BUSCAS_JUNTAS = 3; // varios meses: quantas consultas ao Web App por vez
   function tipoAtual() { return R.tipoPeriodo(estado.mes); }
   function noTexto() { return 'no ' + PERIODOS[tipoAtual()]; }
-  function paginaOps() { return tipoAtual() === 'mes' ? Infinity : PAGINA_OPS_LONGO; }
   var ASSINATURA = {
     assinado: { cls: 't-ok', txt: 'Assinado' },
     aguardando: { cls: 't-sem', txt: 'Aguardando' },
@@ -836,7 +838,8 @@
     preencherGerais();
     estado.vendas = R.filtrarGeral(estado.todas, estado.geral);
     estado.resumo = R.resumo(estado.vendas);
-    estado.verOps = paginaOps();
+    estado.verOps = PAGINA_OPS;
+    estado.verEmp = PAGINA_EMP;
     estado.verImob = PAGINA_IMOB;
     desenharTudo();
   }
@@ -1167,9 +1170,12 @@
     var lista = $('emp-lista');
     lista.textContent = '';
     var g = estado.resumo.empreendimentos;
+    var maisEmp = $('emp-mais');
+    maisEmp.hidden = g.length <= PAGINA_EMP;
+    maisEmp.textContent = estado.verEmp < g.length ? 'Ver mais' : 'Ver menos';
     if (!g.length) { lista.appendChild(el('p', 'vazio', 'Nenhuma venda ' + noTexto() + '.')); return; }
     var max = g[0].n;
-    g.forEach(function (e) {
+    g.slice(0, estado.verEmp).forEach(function (e) {
       var l = el('button', 'emp-l');
       l.type = 'button';
       l.setAttribute('aria-label', e.nome + ': ' + plural(e.n, 'venda', 'vendas') + '. Ver as vendas na lista de oportunidades.');
@@ -1201,10 +1207,10 @@
 
   /* a mesma tabela serve aos dois rankings; a escolha vale ate trocar */
   var RANKINGS = {
-    equipe: { lista: 'imobiliarias', titulo: 'Por imobiliária / equipe', coluna: 'Imobiliária / equipe', um: 'imobiliária/equipe', varios: 'imobiliárias/equipes', todos: 'Ver todas as ' },
-    corretor: { lista: 'corretores', titulo: 'Por corretor', coluna: 'Corretor', um: 'corretor', varios: 'corretores', todos: 'Ver todos os ' },
-    gerente: { lista: 'gerentes', titulo: 'Por gerente regional', coluna: 'Gerente regional', um: 'gerente regional', varios: 'gerentes regionais', todos: 'Ver todos os ' },
-    diretor: { lista: 'diretores', titulo: 'Por diretor de vendas', coluna: 'Diretor de vendas', um: 'diretor de vendas', varios: 'diretores de vendas', todos: 'Ver todos os ' }
+    equipe: { lista: 'imobiliarias', titulo: 'Por imobiliária / equipe', coluna: 'Imobiliária / equipe', um: 'imobiliária/equipe', varios: 'imobiliárias/equipes' },
+    corretor: { lista: 'corretores', titulo: 'Por corretor', coluna: 'Corretor', um: 'corretor', varios: 'corretores' },
+    gerente: { lista: 'gerentes', titulo: 'Por gerente regional', coluna: 'Gerente regional', um: 'gerente regional', varios: 'gerentes regionais' },
+    diretor: { lista: 'diretores', titulo: 'Por diretor de vendas', coluna: 'Diretor de vendas', um: 'diretor de vendas', varios: 'diretores de vendas' }
   };
 
   function desenharImobiliarias() {
@@ -1217,7 +1223,7 @@
     });
     var corpo = $('imob-corpo');
     corpo.textContent = '';
-    g.forEach(function (x, i) {
+    g.slice(0, estado.verImob).forEach(function (x, i) {
       var tr = el('tr');
       tr.addEventListener('click', function () {
         if (String(window.getSelection())) return; // so copiando um texto
@@ -1237,7 +1243,12 @@
       tr.appendChild(el('td', 'num r nw', mi(x.vgv)));
       corpo.appendChild(tr);
     });
-    $('imob-sub').textContent = plural(g.length, r.um, r.varios);
+    $('imob-sub').textContent = g.length > PAGINA_IMOB && estado.verImob < g.length
+      ? 'Top ' + PAGINA_IMOB + ' de ' + g.length + ' por VGV'
+      : plural(g.length, r.um, r.varios);
+    var mais = $('imob-mais');
+    mais.hidden = g.length <= PAGINA_IMOB;
+    mais.textContent = estado.verImob < g.length ? 'Ver mais' : 'Ver menos';
   }
 
   /* clique no ranking: a lista mostra so as vendas daquela linha. Os outros
@@ -1525,8 +1536,8 @@
       : plural(contam.length, 'venda', 'vendas') + ' de ' + fmtInt.format(total) + ' · ' + mi(contam.reduce(function (s, v) { return s + v.valor; }, 0));
     $('ops-sub').textContent = !contam.length && rtc ? foraTxt : txt + (rtc ? ' + ' + foraTxt : '');
     var mais = $('ops-mais');
-    mais.hidden = lista.length <= estado.verOps;
-    mais.textContent = 'Ver todas as ' + plural(lista.length, 'OP', 'OPs');
+    mais.hidden = lista.length <= PAGINA_OPS;
+    mais.textContent = estado.verOps < lista.length ? 'Ver mais' : 'Ver menos';
     $('exportar').disabled = !lista.length;
   }
 
@@ -1820,7 +1831,10 @@
     return Array.prototype.filter.call(sel.options, function (o) { return o.selected; }).map(function (o) { return o.value; });
   }
 
-  function reiniciarOps() { estado.verOps = paginaOps(); desenharOps(); }
+  function reiniciarOps() { estado.verOps = PAGINA_OPS; desenharOps(); }
+
+  /* ao fechar um card, a pagina volta para ele */
+  function voltarAo(botao) { botao.closest('section').scrollIntoView({ block: 'nearest' }); }
 
   function iniciarControles() {
     ['g-canal', 'f-imob'].forEach(function (id) { seletores[id] = window.Seletor.criar($(id)); });
@@ -1893,7 +1907,24 @@
       clearTimeout(t);
       t = setTimeout(function () { estado.filtro.busca = v; reiniciarOps(); }, 150);
     });
-    $('ops-mais').addEventListener('click', function () { estado.verOps = Infinity; desenharOps(); });
+    $('ops-mais').addEventListener('click', function () {
+      var fechar = estado.verOps === Infinity;
+      estado.verOps = fechar ? PAGINA_OPS : Infinity;
+      desenharOps();
+      if (fechar) voltarAo(this);
+    });
+    $('emp-mais').addEventListener('click', function () {
+      var fechar = estado.verEmp === Infinity;
+      estado.verEmp = fechar ? PAGINA_EMP : Infinity;
+      desenharEmpreendimentos();
+      if (fechar) voltarAo(this);
+    });
+    $('imob-mais').addEventListener('click', function () {
+      var fechar = estado.verImob === Infinity;
+      estado.verImob = fechar ? PAGINA_IMOB : Infinity;
+      desenharImobiliarias();
+      if (fechar) voltarAo(this);
+    });
     Array.prototype.forEach.call(document.querySelectorAll('#rank-seg [data-rank]'), function (b) {
       b.addEventListener('click', function () {
         if (estado.rankPor === b.dataset.rank) return;
