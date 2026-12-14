@@ -1,0 +1,136 @@
+/* =========================================================
+   LIQUID GLASS dos simuladores Associativo e Tabela Direta.
+   Carregado depois do <style> da pagina: so muda o visual,
+   a estrutura (passos, campos, resultado, abas) e a mesma.
+   ========================================================= */
+body.sim{background-color:var(--page-bg);color:var(--dir-ink)}
+
+/* passos do acordeao */
+.sim button.step-label{min-height:64px;padding:.9rem 1.2rem;border-radius:22px;font-size:1rem;font-weight:700;
+  color:var(--tx-forte);background:var(--gl-bg);-webkit-backdrop-filter:var(--gl-blur);backdrop-filter:var(--gl-blur);
+  border:1px solid var(--gl-bd);box-shadow:var(--gl-hi),var(--gl-sh)}
+.sim button.step-label:hover{border-color:var(--gl-bd)}
+.sim .step{margin-bottom:.85rem}
+.sim .step-n{width:30px;height:30px;font-size:.84rem;background:var(--fld-bg);border-color:var(--fld-bd)}
+.sim .step.open .step-n{background:linear-gradient(180deg,#F0163C 0%,#E4032B 55%,#C9001F 100%);border-color:rgba(255,255,255,.25);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 4px 12px rgba(228,3,43,.28)}
+.sim .step-sum{font-size:.88rem}
+.sim .step.open>button.step-label{border-bottom-color:transparent;box-shadow:var(--gl-hi)}
+.sim .step.open>.card{border-radius:0 0 22px 22px}
+
+/* cartoes de vidro */
+.sim .card,.sim .kpi,.sim .kpi-hero,.sim .fx,.sim .cmp-card,.sim .vd,.sim .tbl-wrap{
+  background:var(--gl-bg);-webkit-backdrop-filter:var(--gl-blur);backdrop-filter:var(--gl-blur);
+  border:1px solid var(--gl-bd);box-shadow:var(--gl-hi),var(--gl-sh)}
+.sim .card{border-radius:22px;padding:1.4rem 1.5rem 1.6rem}
+.sim .kpi-hero,.sim .fx,.sim .cmp-card,.sim .vd,.sim .tbl-wrap{border-radius:22px}
+.sim .kpi{border-radius:20px;padding:1rem 1.15rem}
+.sim .kpi-hero{padding:1.3rem 1.4rem 1.4rem}
+.sim .kh-v{font-size:2.6rem}
+.sim .kpi-val{font-size:1.4rem}
+.sim .kpi-ok{background:var(--ok-bg);border-color:var(--ok-line)}
+.sim .kpi-bad{background:var(--err-bg);border-color:var(--err-line)}
+.sim .cmp-card.sel{border-color:var(--dir-red)}
+
+/* campos */
+.sim input,.sim select,.sim textarea,.sim .cbx-btn{background:var(--fld-bg);border-color:var(--fld-bd);
+  box-shadow:var(--fld-in);border-radius:13px;min-height:48px}
+.sim textarea{min-height:70px}
+.sim input[readonly],.sim .cbx-btn:disabled{background:var(--chip-bg)}
+.sim .pair{background:var(--fld-bg);border-color:var(--fld-bd);border-radius:13px}
+.sim .pair input{box-shadow:none;min-height:46px}
+.sim .entrada-box{background:var(--chip-bg);border-color:var(--fld-bd);border-radius:13px}
+.sim .entrada-box input{min-height:0;box-shadow:none;background:none}
+.sim label{font-weight:600;letter-spacing:.06em;color:var(--tx-sub)}
+/* o vidro cria camadas proprias: o passo aberto sobe para a lista nao ficar atras dos outros */
+.sim .step.open{position:relative;z-index:5}
+.sim .cbx-pop{border-radius:16px;background:var(--sf);border-color:var(--fld-bd);box-shadow:0 18px 40px rgba(0,0,0,.18)}
+.sim .chip{background:var(--fld-bg);border-color:var(--fld-bd)}
+.sim .chip.on{background:var(--dir-red);border-color:var(--dir-red);color:#fff}
+.sim .obs-wrap .ql-toolbar.ql-snow{background:var(--chip-bg);border-radius:13px 13px 0 0}
+.sim .obs-wrap .ql-container.ql-snow{background:var(--fld-bg);border-radius:0 0 13px 13px;color:var(--dir-ink)}
+
+/* botoes */
+.sim .btn{border-radius:15px;min-height:50px;font-weight:600}
+.sim .btn-ghost{background:var(--fld-bg);border-color:var(--fld-bd);color:var(--tx-forte)}
+.sim .btn-primary{background:linear-gradient(180deg,#F0163C 0%,#E4032B 55%,#C9001F 100%);border-color:rgba(255,255,255,.25);
+  color:#fff;font-weight:700;box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 8px 22px rgba(228,3,43,.28)}
+.sim .btn-primary:hover{background:linear-gradient(180deg,#E4032B 0%,#C9001F 100%)}
+.sim .btn-ico{width:50px}
+
+/* modais e folhas: superficie solida para leitura */
+.sim .modal,.sim .sheet-box{background:var(--sf);color:var(--dir-ink)}
+.sim .alert.warn,.sim .alert.err,.sim .alert.ok{border-radius:16px}
+
+/* rodape */
+.sim .foot{background:transparent}
+
+/* ---------- desktop: coluna do resultado ---------- */
+@media(min-width:1200px){
+  .sim .wrap{max-width:1336px;padding:.5rem 40px 3rem;grid-template-columns:minmax(0,1fr) 420px;gap:0 28px}
+  .sim .unitbar{max-width:1256px;margin:0 auto 1rem;border-radius:22px;border:1px solid var(--gl-bd);
+    background:var(--gl-bg);-webkit-backdrop-filter:var(--gl-blur);backdrop-filter:var(--gl-blur);box-shadow:var(--gl-hi),var(--gl-sh)}
+  .sim #tab-result{position:sticky;top:110px}
+  .sim #tab-result>.btn-row{margin:1rem 0 0;padding:8px;border:1px solid var(--gl-bd);border-radius:22px;
+    background:var(--gl-bg);-webkit-backdrop-filter:var(--gl-blur);backdrop-filter:var(--gl-blur);box-shadow:var(--gl-hi),var(--gl-sh);gap:8px}
+  .sim #tab-result>.btn-row .btn{min-height:52px}
+}
+
+/* ---------- celular: appbar, abas e acoes em vidro ---------- */
+@media(max-width:860px){
+  .sim .appbar{top:10px;margin:10px 12px 0;height:56px;padding:0 10px 0 6px;gap:8px;border-radius:22px;
+    background:var(--gl-bg);-webkit-backdrop-filter:var(--gl-blur);backdrop-filter:var(--gl-blur);
+    border:1px solid var(--gl-bd);box-shadow:var(--gl-hi),var(--gl-sh)}
+  .sim .appbar-back{width:44px;height:44px;border-radius:50%;background:var(--fld-bg)}
+  .sim .appbar-t{font-size:1rem;color:var(--tx-forte)}
+  .sim .appbar-logo{height:20px}
+  .sim .appbar .tema-btn{width:40px;height:40px}
+  .sim .unitbar{margin:10px 12px 0;border-radius:20px;border:1px solid var(--gl-bd);
+    background:var(--gl-bg);-webkit-backdrop-filter:var(--gl-blur);backdrop-filter:var(--gl-blur);box-shadow:var(--gl-hi),var(--gl-sh)}
+  .sim .wrap{padding:.9rem 12px calc(96px + env(safe-area-inset-bottom,0px) + 1.2rem)}
+  .sim button.step-label{min-height:60px;padding:.75rem 1rem;font-size:.95rem}
+  .sim .step-t{font-size:.95rem}
+  .sim .card{padding:1rem 1.1rem 1.2rem}
+
+  .sim .btn-row{bottom:calc(84px + env(safe-area-inset-bottom,0px));margin:1.25rem 0 0;padding:8px;gap:8px;
+    border:1px solid var(--gl-bd);border-radius:24px;background:var(--gl-bg-forte);
+    -webkit-backdrop-filter:var(--gl-blur);backdrop-filter:var(--gl-blur);box-shadow:var(--gl-hi),var(--gl-sh)}
+  .sim .btn-row .btn{min-height:50px}
+
+  .sim .tabbar{left:50%;right:auto;bottom:calc(14px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);
+    width:236px;gap:4px;padding:5px;border-radius:28px;border:1px solid var(--gl-bd);background:var(--gl-bg-forte);
+    -webkit-backdrop-filter:var(--gl-blur);backdrop-filter:var(--gl-blur);box-shadow:var(--gl-hi),var(--gl-sh)}
+  .sim .tabbtn{height:54px;border-radius:22px;font-size:.75rem;color:var(--tx-sub)}
+  .sim .tabbtn.on{color:var(--red-txt);background:var(--chip-on);box-shadow:var(--chip-on-sh)}
+  .sim .tabbtn.on::before{content:none}
+  .sim .tabdot{border-color:var(--sf)}
+}
+
+/* aviso "campos preenchidos" do simulador de financiamento: vidro escuro no tema escuro */
+html[data-tema="escuro"] .fz-toast{background:rgba(30,34,37,.86);color:#F2F4F5;border:1px solid rgba(255,255,255,.12);
+  -webkit-backdrop-filter:var(--gl-blur);backdrop-filter:var(--gl-blur);box-shadow:var(--gl-hi),0 12px 32px rgba(0,0,0,.45)}
+html[data-tema="escuro"] .fz-toast button{color:#FF6B82}
+
+/* rotulo sempre numa linha so: o selo "Simulacao" nao pode quebrar e desalinhar a coluna */
+.sim label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* selo "Simulacao" vira etiqueta no canto do campo, fora do rotulo: nao ocupa largura */
+.sim .grid>div{position:relative}
+.sim label .fz-tag{position:absolute;right:12px;top:calc(.76rem * 1.5 + .32rem - 8px);z-index:2;margin:0;
+  padding:1px 7px;font-size:.58rem;line-height:1.4;letter-spacing:.04em}
+
+/* par valor + %: um campo so, com o divisor no meio (os inputs de dentro nao tem caixa propria) */
+.sim .pair input,.sim .pair input.fz-campo-sim{min-height:46px;border:0!important;border-radius:0;
+  background:transparent!important;box-shadow:none}
+.sim .pair .pct{border-left:1px solid var(--fld-bd)!important}
+.sim .pair.fz-campo-sim .pct{border-left-color:var(--fz-okLine)!important}
+/* colunas sempre iguais: o rotulo nao alarga a coluna */
+.sim .grid>*{min-width:0}
+/* parte do % mais estreita: sobra espaco para o valor em reais */
+.sim .pair .pct{flex:0 0 62px;padding-left:.4rem;padding-right:1.15rem}
+.sim .pair .money{padding-right:.5rem}
+/* telas entre 1200 e 1360: coluna estreita, rotulo um pouco menor para caber inteiro */
+@media(min-width:1200px) and (max-width:1359px){
+  .sim label{font-size:.7rem;letter-spacing:.01em}
+  .sim .pair input{font-size:15px}
+  .sim .pair .money{padding-left:.6rem}
+}
