@@ -1,0 +1,114 @@
+/* =========================================================
+   TEMA LIQUID GLASS + MODO ESCURO
+   Tokens compartilhados pelo portal e pelos simuladores.
+   O tema vem de html[data-tema="claro"|"escuro"] (assets/tema.js).
+   ========================================================= */
+:root{
+  --page-bg:#ECEEF0;
+  --blob-1:rgba(228,3,43,.16);--blob-2:rgba(255,155,174,.30);--blob-3:rgba(169,186,203,.40);
+  --gl-bg:rgba(255,255,255,.58);--gl-bg-forte:rgba(255,255,255,.72);
+  --gl-bd:rgba(255,255,255,.75);
+  --gl-hi:inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(255,255,255,.35);
+  --gl-sh:0 10px 30px rgba(58,64,67,.07),0 1px 2px rgba(58,64,67,.06);
+  --gl-blur:blur(28px) saturate(180%);
+  --fld-bg:rgba(255,255,255,.72);--fld-bd:rgba(58,64,67,.12);--fld-in:inset 0 1px 2px rgba(58,64,67,.05);
+  --chip-bg:rgba(58,64,67,.06);--chip-on:rgba(255,255,255,.92);
+  --chip-on-sh:inset 0 1px 0 #fff,0 2px 8px rgba(58,64,67,.10);
+  --red-txt:#E4032B;--red-soft:#C4001C;
+  --tx-forte:#2B3033;--tx-sub:#5E6669;
+  /* superficies e tons usados pelos simuladores */
+  --sf:#FFFFFF;--sf-2:#FAFBFB;--mut:#A8AEB1;--line-hover:#D2D6D8;
+  --ok-bg:#EFF9F2;--ok-line:#C7E7D3;--ok-txt:#2E7D4F;
+  --warn-line:#F0DCB0;--err-line:#F3C6CE;--err-txt:#8f0016;
+  --tot-bg:#FFF9FA;--pos-track:#F3AEBB;--th-bg:#3A4043;--th-txt:#FFFFFF;
+  --logo-claro:block;--logo-escuro:none;
+}
+html[data-tema="escuro"]{
+  color-scheme:dark;
+  --page-bg:#0C0F11;
+  --blob-1:rgba(228,3,43,.30);--blob-2:rgba(138,16,40,.45);--blob-3:rgba(31,59,87,.55);
+  --gl-bg:rgba(30,34,37,.52);--gl-bg-forte:rgba(30,34,37,.70);
+  --gl-bd:rgba(255,255,255,.10);
+  --gl-hi:inset 0 1px 0 rgba(255,255,255,.14),inset 0 -1px 0 rgba(255,255,255,.04);
+  --gl-sh:0 12px 32px rgba(0,0,0,.35),0 1px 2px rgba(0,0,0,.30);
+  --gl-blur:blur(28px) saturate(160%);
+  --fld-bg:rgba(255,255,255,.06);--fld-bd:rgba(255,255,255,.12);--fld-in:inset 0 1px 2px rgba(0,0,0,.25);
+  --chip-bg:rgba(255,255,255,.06);--chip-on:rgba(255,255,255,.14);
+  --chip-on-sh:inset 0 1px 0 rgba(255,255,255,.2),0 2px 8px rgba(0,0,0,.3);
+  --red-txt:#FF5C74;--red-soft:#FF6B82;
+  --tx-forte:#F2F4F5;--tx-sub:#A6AEB1;
+  --sf:#1A1D20;--sf-2:#202427;--mut:#7E878B;--line-hover:rgba(255,255,255,.22);
+  --ok-bg:rgba(71,212,131,.12);--ok-line:rgba(71,212,131,.35);--ok-txt:#7FE3A8;
+  --warn-line:rgba(255,190,80,.30);--err-line:rgba(255,107,130,.35);--err-txt:#FF9AAB;
+  --tot-bg:rgba(228,3,43,.10);--pos-track:#7A2434;--th-bg:#262B2F;--th-txt:#E3E7E8;
+  --logo-claro:none;--logo-escuro:block;
+  /* tokens das paginas (simuladores e portal) */
+  --dir-ink:#E3E7E8;--dir-grey:#A6AEB1;--dir-line:rgba(255,255,255,.10);--dir-bg:#0C0F11;
+  --ok:#47D483;--warn:#F0A93B;--warn-bg:rgba(255,176,32,.12);--err:#FF6B82;--err-bg:rgba(255,77,106,.12);
+}
+
+/* ---------- fundo com manchas desfocadas ---------- */
+.gl-page{background-color:var(--page-bg)}
+.gl-page::before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:
+    radial-gradient(520px 520px at 6% -8%,var(--blob-1),transparent 70%),
+    radial-gradient(560px 560px at 96% 22%,var(--blob-2),transparent 70%),
+    radial-gradient(760px 520px at 50% 112%,var(--blob-3),transparent 70%)}
+
+/* ---------- vidro ---------- */
+.glass{background:var(--gl-bg);-webkit-backdrop-filter:var(--gl-blur);backdrop-filter:var(--gl-blur);
+  border:1px solid var(--gl-bd);box-shadow:var(--gl-hi),var(--gl-sh)}
+
+/* ---------- logo que troca com o tema ---------- */
+.logo-claro{display:var(--logo-claro)!important}
+.logo-escuro{display:var(--logo-escuro)!important}
+
+/* ---------- botao de tema ---------- */
+.tema-btn{flex:0 0 auto;width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;
+  border-radius:50%;border:1px solid var(--gl-bd);background:var(--fld-bg);color:var(--tx-forte);cursor:pointer;
+  transition:transform .15s}
+.tema-btn:hover{transform:scale(1.05)}
+.tema-btn svg{width:18px;height:18px}
+.tema-btn .ic-sol{display:none}
+html[data-tema="escuro"] .tema-btn .ic-sol{display:block}
+html[data-tema="escuro"] .tema-btn .ic-lua{display:none}
+
+/* ---------- cabecalho flutuante dos simuladores ---------- */
+.gl-top-wrap{position:sticky;top:16px;z-index:300;max-width:1336px;margin:20px auto 0;padding:0 32px}
+.gl-top{display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:10px 12px 10px 22px;border-radius:26px}
+.gl-top-logo{display:flex;align-items:center}
+.gl-top-logo img{height:30px;width:auto}
+.gl-top-sep{width:1px;height:26px;background:var(--fld-bd)}
+.gl-top-voltar{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:500;color:var(--tx-sub);text-decoration:none}
+.gl-top-voltar:hover{color:var(--red-txt)}
+.gl-top-voltar svg{width:16px;height:16px}
+.gl-nav{display:flex;gap:4px;padding:4px;border-radius:18px;background:var(--chip-bg)}
+.gl-top .gl-nav{margin-left:auto}
+.gl-nav a{padding:9px 16px;border-radius:14px;font-size:14px;font-weight:500;color:var(--tx-forte);
+  text-decoration:none;white-space:nowrap;transition:background .15s,color .15s}
+.gl-nav a:hover{color:var(--red-txt)}
+.gl-nav a[aria-current="page"]{font-weight:600;color:var(--red-txt);background:var(--chip-on);box-shadow:var(--chip-on-sh)}
+
+/* ---------- titulo dos simuladores ---------- */
+.gl-hero{max-width:1336px;margin:0 auto;padding:44px 40px 28px}
+.gl-olho{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;font-size:12px;
+  font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--red-soft)}
+.gl-olho::before{content:'';width:7px;height:7px;border-radius:50%;background:#E4032B;box-shadow:0 0 0 4px rgba(228,3,43,.15)}
+.gl-hero h1{margin:16px 0 10px;font-size:46px;line-height:1.05;letter-spacing:-1.4px;font-weight:700;color:var(--tx-forte)}
+.gl-hero h1 em{font-style:normal;color:var(--red-txt)}
+.gl-hero p{margin:0;max-width:62ch;font-size:17px;line-height:1.55;color:var(--tx-sub)}
+
+/* nav dos simuladores no celular (abaixo da appbar) */
+.gl-nav-cel{display:none}
+
+@media(max-width:1100px){
+  .gl-top .gl-top-sep,.gl-top .gl-top-voltar{display:none}
+}
+@media(max-width:860px){
+  .gl-top-wrap,.gl-hero{display:none}
+  .gl-nav-cel{display:flex;gap:3px;margin:10px 12px 0;padding:4px;border-radius:16px}
+  .gl-nav-cel a{flex:1 1 0;min-width:0;padding:12px 2px;text-align:center;font-size:12px;border-radius:12px}
+  .gl-nav-cel a:nth-child(2){flex-grow:1.1}
+  .gl-nav-cel a:nth-child(3){flex-grow:1.15}
+  .gl-nav-cel a:nth-child(4){flex-grow:.7}
+}

@@ -43,6 +43,13 @@ window.FinanciamentoPopup = (function () {
 
   var aberto = null;   /* um popup por vez */
 
+  /* o tema escuro do portal (html[data-tema="escuro"], assets/tema.js) vence o tema pedido */
+  function temaFz(t) {
+    var raiz = document.documentElement;
+    if (raiz && raiz.getAttribute('data-tema') === 'escuro') return 'black';
+    return t === 'black' ? 'black' : 'claro';
+  }
+
   /* opts = { tema, contexto, respostas, seg, etapa, aoCopiar(valores, registro), aoFechar } */
   function abrir(opts) {
     if (aberto) aberto.fechar();
@@ -67,7 +74,7 @@ window.FinanciamentoPopup = (function () {
 
     var veu = document.createElement('div');
     veu.className = 'fz-veu';
-    veu.setAttribute('data-fz-tema', opts.tema === 'black' ? 'black' : 'claro');
+    veu.setAttribute('data-fz-tema', temaFz(opts.tema));
     veu.innerHTML =
       '<div class="fz-pop' + (celular() ? ' fz-folha' : '') + '" role="dialog" aria-modal="true" aria-labelledby="fz-tit">' +
         '<div class="fz-pega" aria-hidden="true"></div>' +
@@ -360,7 +367,8 @@ window.FinanciamentoPopup = (function () {
     var tema = cfg.tema === 'black' ? 'black' : 'claro';
     var slot = cfg.slot;
     var area = slot.closest('.card') || slot;          /* campos marcados herdam as cores do tema */
-    area.setAttribute('data-fz-tema', tema);
+    area.setAttribute('data-fz-tema', temaFz(tema));
+    document.addEventListener('tema', function () { area.setAttribute('data-fz-tema', temaFz(tema)); });
     var st = { registro: null, retrato: null, anteriores: null, marcados: {}, velha: false, toast: null, timer: null };
 
     /* o que o corretor muda: empreendimento, unidade e o Valor do imovel digitado (valorImovel).
@@ -404,7 +412,7 @@ window.FinanciamentoPopup = (function () {
     function mostraToast() {
       tiraToast();
       var t = document.createElement('div');
-      t.className = 'fz-toast'; t.setAttribute('role', 'status'); t.setAttribute('data-fz-tema', tema);
+      t.className = 'fz-toast'; t.setAttribute('role', 'status'); t.setAttribute('data-fz-tema', temaFz(tema));
       t.innerHTML = '<span class="fz-toast-ok">' + CHECK + '</span><span>4 campos preenchidos com a simulação</span><button type="button" data-fz="desfazer">Desfazer</button>';
       t.addEventListener('click', function (ev) { if (ev.target.closest('[data-fz="desfazer"]')) desfazer(); });
       document.body.appendChild(t);

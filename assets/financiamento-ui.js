@@ -94,7 +94,7 @@ window.FinanciamentoUI = (function () {
     var origem = document.activeElement;
     var veu = document.createElement('div');
     veu.className = 'fz-veu';
-    veu.setAttribute('data-fz-tema', 'claro');
+    veu.setAttribute('data-fz-tema', document.documentElement.getAttribute('data-tema') === 'escuro' ? 'black' : 'claro');
     veu.innerHTML = '<form class="fz-mini" role="dialog" aria-modal="true" aria-labelledby="fz-mini-t" novalidate>' +
       '<div class="fz-mini-cab"><h2 id="fz-mini-t">' + o.titulo + '</h2><button type="button" class="fz-x" data-mini="fechar" aria-label="Fechar">' + X + '</button></div>' +
       (o.desc ? '<p class="fz-mini-d">' + o.desc + '</p>' : '') + o.corpo +
