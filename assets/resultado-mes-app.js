@@ -49,10 +49,10 @@
   function geralVazio() { return { emps: [], cidades: [], canal: '', regionais: [] }; }
   function filtroVazio() { return { tipo: '', conf: '', pend: [], imob: '', pessoa: null, busca: '', av: R.avancadoVazio() }; }
   var seletores = {};
-  var PERIODOS = { mes: 'mês', tri: 'trimestre', ano: 'ano', multi: 'período' };
+  var PERIODOS = { mes: 'mês', tri: 'trimestre', ano: 'ano', multi: 'período', dias: 'últimos 30 dias' };
   var BUSCAS_JUNTAS = 3; // varios meses: quantas consultas ao Web App por vez
   function tipoAtual() { return R.tipoPeriodo(estado.mes); }
-  function noTexto() { return 'no ' + PERIODOS[tipoAtual()]; }
+  function noTexto() { return (tipoAtual() === 'dias' ? 'nos ' : 'no ') + PERIODOS[tipoAtual()]; }
   var ASSINATURA = {
     assinado: { cls: 't-ok', txt: 'Assinado' },
     aguardando: { cls: 't-sem', txt: 'Aguardando' },
@@ -77,6 +77,18 @@
     p.forEach(function (x) { if (x.type === 'year') a = x.value; if (x.type === 'month') m = x.value; });
     return a + '-' + m;
   }
+  function hojeIso() { return new Intl.DateTimeFormat('en-CA', { timeZone: FUSO, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
+  function ultimos30() { return R.ultimosDias(hojeIso(), 30); }
+  function diaExtenso(iso, comAno) {
+    var d = Number(iso.slice(8, 10));
+    return (d === 1 ? '1º' : d) + ' de ' + MESES[Number(iso.slice(5, 7)) - 1] + (comAno ? ' de ' + iso.slice(0, 4) : '');
+  }
+  /* 'De 22 de novembro a 21 de dezembro de 2026' */
+  function datasDoPeriodo(p) {
+    var d = p.split('..');
+    return 'De ' + diaExtenso(d[0], d[0].slice(0, 4) !== d[1].slice(0, 4)) + ' a ' + diaExtenso(d[1], true);
+  }
+  function diaCurto(iso) { return Number(iso.slice(8, 10)) + ' ' + MESES[Number(iso.slice(5, 7)) - 1].slice(0, 3); }
   /* varios meses: seguidos viram um intervalo ("outubro a dezembro 2026");
      soltos aparecem pelo nome ("outubro, dezembro e janeiro"), ate 3; mais que isso, a quantidade */
   function nomeVarios(p, curto) {
@@ -106,6 +118,7 @@
   /* '2026-11', '2026-T4', '2026' ou '2026-09+2026-11' por extenso */
   function nomePeriodo(p, capital) {
     var tipo = R.tipoPeriodo(p);
+    if (tipo === 'dias') return (capital ? 'Últimos' : 'últimos') + ' 30\u00a0dias';
     if (tipo === 'multi') return nomeVarios(p, capital);
     if (tipo === 'ano') return p;
     var ano = p.slice(0, 4);
@@ -236,6 +249,7 @@
   function recarregar(rodada) {
     var pedido = pedidoAtual;
     estado.cache = {};
+    if (tipoAtual() === 'dias') estado.mes = ultimos30(); // a pagina pode ter virado o dia aberta
     return buscarPeriodo(estado.mes, pedido).then(function (res) {
       if (rodada !== rodadaAtu) return null;
       return pedido === pedidoAtual ? res : recarregar(rodada);
@@ -368,10 +382,11 @@
       mostrarEstado('erro');
     });
   }
-  /* varios meses: um pedido por mes (o Web App so entende um periodo por vez) */
+  /* varios meses ou 30 dias: um pedido por mes (o Web App so entende um periodo por vez) */
   function buscarPeriodo(periodo, pedido) {
-    if (R.tipoPeriodo(periodo) !== 'multi') return chamar(periodo);
-    var meses = periodo.split('+');
+    var tipo = R.tipoPeriodo(periodo);
+    if (tipo !== 'multi' && tipo !== 'dias') return chamar(periodo);
+    var meses = R.mesesDoPeriodo(periodo);
     var respostas = [];
     var proximo = 0;
     var falhou = false;
@@ -420,7 +435,8 @@
   var MINIMO_PARTE = 9; // px de uma parte com poucas vendas
   var ALTURA_ANO = 268; // px do maior empilhado; a linha tem 300 com o rotulo do total
   var LINHA_ANO = 300;
-  function anoDoPeriodo() { return estado.mes.slice(0, 4); }
+  /* nos 30 dias vale o ano do ultimo dia: em janeiro, o grafico ja e o do ano novo */
+  function anoDoPeriodo() { return (tipoAtual() === 'dias' ? estado.mes.split('..')[1] : estado.mes).slice(0, 4); }
   function telaEstreita() { return window.matchMedia('(max-width:640px)').matches; }
   function miCurto(v) { return (v / 1e6).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }); }
 
@@ -936,7 +952,7 @@
   }
   /* periodos de um tipo que tem venda, do mais antigo para o mais novo */
   function periodos(tipo) {
-    if (tipo === 'multi') return [estado.mes];
+    if (tipo === 'multi' || tipo === 'dias') return [estado.mes];
     var m = {};
     mesesDisponiveis().forEach(function (x) { m[R.periodoDe(x, tipo)] = true; });
     if (tipo === tipoAtual()) m[estado.mes] = true;
@@ -945,11 +961,13 @@
 
   function desenharPeriodo() {
     var tipo = tipoAtual();
-    Array.prototype.forEach.call(document.querySelectorAll('.per-tipo'), function (e) { e.textContent = PERIODOS[tipo]; });
+    Array.prototype.forEach.call(document.querySelectorAll('.per-tipo'), function (e) { e.textContent = (tipo === 'dias' ? 'dos ' : 'do ') + PERIODOS[tipo]; });
     /* no trimestre o proprio nome ja diz o que e: "Vendas do 4º trimestre 2026" */
-    $('per-titulo').textContent = tipo === 'multi' ? 'de' : tipo === 'tri' ? 'do' : 'do ' + PERIODOS[tipo];
+    $('per-titulo').textContent = tipo === 'multi' ? 'de' : tipo === 'dias' ? 'dos' : tipo === 'tri' ? 'do' : 'do ' + PERIODOS[tipo];
     $('mes-nome').textContent = nomePeriodo(estado.mes);
     $('per-valor').textContent = nomePeriodo(estado.mes, true);
+    $('per-datas').hidden = tipo !== 'dias';
+    $('per-datas').textContent = tipo === 'dias' ? datasDoPeriodo(estado.mes) : '';
     var lista = periodos(tipo);
     var i = lista.indexOf(estado.mes);
     $('per-ant').disabled = tipo === 'multi' || i <= 0;
@@ -966,6 +984,9 @@
     Array.prototype.forEach.call(document.querySelectorAll('[data-per]'), function (b) {
       b.setAttribute('aria-pressed', b.dataset.per === vista.tipo ? 'true' : 'false');
     });
+    var pontas = ultimos30().split('..');
+    $('per-30-datas').textContent = diaCurto(pontas[0]) + ' a ' + diaCurto(pontas[1]);
+    $('per-30').setAttribute('aria-pressed', tipoAtual() === 'dias' ? 'true' : 'false');
     var porAno = vista.tipo === 'ano';
     $('per-ano').hidden = porAno;
     $('per-ano-txt').textContent = vista.ano;
@@ -1022,14 +1043,14 @@
     var varios = tipoAtual() === 'multi';
     var meses = varios || tipoAtual() === 'mes' ? estado.mes.split('+') : [];
     vista = {
-      tipo: varios ? 'mes' : tipoAtual(),
-      ano: (varios ? meses[meses.length - 1] : estado.mes).slice(0, 4),
+      tipo: varios || tipoAtual() === 'dias' ? 'mes' : tipoAtual(),
+      ano: varios ? meses[meses.length - 1].slice(0, 4) : anoDoPeriodo(),
       marcados: meses
     };
     desenharPainelPeriodo();
     $('per-painel').hidden = false;
     $('per-botao').setAttribute('aria-expanded', 'true');
-    var atual = $('per-grade').querySelector('[aria-pressed="true"]');
+    var atual = tipoAtual() === 'dias' ? $('per-30') : $('per-grade').querySelector('[aria-pressed="true"]');
     if (atual) atual.focus();
   }
   function fecharPeriodo(devolverFoco) {
@@ -1047,6 +1068,7 @@
 
   function iniciarPeriodo() {
     $('per-botao').addEventListener('click', function () { if ($('per-painel').hidden) abrirPeriodo(); else fecharPeriodo(false); });
+    $('per-30').addEventListener('click', function () { fecharPeriodo(true); carregar(ultimos30()); });
     $('per-ant').addEventListener('click', function () { andarPeriodo(-1); });
     $('per-prox').addEventListener('click', function () { andarPeriodo(1); });
     Array.prototype.forEach.call(document.querySelectorAll('[data-per]'), function (b) {
@@ -1557,7 +1579,7 @@
     var csv = '﻿' + [cols.join(';')].concat(linhas).join('\r\n');
     var a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    a.download = 'vendas-' + estado.mes + '.csv';
+    a.download = 'vendas-' + estado.mes.replace('..', '-a-') + '.csv';
     document.body.appendChild(a);
     a.click();
     setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 0);

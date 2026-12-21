@@ -517,3 +517,30 @@ test('ajustarGeral desmarca cidade e empreendimento fora das regionais', () => {
   const todas = R.ajustarGeral({ emps: ['a'], cidades: ['São Paulo'], canal: '', regionais: [] }, v);
   assert.deepEqual(todas.emps, ['a']);
 });
+
+test('ultimos 30 dias: conta hoje, e sabe quais meses buscar', () => {
+  assert.equal(R.ultimosDias('2026-12-21', 30), '2026-11-22..2026-12-21');
+  assert.equal(R.ultimosDias('2027-01-01', 30), '2026-12-03..2027-01-01');
+  assert.equal(R.tipoPeriodo('2026-11-22..2026-12-21'), 'dias');
+  assert.deepEqual(R.mesesDoPeriodo('2026-11-22..2026-12-21'), ['2026-11', '2026-12']);
+  assert.deepEqual(R.mesesDoPeriodo('2026-12-03..2027-01-01'), ['2026-12', '2027-01']);
+  /* fevereiro curto: a janela toca tres meses */
+  assert.deepEqual(R.mesesDoPeriodo(R.ultimosDias('2026-03-01', 30)), ['2026-01', '2026-02', '2026-03']);
+  assert.deepEqual(R.mesesDoPeriodo(R.ultimosDias('2026-12-31', 30)), ['2026-12']);
+  assert.deepEqual(R.mesesDoPeriodo('2026-09+2026-11'), ['2026-09', '2026-11']);
+});
+
+test('ultimos 30 dias: filtra pela data que conta, com as pontas dentro', () => {
+  const abas = [aba([
+    { op: 1, venda: '2026-11-21' },
+    { op: 2, venda: '2026-11-22' },
+    { op: 3, venda: '2026-12-21' },
+    { op: 4, venda: '2026-10-01', conf: '2026-12-01', com: false, fac: true },
+    { op: 5, venda: '2026-12-01', conf: '2026-11-10', com: false, fac: true },
+    { op: 6, venda: '2026-12-22' }
+  ])];
+  assert.deepEqual(R.vendasDoMes(abas, '2026-11-22..2026-12-21').map((v) => v.op).sort(), ['OP-2', 'OP-3', 'OP-4']);
+  assert.equal(R.noPeriodo('2026-11', '2026-11-22..2026-12-21'), true);
+  assert.equal(R.noPeriodo('2026-10', '2026-11-22..2026-12-21'), false);
+  assert.equal(R.noPeriodo('', '2026-11-22..2026-12-21'), false);
+});
