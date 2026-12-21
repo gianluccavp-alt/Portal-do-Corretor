@@ -72,7 +72,7 @@ async function iniciar(emp) {
       const fim = (v) => { if (!feito) { feito = true; clearTimeout(timer); ok(v); } };
       const timer = setTimeout(() => { console.warn('[maquete] planilha passou de 15 s'); fim(null); }, TIMEOUT_PLANILHA);
       try {
-        window.fetchSheetCsv((texto) => {
+        window.fetchSheetCsv(window.csvUnidadesUrl(emp), (texto) => {
           try {
             const rows = window.parseCSV(texto);
             const us = rows ? window.rowsToUnits(rows, emp.sheetName, { todosStatus: true }) : [];

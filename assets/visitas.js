@@ -174,7 +174,7 @@
   function listaEmpreendimentos(cidades) {
     var out = [];
     (cidades || []).forEach(function (c) {
-      (c.empreendimentos || []).forEach(function (e) { out.push({ nome: e.nome, cidade: c.name }); });
+      (c.empreendimentos || []).forEach(function (e) { if (!e.foraDasVisitas) out.push({ nome: e.nome, cidade: c.name }); });
     });
     return out;
   }

@@ -7,7 +7,7 @@ const vm = require('vm');
 /* Carrega assets/simuladores.js num sandbox com a planilha ja no cache da sessao
    (o SimUnidades le o cache antes de ir a rede). */
 function carregaUnidades(linhas) {
-  const store = { 'sim-unidades-csv-v1': JSON.stringify(linhas) };
+  const store = { 'sim-unidades-csv-v2': JSON.stringify(linhas) };
   const ctx = {
     window: {},
     sessionStorage: { getItem: (k) => store[k] || null, setItem: () => {} },

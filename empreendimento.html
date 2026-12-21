@@ -754,7 +754,8 @@
   function plantaDoTipo(tipo) {
     var list = emp.plantas || [];
     for (var i = 0; i < list.length; i++) if (list[i].tipo === tipo) return { p: list[i], i: i };
-    return null;
+    // terreo sem quintal tem a mesma planta do andar tipo
+    return /^terreo-/.test(tipo) && emp.tipoRule === 'conquista-macauba' ? plantaDoTipo(tipo.replace('terreo-', 'tipo-')) : null;
   }
   function simUrl(base, u) {
     var id = (u.identificador || '').trim().toUpperCase();
@@ -830,7 +831,7 @@
         '</dl></div>' +
         '<div class="sim-wrap" style="display:flex;flex-direction:column;gap:8px"><div class="comp-t">Simular fluxo desta unidade</div><div class="simgrid">' +
           '<a class="simbtn lg" href="' + simUrl('simulador-associativo.html', u) + '" target="_blank" rel="noopener"><span class="simbtn-ic">' + IC.house + '</span><span class="simbtn-t">Associativo</span></a>' +
-          '<a class="simbtn lg" href="' + simUrl('simulador-tabela-direta.html', u) + '" target="_blank" rel="noopener"><span class="simbtn-ic">' + IC.chart + '</span><span class="simbtn-t">Tabela Direta</span></a>' +
+          (emp.semTabelaDireta ? '' : '<a class="simbtn lg" href="' + simUrl('simulador-tabela-direta.html', u) + '" target="_blank" rel="noopener"><span class="simbtn-ic">' + IC.chart + '</span><span class="simbtn-t">Tabela Direta</span></a>') +
         '</div></div>' +
       '</div>';
     }
@@ -1031,6 +1032,8 @@
      POPUPS "Simular fluxo" e "Baixar tabela"
      ===================================================================== */
   var simOverlay = document.getElementById('sim-modal-overlay');
+  /* empreendimento so no associativo: o seletor nao tem o que perguntar */
+  if (emp && emp.semTabelaDireta) simOverlay.querySelector('.sim-opt[href="simulador-tabela-direta.html"]').remove();
   window.abrirModalSimulador = function () {
     simOverlay.classList.add('open');
     document.body.style.overflow = 'hidden';

@@ -12,6 +12,12 @@
 window.SHEET_CSV_URL =
   'https://docs.google.com/spreadsheets/d/1hXgz1AbzYeaP2xLbM5Vj9wcM-0CWd98FG4PY5ZusJac/export?format=csv&gid=0';
 
+/* Empreendimentos com aba propria (abaGid) leem as unidades dela, que vem direto do Salesforce
+   (docs/apps-script-unidades-salesforce.gs). Sem abaGid, continua a aba "base" (gid=0). */
+window.csvUnidadesUrl = function (emp) {
+  return emp && emp.abaGid ? window.SHEET_CSV_URL.replace(/gid=\d+/, 'gid=' + emp.abaGid) : window.SHEET_CSV_URL;
+};
+
 /* Nome EXATO (ou aproximado) da coluna que identifica o empreendimento */
 window.EMP_COLUMN = 'Nome do Empreendimento';
 
@@ -760,6 +766,123 @@ window.CITIES = [
             { img: 'assets/img/ipiranga/galeria/10-pet-place.jpg',         title: 'Pet Place',         sub: 'Espaço para pets' },
             { img: 'assets/img/ipiranga/galeria/11-bicicletario.jpg',      title: 'Bicicletário',      sub: 'Mobilidade' },
             { img: 'assets/img/ipiranga/galeria/12-vista-aerea.jpg',       title: 'Vista Aérea',       sub: 'Perspectiva do empreendimento' }
+          ]
+        }, vagasImg: null
+      },
+      {
+        id: 'conquista-horizonte',
+        book: 'https://github.com/gianluccavp-alt/Portal-do-Corretor/releases/download/books-v1/conquista-horizonte.pdf',
+        sheetName: 'Conquista Horizonte',
+        abaGid: 449002, // aba "Conquista Horizonte" da planilha: unidades proprias + retomadas do BNDU
+        nome: 'Conquista Horizonte',
+        cidade: 'Ribeirão Preto, SP',
+        eyebrow: 'Conquista Horizonte · Ribeirão Preto, SP',
+        titleHtml: 'Conquista <em>Horizonte</em>',
+        sub: 'Apartamentos de 2 dormitórios prontos para morar no bairro planejado Reserva Macaúba, em Ribeirão Preto, com piscina adulto e infantil, churrasqueiras, salões de festas e quadra gramada.',
+        heroImg: 'assets/img/conquista-horizonte/galeria/01-fachada.jpg',
+        theme: 'ipiranga', // azul Conquista
+        prontoMorar: true, // selo em destaque no card da home
+        badges: ['Pronto para morar', 'Reserva Macaúba'],
+        pills: [
+          { num: '448', lbl: 'Unidades<br>totais' },
+          { num: '10', lbl: 'Blocos<br>residenciais' },
+          { num: '2', lbl: 'Dormitórios' },
+          { num: 'T+3', lbl: 'Térreo e<br>3 andares' }
+        ],
+        torres: 10,
+        hideVagas: true, hideSol: true,
+        semTabelaDireta: true, // so esta no simulador associativo: sem atalho para o de tabela direta
+        foraDasVisitas: true, // a recepcao so aceita os da lista de docs/apps-script-visitas.gs
+        tipoRule: 'conquista-macauba', blocosDe8: [3, 4], // blocos com 8 finais por andar (os demais tem 12)
+        tipos: [
+          { key: 'tipo-meio', label: '2Q Tipo - Meio' },
+          { key: 'tipo-ponta', label: '2Q Tipo - Ponta' },
+          { key: 'garden-meio', label: '2Q Garden - Meio' },
+          { key: 'garden-ponta', label: '2Q Garden - Ponta' },
+          { key: 'terreo-meio', label: '2Q Térreo - Meio' },
+          { key: 'terreo-ponta', label: '2Q Térreo - Ponta' },
+          { key: 'pcd', label: '2Q PCD' }
+        ],
+        implantacao: { img: 'assets/img/conquista-horizonte/plantas/implantacao.jpg', legenda: [] },
+        plantas: [
+          { tipo: 'tipo-meio', img: 'assets/img/conquista-horizonte/plantas/planta-tipo-meio.jpg', title: '2Q Tipo - Meio', sub: '43 m² · Finais 1, 2, 5, 6, 7, 8, 11 e 12 (blocos 3 e 4: 1, 4, 5 e 8)' },
+          { tipo: 'tipo-ponta', img: 'assets/img/conquista-horizonte/plantas/planta-tipo-ponta.jpg', title: '2Q Tipo - Ponta', sub: '43 m² · Finais 3, 4, 9 e 10 (blocos 3 e 4: 2, 3, 6 e 7)' },
+          { tipo: 'garden-meio', img: 'assets/img/conquista-horizonte/plantas/planta-garden-meio.jpg', title: '2Q Garden - Meio', sub: 'Térreo com quintal · Finais de meio' },
+          { tipo: 'garden-ponta', img: 'assets/img/conquista-horizonte/plantas/planta-garden-ponta.jpg', title: '2Q Garden - Ponta', sub: 'Térreo com quintal · Finais de ponta' },
+          { tipo: 'pcd', img: 'assets/img/conquista-horizonte/plantas/planta-pcd.jpg', title: '2Q PCD', sub: 'Unidade adaptada (PcD)' }
+        ],
+        galeria: {
+          heroImg: null, heroTitle: '', heroSub: '',
+          items: [
+            { img: 'assets/img/conquista-horizonte/galeria/01-fachada.jpg', title: 'Fachada', sub: 'Perspectiva do empreendimento' },
+            { img: 'assets/img/conquista-horizonte/galeria/02-piscina.jpg', title: 'Piscina', sub: 'Adulto e infantil' },
+            { img: 'assets/img/conquista-horizonte/galeria/03-quadra-gramada.jpg', title: 'Quadra Gramada', sub: 'Com rede para vôlei' },
+            { img: 'assets/img/conquista-horizonte/galeria/04-playground.jpg', title: 'Playground', sub: 'Lazer infantil' },
+            { img: 'assets/img/conquista-horizonte/galeria/05-salao-de-festas.jpg', title: 'Salão de Festas', sub: 'Convívio' },
+            { img: 'assets/img/conquista-horizonte/galeria/06-churrasqueira.jpg', title: 'Churrasqueira', sub: 'Convívio' },
+            { img: 'assets/img/conquista-horizonte/galeria/07-espaco-bem-estar.jpg', title: 'Espaço Bem-Estar', sub: 'Descanso' },
+            { img: 'assets/img/conquista-horizonte/galeria/08-espaco-happy-hour.jpg', title: 'Espaço Happy Hour', sub: 'Convívio' },
+            { img: 'assets/img/conquista-horizonte/galeria/09-espaco-funcional.jpg', title: 'Espaço Funcional', sub: 'Treino ao ar livre' },
+            { img: 'assets/img/conquista-horizonte/galeria/10-espaco-pet.jpg', title: 'Espaço Pet', sub: 'Espaço para pets' },
+            { img: 'assets/img/conquista-horizonte/galeria/11-bicicletario.jpg', title: 'Bicicletário', sub: 'Com bike sharing e oficina' },
+            { img: 'assets/img/conquista-horizonte/galeria/12-living.jpg', title: 'Living', sub: 'Sugestão de decoração' }
+          ]
+        }, vagasImg: null
+      },
+      {
+        id: 'conquista-macauba',
+        book: 'https://github.com/gianluccavp-alt/Portal-do-Corretor/releases/download/books-v1/conquista-macauba.pdf',
+        sheetName: 'Conquista Macaúba',
+        abaGid: 449001, // aba "Conquista Macaúba" da planilha: unidades proprias + retomadas do BNDU
+        nome: 'Conquista Macaúba',
+        cidade: 'Ribeirão Preto, SP',
+        eyebrow: 'Conquista Macaúba · Ribeirão Preto, SP',
+        titleHtml: 'Conquista <em>Macaúba</em>',
+        sub: 'Apartamentos de 2 dormitórios prontos para morar no bairro Reserva Macaúba, em Ribeirão Preto, com salão de festas, churrasqueiras, redário, espaço pet e playground.',
+        heroImg: 'assets/img/conquista-macauba/galeria/01-fachada.jpg',
+        theme: 'ipiranga', // azul Conquista
+        prontoMorar: true, // selo em destaque no card da home
+        badges: ['Pronto para morar', 'Reserva Macaúba'],
+        pills: [
+          { num: '464', lbl: 'Unidades<br>totais' },
+          { num: '10', lbl: 'Blocos<br>residenciais' },
+          { num: '2', lbl: 'Dormitórios' },
+          { num: 'T+3', lbl: 'Térreo e<br>3 andares' }
+        ],
+        torres: 10,
+        hideVagas: true, hideSol: true,
+        semTabelaDireta: true, // so esta no simulador associativo: sem atalho para o de tabela direta
+        foraDasVisitas: true, // a recepcao so aceita os da lista de docs/apps-script-visitas.gs
+        tipoRule: 'conquista-macauba', blocosDe8: [1], // blocos com 8 finais por andar (os demais tem 12)
+        tipos: [
+          { key: 'tipo-meio', label: '2Q Tipo - Meio' },
+          { key: 'tipo-ponta', label: '2Q Tipo - Ponta' },
+          { key: 'terreo-meio', label: '2Q Térreo - Meio' },
+          { key: 'terreo-ponta', label: '2Q Térreo - Ponta' },
+          { key: 'pcd', label: '2Q PCD' }
+        ],
+        implantacao: { img: 'assets/img/conquista-macauba/plantas/implantacao.jpg', legenda: [] },
+        plantas: [
+          { tipo: 'tipo-meio', img: 'assets/img/conquista-macauba/plantas/planta-tipo-meio.jpg', title: '2Q Tipo - Meio', sub: '43,45 m² · Finais 1, 2, 5, 6, 7, 8, 11 e 12 (bloco 1: 1, 4, 5 e 8)' },
+          { tipo: 'tipo-ponta', img: 'assets/img/conquista-macauba/plantas/planta-tipo-ponta.jpg', title: '2Q Tipo - Ponta', sub: '43,16 m² · Finais 3, 4, 9 e 10 (bloco 1: 2, 3, 6 e 7)' },
+          { tipo: 'pcd', img: 'assets/img/conquista-macauba/plantas/planta-pcd-2.jpg', title: '2Q PCD - Opção 2', sub: '43,45 m² · Unidade adaptada (PcD)' },
+          { tipo: 'pcd', img: 'assets/img/conquista-macauba/plantas/planta-pcd-3.jpg', title: '2Q PCD - Opção 3', sub: '43,45 m² · Unidade adaptada (PcD)' }
+        ],
+        galeria: {
+          heroImg: null, heroTitle: '', heroSub: '',
+          items: [
+            { img: 'assets/img/conquista-macauba/galeria/01-fachada.jpg', title: 'Fachada', sub: 'Perspectiva do empreendimento' },
+            { img: 'assets/img/conquista-macauba/galeria/02-guarita.jpg', title: 'Guarita', sub: 'Acesso e segurança' },
+            { img: 'assets/img/conquista-macauba/galeria/03-salao-de-festas.jpg', title: 'Salão de Festas', sub: 'Convívio' },
+            { img: 'assets/img/conquista-macauba/galeria/04-churrasqueira.jpg', title: 'Churrasqueira', sub: 'Convívio' },
+            { img: 'assets/img/conquista-macauba/galeria/05-area-de-picnic.jpg', title: 'Área de Picnic', sub: 'Convívio' },
+            { img: 'assets/img/conquista-macauba/galeria/06-playground.jpg', title: 'Playground', sub: 'Lazer infantil' },
+            { img: 'assets/img/conquista-macauba/galeria/07-espaco-de-jogos.jpg', title: 'Espaço de Jogos', sub: 'Lazer' },
+            { img: 'assets/img/conquista-macauba/galeria/08-espaco-pet.jpg', title: 'Espaço Pet', sub: 'Espaço para pets' },
+            { img: 'assets/img/conquista-macauba/galeria/09-fitness-descoberto.jpg', title: 'Fitness Descoberto', sub: 'Bem-estar' },
+            { img: 'assets/img/conquista-macauba/galeria/10-redario.jpg', title: 'Redário', sub: 'Descanso' },
+            { img: 'assets/img/conquista-macauba/galeria/11-bicicletario.jpg', title: 'Bicicletário', sub: 'Mobilidade' },
+            { img: 'assets/img/conquista-macauba/galeria/12-living.jpg', title: 'Living', sub: 'Sugestão de decoração' }
           ]
         }, vagasImg: null
       }
