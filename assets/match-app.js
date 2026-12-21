@@ -7,7 +7,7 @@
   'use strict';
 
   var $ = function (id) { return document.getElementById(id); };
-  var EMPS = window.SIM_EMPS;
+  var EMPS = window.SIM_EMPS.filter(function (e) { return !e.soAssociativo; });
   var M = window.Match, F = window.MatchFluxo;
   var ETAPAS = F.ETAPAS;
   var ROTULOS = { onde: 'Onde', renda: 'Renda bruta', ato: 'Ato', nascimento: 'Nascimento',

@@ -60,7 +60,7 @@
   }
 
   /* ---------- imovel a partir do estado ---------- */
-  function emps() { return (window.SIM_EMPS || []).filter(function (e) { return e.cidade === st.cidade; }); }
+  function emps() { return (window.SIM_EMPS || []).filter(function (e) { return e.cidade === st.cidade && !e.soAssociativo; }); }
   function empAtual() { return (window.SIM_EMPS || []).filter(function (e) { return e.id === st.empId; })[0] || null; }
   function planilhaOk() { return window.SimUnidades && SimUnidades.estado() === 'ok'; }
   function unidadesDe(e) { return e && planilhaOk() ? SimUnidades.porEmpreendimento(e) : { blocos: [], unidades: {}, detalhes: {}, total: 0 }; }

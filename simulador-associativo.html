@@ -1428,6 +1428,8 @@ function avaliarPolitica(c){
 /* =========================================================
    VALIDAÇÕES DA POLÍTICA E DOS PRAZOS
    ========================================================= */
+/* prédio entregue antes do mês da proposta: não há período de obra */
+function jaEntregue(c){ return !!(c.e && c.venda && mi(parseData(c.e.entrega))<mi(c.venda)); }
 function validar(c){
   var out=[];
   if(!c.e) return [{n:'warn',t:'Selecione um empreendimento para começar.'}];
@@ -1483,7 +1485,9 @@ function validar(c){
     if(d.getMonth()!==11 || d.getFullYear()<c.venda.getFullYear()){
       out.push({n:'err',c:'anual',t:'<b>'+x[2]+' fora do prazo.</b> As anuais só podem vencer em <b>dezembro</b>, a partir do ano da venda.'});
     }
-    if(mi(d)>mi(entrega)){
+    if(mi(d)>mi(entrega) && jaEntregue(c)){
+      out.push({n:'err',c:'anual',t:'<b>'+x[2]+' não permitida.</b> O '+c.e.nome+' já está pronto, e as anuais só valem durante a obra.'});
+    } else if(mi(d)>mi(entrega)){
       out.push({n:'err',c:'anual',t:'<b>'+x[2]+' depois da entrega.</b> As anuais precisam cair dentro do período de obra (até '+rotuloMes(entrega)+').'});
     }
     if(S.renda>0 && x[0]>S.renda/2){
@@ -1599,11 +1603,13 @@ function checklistAprovacao(c){
 /* =========================================================
    RENDER
    ========================================================= */
+/* 'Entrega' (obra em andamento) ou 'Entregue' (predio pronto) */
+function palavraEntrega(e){ return mi(parseData(e.entrega))<mi(new Date()) ? 'Entregue' : 'Entrega'; }
 function renderEmpInfo(){
   var e=emp(), el=$('emp-info');
   if(!e){ el.className='emp-info'; el.innerHTML=''; return; }
   el.className='emp-info show';
-  el.innerHTML = '<span>Entrega <b>'+rotuloMes(parseData(e.entrega))+'</b></span>';
+  el.innerHTML = '<span>'+palavraEntrega(e)+' <b>'+rotuloMes(parseData(e.entrega))+'</b></span>';
 }
 
 /* valores da unidade escolhida (mesmos que aparecem no site de produtos) -
@@ -1808,8 +1814,10 @@ function renderResultado(){
   $('note').innerHTML = c.pronto
     ? 'Pro Soluto corrigido a <b>'+pctf(c.i1,1)+' a.m.</b> antes das chaves e <b>'+pctf(c.i2,1)+' a.m.</b> depois, '+
       'com '+(c.carencia>0?('<b>'+c.carencia+' mês(es)</b> de carência entre a venda e o 1º vencimento'):'sem carência')+'. '+
-      'A entrega do '+c.e.nome+' está prevista para <b>'+rotuloMes(parseData(c.e.entrega))+'</b>, '+
-      'por isso '+c.nPre+' parcelas caem antes das chaves e '+c.nPos+' depois. '+
+      (jaEntregue(c)
+        ? 'O '+c.e.nome+' já está pronto (entregue em <b>'+rotuloMes(parseData(c.e.entrega))+'</b>), por isso as '+c.nPos+' parcelas são todas depois das chaves. '
+        : 'A entrega do '+c.e.nome+' está prevista para <b>'+rotuloMes(parseData(c.e.entrega))+'</b>, '+
+          'por isso '+c.nPre+' parcelas caem antes das chaves e '+c.nPos+' depois. ')+
       'O comprometimento de renda soma a parcela do carnê aos juros de obra durante a construção e à parcela cheia do financiamento após a entrega.'
     : '';
 }
@@ -1899,7 +1907,7 @@ function renderShell(){
                  ubi('Vagas', d.vagas!=null ? d.vagas : '\u2014')+
                  ubi('Avalia\u00e7\u00e3o', brl(d.avaliacao));
       }
-      strip += ubi('Entrega', entrega);
+      strip += ubi(palavraEntrega(e), entrega);
       ub.className='unitbar show';
       ub.innerHTML =
         '<div class="ub-inner">'+
@@ -1911,7 +1919,7 @@ function renderShell(){
           '</div>'+
           '<div class="ub-r">'+
             '<span class="ub-c">'+tipo+'</span>'+
-            '<span class="ub-d">Entrega '+entrega+'</span>'+
+            '<span class="ub-d">'+palavraEntrega(e)+' '+entrega+'</span>'+
           '</div>'+
         '</div>'+
         '<div class="ub-strip">'+strip+'</div>'+
@@ -2133,7 +2141,8 @@ function initCombos(){
     onChange: function(v){ S.unidade=v||''; render(); }
   });
 
-  SimUnidades.aoMudar(function(){ atualizaUnidades(); });
+  /* render: quem chega pelo link da unidade so tem os dados dela depois que a planilha carrega */
+  SimUnidades.aoMudar(function(){ atualizaUnidades(); render(); });
   SimUnidades.carregar();
 }
 
@@ -2163,7 +2172,7 @@ function atualizaUnidades(){
     return;
   }
 
-  if(est==='erro'){
+  if(est==='erro' || SimUnidades.abaComErro(e)){
     /* sem a planilha o corretor digita o código na mão, como era antes */
     comboBloco.setOpcoes([]);
     comboBloco.setDesabilitado(true,'Indisponível');
@@ -2511,7 +2520,7 @@ $('b-pdf').addEventListener('click', function(){
       ['Valor do imóvel', brl(S.valor), 'Financiado', brl(S.financiado)],
       ['Subsídio / FGTS', brl(S.subsidio)+' / '+brl(S.fgts), 'Descontos', brl(S.bonusAdim+S.bonusCamp)],
       ['Data da proposta', fmtData(c.venda), '1º vencimento', fmtData(c.venc1)],
-      ['Entrega da obra', rotuloMes(parseData(c.e.entrega)), 'Parcela do financiamento', S.parcFin>0?brl(S.parcFin):'-']
+      [jaEntregue(c) ? 'Obra entregue em' : 'Entrega da obra', rotuloMes(parseData(c.e.entrega)), 'Parcela do financiamento', S.parcFin>0?brl(S.parcFin):'-']
     ],
     styles:{fontSize:8.5, cellPadding:1.4, textColor:[58,64,67]},
     columnStyles:{0:{fontStyle:'bold',cellWidth:34,textColor:[114,122,125]},1:{cellWidth:54},

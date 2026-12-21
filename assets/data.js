@@ -326,6 +326,14 @@ function classifyTipo(emp, tipoPlanta, final, andar, bl) {
     if (final === 8) return (andar <= 5) ? 'office-tipo-meio' : 'tipo-meio'; // Office 1-5, Tipo Meio 6+
     return 'tipo-meio';                                            // finais 1,4,5
   }
+  if (emp && emp.tipoRule === 'conquista-macauba') {   // Horizonte e Macauba: vale o texto do Salesforce
+    var tp = ('' + (tipoPlanta || '')).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    if (/pcd|pne/.test(tp)) return 'pcd';
+    var pontaC = (emp.blocosDe8 || []).indexOf(blocoNum(bl)) >= 0 ? [2, 3, 6, 7] : [3, 4, 9, 10];
+    var lado = pontaC.indexOf(final) >= 0 ? 'ponta' : 'meio';
+    if (tp.indexOf('terreo') < 0) return 'tipo-' + lado;
+    return (/c\/\s*ap/.test(tp) ? 'garden-' : 'terreo-') + lado;
+  }
   return parseTipo(tipoPlanta, final);
 }
 function tipoLabelFor(emp, tipo) {
@@ -1068,8 +1076,17 @@ function doUpdate() {
   function processCSV(text) {
     if (finished) return;
     var rows = parseCSV(text);
-    if (!rows || rows.length === 0) { fail('planilha vazia ou formato inesperado.'); return; }
+    // aba propria so com o cabecalho: o empreendimento esta sem unidade a venda (nao e erro)
+    var abaLida = !!emp.abaGid && text.indexOf(window.EMP_COLUMN) >= 0;
+    if (abaLida && !rows) rows = [];
+    if (!rows || (rows.length === 0 && !abaLida)) { fail('planilha vazia ou formato inesperado.'); return; }
     var newUnits = rowsToUnits(rows, emp.sheetName);
+    if (newUnits.length === 0 && abaLida) {
+      finished = true;
+      document.getElementById('units-grid').innerHTML =
+        '<div class="uempty lg"><strong>Nenhuma unidade dispon&iacute;vel no momento</strong><span>A lista acompanha o Salesforce.</span></div>';
+      return;
+    }
     if (newUnits.length === 0) {
       var sampleHeaders = rows.length ? Object.keys(rows[0]).join(' | ') : 'nenhum';
       fail('0 unidades para "' + emp.sheetName + '" (de ' + rows.length + ' linhas). Colunas: ' + sampleHeaders);
@@ -1082,5 +1099,5 @@ function doUpdate() {
     renderUnits();
     focaUnidadeAlvo();
   }
-  fetchSheetCsv(processCSV, fail);
+  fetchSheetCsv(window.csvUnidadesUrl(emp), processCSV, fail);
 }

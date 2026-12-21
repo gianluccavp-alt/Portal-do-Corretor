@@ -1,6 +1,7 @@
 /* Tema claro/escuro do portal.
    Carregado no <head> sem defer, para aplicar o tema antes da primeira pintura.
-   Guarda a escolha em localStorage; sem escolha salva, segue o tema do sistema.
+   Guarda a escolha em localStorage; sem escolha salva, abre no claro
+   (de proposito nao segue o tema do sistema operacional).
    Qualquer botao com [data-tema-btn] alterna o tema. */
 (function () {
   var CHAVE = 'portal-tema';
@@ -8,9 +9,6 @@
 
   function salvo() {
     try { return window.localStorage.getItem(CHAVE); } catch (e) { return null; }
-  }
-  function doSistema() {
-    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'escuro' : 'claro';
   }
   function atual() { return raiz.getAttribute('data-tema') === 'escuro' ? 'escuro' : 'claro'; }
 
@@ -38,8 +36,7 @@
     document.dispatchEvent(ev);
   }
 
-  var inicial = salvo();
-  raiz.setAttribute('data-tema', inicial === 'escuro' || inicial === 'claro' ? inicial : doSistema());
+  raiz.setAttribute('data-tema', salvo() === 'escuro' ? 'escuro' : 'claro');
 
   document.addEventListener('click', function (e) {
     var alvo = e.target && e.target.closest ? e.target.closest('[data-tema-btn]') : null;
