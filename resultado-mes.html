@@ -138,6 +138,14 @@ h1,h2,p{margin:0}
 .per .sel-botao:hover{background:rgba(255,255,255,.6)}
 .per .sel-botao svg{position:absolute;right:.85rem}
 .per-painel{position:absolute;top:calc(100% + 10px);right:0;z-index:30;width:320px;padding:1rem;display:flex;flex-direction:column;gap:.85rem;border-radius:26px;background:rgba(255,255,255,.97);-webkit-backdrop-filter:blur(30px) saturate(185%);backdrop-filter:blur(30px) saturate(185%);box-shadow:var(--painel-sombra)}
+.per-datas{font-size:.94rem;color:var(--slate-2)}
+.per-30{display:flex;align-items:center;gap:.6rem;min-height:48px;padding:0 .9rem;border:0;border-radius:14px;background:rgba(40,46,52,.05);box-shadow:inset 0 0 0 1px rgba(40,46,52,.10);color:var(--ink-2);text-align:left;cursor:pointer;transition:background .15s,color .15s,box-shadow .15s}
+.per-30 svg{flex-shrink:0}
+.per-30 b{flex:1;font-size:.88rem;font-weight:700;white-space:nowrap}
+.per-30 small{font-size:.75rem;font-weight:500;white-space:nowrap}
+.per-30:hover{background:#fff;color:var(--red)}
+.per-30[aria-pressed="true"],.per-30[aria-pressed="true"]:hover{color:#fff;background:linear-gradient(170deg,#F2163C,#C9001F);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 8px 16px -8px rgba(228,3,43,.6)}
+.per-30:focus-visible{outline:none;box-shadow:var(--foco)}
 .per-painel .seg{display:grid;grid-template-columns:repeat(3,1fr)}
 .per-ano{display:flex;align-items:center;justify-content:space-between;font-weight:700;font-size:1.05rem;color:var(--ink-2)}
 .per-ano .btn{min-height:36px;width:36px;padding:0}
@@ -610,6 +618,7 @@ button.emp-l:focus-visible{outline:none;box-shadow:var(--cel-sombra),var(--foco)
       <div class="topo-esq">
         <div class="step">Relatório de vendas · Regional SP e RJ</div>
         <h1>Vendas <b id="per-titulo">do mês</b> <span id="mes-nome"></span></h1>
+        <p class="per-datas num" id="per-datas" hidden></p>
       </div>
         <div class="per" id="per">
           <button class="btn btn-ico" id="per-ant" type="button" aria-label="Período anterior">
@@ -625,6 +634,10 @@ button.emp-l:focus-visible{outline:none;box-shadow:var(--cel-sombra),var(--foco)
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
           </button>
           <div class="per-painel" id="per-painel" role="dialog" aria-label="Escolher período" hidden>
+            <button class="per-30" id="per-30" type="button" aria-pressed="false">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16v14H4z"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>
+              <b>Últimos 30 dias</b><small class="num" id="per-30-datas"></small>
+            </button>
             <div class="seg" role="group" aria-label="Filtrar por">
               <button type="button" data-per="mes">Mês</button>
               <button type="button" data-per="tri">Trimestre</button>
@@ -693,7 +706,7 @@ button.emp-l:focus-visible{outline:none;box-shadow:var(--cel-sombra),var(--foco)
       <section aria-label="Resumo do período" class="stats">
         <div class="stat vidro"><span class="lab"><i class="bolinha com" aria-hidden="true"></i>VGV Venda Comercial</span><span class="stat-v num" id="s-com"></span><span class="stat-d num" id="s-com-d"></span></div>
         <div class="stat vidro"><span class="lab"><i class="bolinha fac" aria-hidden="true"></i>VGV Venda Facilitada</span><span class="stat-v num" id="s-fac"></span><span class="stat-d num" id="s-fac-d"></span></div>
-        <div class="stat dest"><span class="lab">VGV Total do <span class="per-tipo">mês</span></span><span class="stat-v num" id="s-vgv"></span><span class="stat-d num" id="s-vgv-d"></span><span class="stat-barra" aria-hidden="true"><i id="s-barra-com"></i><i id="s-barra-fac"></i></span><span class="stat-leg num" id="s-leg"></span></div>
+        <div class="stat dest"><span class="lab">VGV Total <span class="per-tipo">do mês</span></span><span class="stat-v num" id="s-vgv"></span><span class="stat-d num" id="s-vgv-d"></span><span class="stat-barra" aria-hidden="true"><i id="s-barra-com"></i><i id="s-barra-fac"></i></span><span class="stat-leg num" id="s-leg"></span></div>
       </section>
 
       <section aria-labelledby="t-ano" class="vidro painel ano" id="ano">

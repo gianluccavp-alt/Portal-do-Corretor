@@ -18,7 +18,8 @@
      Venda anterior ao primeiro envio do relatorio (18/09/2025) sem
      envio usa o campo "Cliente assinou PCV" dos relatorios de venda:
      com data = assinado; vazio = nao assinado.
-   - Periodo: mes ('2026-11'), trimestre ('2026-T4') ou ano ('2026').
+   - Periodo: mes ('2026-11'), trimestre ('2026-T4'), ano ('2026') ou
+     dias corridos ('2026-11-22..2026-12-21', com as duas pontas dentro).
      Varios meses escolhidos (2026-11-26) = '2026-09+2026-11': soma tudo.
    - FID preenchido (numero) = aprovado; vazio = pendente.
    - Pendencias (assinatura, FID, sinal) olham todas as vendas do mes,
@@ -326,9 +327,29 @@
   }
 
   function tipoPeriodo(p) {
+    if (p.indexOf('..') >= 0) return 'dias';
     if (p.indexOf('+') >= 0) return 'multi';
     if (/^\d{4}$/.test(p)) return 'ano';
     return /^\d{4}-T[1-4]$/.test(p) ? 'tri' : 'mes';
+  }
+  /* os ultimos n dias corridos, contando hoje ('yyyy-MM-dd') */
+  function ultimosDias(hoje, n) {
+    var d = new Date(hoje + 'T00:00:00Z');
+    d.setUTCDate(d.getUTCDate() - (n - 1));
+    return d.toISOString().slice(0, 10) + '..' + hoje;
+  }
+  /* meses 'yyyy-MM' que um periodo de dias ou de varios meses toca */
+  function mesesDoPeriodo(p) {
+    if (tipoPeriodo(p) !== 'dias') return p.split('+');
+    var pontas = p.split('..');
+    var fim = pontas[1].slice(0, 7);
+    var d = new Date(pontas[0].slice(0, 7) + '-01T00:00:00Z');
+    var meses = [];
+    for (var m = pontas[0].slice(0, 7); m <= fim; m = d.toISOString().slice(0, 7)) {
+      meses.push(m);
+      d.setUTCMonth(d.getUTCMonth() + 1);
+    }
+    return meses;
   }
   /* periodo do tipo pedido que contem o mes 'yyyy-MM' */
   function periodoDe(mes, tipo) {
@@ -338,7 +359,7 @@
   }
   function noPeriodo(mes, p) {
     if (!mes) return false;
-    if (tipoPeriodo(p) === 'multi') return p.split('+').indexOf(mes) >= 0;
+    if (tipoPeriodo(p) === 'multi' || tipoPeriodo(p) === 'dias') return mesesDoPeriodo(p).indexOf(mes) >= 0;
     return periodoDe(mes, tipoPeriodo(p)) === p;
   }
 
@@ -382,12 +403,16 @@
 
   /* d4sign ausente (Web App antigo): assinatura fica '' (desconhecida) */
   function vendasDoMes(abas, mes, d4sign, marcas) {
+    var dias = tipoPeriodo(mes) === 'dias' ? mes.split('..') : null;
     var envios = d4sign && d4sign.linhas ? lerD4sign(d4sign) : null;
     var criacoes = d4sign && d4sign.linhas ? criacaoD4sign(d4sign) : {};
     var lista = cruzar(abas)
       .filter(function (v) { return !v.distratado && faseConta(v.fase); })
       .map(classificar)
-      .filter(function (v) { return noPeriodo(v.mesConta, mes); })
+      .filter(function (v) {
+        if (!dias) return noPeriodo(v.mesConta, mes);
+        return v.dataConta >= dias[0] && v.dataConta <= dias[1];
+      })
       .map(function (v) {
         if (!envios) return v;
         var e = envios[v.op];
@@ -715,6 +740,8 @@
     tipoPeriodo: tipoPeriodo,
     periodoDe: periodoDe,
     noPeriodo: noPeriodo,
+    ultimosDias: ultimosDias,
+    mesesDoPeriodo: mesesDoPeriodo,
     juntarRespostas: juntarRespostas,
     filtrarGeral: filtrarGeral,
     canalDe: canalDe,
