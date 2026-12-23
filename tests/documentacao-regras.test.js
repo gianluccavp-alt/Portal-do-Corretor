@@ -24,7 +24,7 @@ test('toda combinacao pede ao menos um comprovante de renda', () => { for (const
 test('associativo soma CTPS e marca provisorio', () => { const l = itens('assoc', 'assal'); assert.ok(ch(l, 'ctps')); assert.ok(l.every(i => i.provisorio)); assert.equal(R.ASSOCIATIVO_PROVISORIO, true); });
 test('associativo por perfil: empresario com pro-labore e autonomo com extrato de 6 meses', () => {
   const e = itens('assoc', 'emp');
-  assert.deepEqual(ch(e, 'ren1').tipos, ['contrato_social']);
+  assert.deepEqual(ch(e, 'ren1').tipos, ['contrato_social', 'cartao_cnpj']);
   assert.deepEqual(ch(e, 'ren2').tipos, ['prolabore']);
   assert.equal(ch(e, 'ren2').quantidade, 3);
   assert.deepEqual(ch(e, 'ren3').tipos, ['ir']);

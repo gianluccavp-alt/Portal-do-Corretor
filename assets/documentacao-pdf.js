@@ -13,6 +13,7 @@
   var noNode = typeof module !== 'undefined' && module.exports;
   var Regras = noNode ? require('./documentacao-regras.js') : raiz.DocRegras;
   var Pasta = noNode ? require('./documentacao-pasta.js') : raiz.DocPasta;
+  var Leitura = noNode ? require('./documentacao-leitura.js') : raiz.DocLeitura;
 
   var A4 = [595.28, 841.89];
   var FAIXA_RODAPE = 24;
@@ -120,6 +121,12 @@
           lista.push({ doc: d, rotulo: quem + ' · ' + it.item.titulo });
         });
       });
+    });
+    Pasta.outrosDocumentos(estado).forEach(function (d, n) {
+      if (vistos[d.id] || !d.paginas || !d.paginas.length) return;
+      vistos[d.id] = 1;
+      var t = d.leitura && d.leitura.tipo ? Leitura.rotuloOrigem(d.leitura.tipo) : '';
+      lista.push({ doc: d, rotulo: t ? t.charAt(0).toUpperCase() + t.slice(1) : 'Outro documento ' + (n + 1) });
     });
     Pasta.aClassificar(estado).forEach(semClassificar);
     estado.documentos.forEach(semClassificar);

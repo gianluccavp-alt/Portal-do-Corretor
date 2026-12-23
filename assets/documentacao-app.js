@@ -396,6 +396,12 @@
     });
   }
 
+  // o aviso de leitura e as sugestoes ficam no alto; quem soltou os arquivos embaixo precisa ve-los
+  function mostrarFila() {
+    var f = App.estado.tela === 'documentos' && elMain.querySelector('.dc-fila');
+    if (f && f.firstChild && f.getBoundingClientRect().top < 0) f.scrollIntoView({ block: 'start' });
+  }
+
   // com itemId, os arquivos entram direto naquele item; sem ele, a ferramenta sugere o lugar
   function anexar(lista, itemId) {
     var lote = Arquivos.separarLote(Array.prototype.slice.call(lista || []));
@@ -415,6 +421,7 @@
     });
     cadeiaRetomada = cadeiaRetomada.then(function () {
       if (geracao === geracaoPasta) lote.outros.forEach(function (f) { entrar(f, null, itemId); });
+      if (!itemId) mostrarFila();
       saiu(lote.outros.length);
     });
   }
@@ -518,7 +525,7 @@
     }
     var c = App.conferindo;
     Morph(elConf, Ui.conferir(doc, App.estado.pasta, {
-      pagina: c.pagina, previaUrl: c.previaUrl, previaErro: c.previaErro, erro: c.erro, data: c.data, info: c.info, hojeISO: hoje()
+      pagina: c.pagina, previaUrl: c.previaUrl, previaErro: c.previaErro, erro: c.erro, data: c.data, info: c.info, de: c.de, ate: c.ate, hojeISO: hoje()
     }));
   }
 
@@ -551,7 +558,7 @@
   function abrirConferir(docId, origem) {
     if (!App.conferindo) abridor = origem ? origem.getAttribute('data-d') : null;
     soltarPrevia();
-    App.conferindo = { docId: docId, pagina: 0, previaUrl: null, previaErro: false, erro: null, data: null, info: null };
+    App.conferindo = { docId: docId, pagina: 0, previaUrl: null, previaErro: false, erro: null, data: null, info: null, de: null, ate: null };
     elMain.inert = true;
     document.getElementById('dc-top').inert = true;
     document.body.style.overflow = 'hidden';
@@ -616,8 +623,9 @@
     var campo = elConf.querySelector('#dc-data');
     var texto = campo ? campo.value.trim() : '';
     var extra = null;
-    if (!tipo) { c.erro = 'Escolha o tipo do documento antes de confirmar.'; renderConferir(); return; }
-    if (App.estado.pasta.compradores.length > 1 && !doc.compradores.length) { c.erro = 'Escolha de quem é o documento.'; renderConferir(); return; }
+    if (!tipo && doc.itemId != null) { c.erro = 'Escolha o tipo do documento antes de confirmar.'; renderConferir(); return; }
+    if (doc.itemId != null && tipo === 'extrato' && !doc.leitura.competencias.length) { c.erro = 'Diga de que mês até que mês vai o extrato.'; renderConferir(); return; }
+    if (tipo && App.estado.pasta.compradores.length > 1 && !doc.compradores.length) { c.erro = 'Escolha de quem é o documento.'; renderConferir(); return; }
     if (texto) {
       var iso = dataParaISO(texto);
       if (!iso) { c.data = texto; c.erro = 'Digite uma data que já passou, como 25/10/2026.'; renderConferir(); return; }
@@ -631,8 +639,17 @@
   }
 
   function aoMudarConferir(ev) {
-    var el = ev.target, doc = docAtual();
-    if (!doc || !el || el.id !== 'dc-tipo') return;
+    var el = ev.target, doc = docAtual(), c = App.conferindo;
+    if (!doc || !el) return;
+    if (el.id === 'dc-de' || el.id === 'dc-ate') {
+      c.de = elConf.querySelector('#dc-de').value; c.ate = elConf.querySelector('#dc-ate').value;
+      if (el.id === 'dc-de' && c.de && !c.ate) c.ate = c.de; // o comum e um extrato por mes
+      c.erro = c.de && c.ate && c.de > c.ate ? 'O mês final vem antes do inicial.' : null;
+      if (c.de && c.ate && !c.erro) App.estado.pasta = Pasta.informar(App.estado.pasta, doc.id, { competencias: mesesEntre(c.de, c.ate) });
+      render();
+      return;
+    }
+    if (el.id !== 'dc-tipo') return;
     alterar(function () {
       App.estado.pasta = Pasta.definirTipo(App.estado.pasta, doc.id, el.value || null, hoje());
     });
@@ -1064,6 +1081,14 @@
       if (alvo) alvo.focus({ preventScroll: true });
     },
     informar: informar,
+    'confirmar-lista': function (el) { responder(el, function (p, id) { return Pasta.confirmar(p, id, {}); }); },
+    'separar-misto': function (el) {
+      var a = App.avisos[parseInt(el.getAttribute('data-i'), 10)], bytes = a && App.arquivos[a.separar];
+      if (!bytes) return;
+      limparFerr('dividir');
+      ir('ferramentas');
+      ferrAnexar([new File([bytes], a.nome, { type: 'application/pdf' })]);
+    },
     abrir: function (el) { abrirConferir(el.getAttribute('data-d'), el); },
     'usar-assim': function (el) {
       var i = parseInt(el.getAttribute('data-i'), 10);

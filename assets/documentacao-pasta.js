@@ -158,7 +158,7 @@
       var ok = it && (tipo == null ? mesmosTipos(it.tipos, tiposDoItem(estado, d.itemId)) : contem(it.tipos, tipo)) && indiceDoItem(d.itemId) < n;
       if (!ok) {
         antes.forEach(function (i) { limparDados(e, i, d.id); });
-        d.itemId = null; d.compradores = [];
+        d.itemId = null; d.compradores = []; d.confirmado = false;
         if (d.lugar) { d.lugar = 'sugestao'; d.divergencia = null; }
       }
     });
@@ -372,8 +372,10 @@
     if (!tipo) return 'tipo';
     var semMeses = !d.leitura.competencias.length && !d.confirmado;
     if (TIPOS_HOLERITE[tipo] && semMeses && d.lugar) return 'mes';
-    if (tipo === 'extrato' && it.periodoMeses != null && semMeses) return 'periodo';
-    return faltaData(e, docId) ? 'data' : null;
+    // confirmar nao inventa os meses: sem eles nao da para saber o que falta
+    if (tipo === 'extrato' && it.periodoMeses != null && !d.leitura.competencias.length) return 'periodo';
+    if (faltaData(e, docId)) return 'data';
+    return it.confirmarAtualizada && !d.confirmado && d.lugar && d.lugar !== 'sugestao' ? 'atualizada' : null;
   }
 
   // a leitura terminou: vale o lugar que o documento tem agora, nao o de quando entrou na fila
@@ -539,7 +541,12 @@
   function rotuloNaoClassificado(n) { return 'Documento não classificado ' + n; }
 
   function aClassificar(e) {
-    return e.documentos.filter(function (d) { return d.itemId == null && !d.processando; });
+    return e.documentos.filter(function (d) { return d.itemId == null && !d.processando && !d.confirmado; });
+  }
+
+  // o corretor confirmou e nenhum item da lista pede: vai no fim da pasta
+  function outrosDocumentos(e) {
+    return e.documentos.filter(function (d) { return d.itemId == null && !d.processando && d.confirmado; });
   }
 
   // ---------- estado dos itens ----------
@@ -587,11 +594,9 @@
     return melhor;
   }
 
-  // tamanho da maior sequencia de meses seguidos que termina perto de hoje
-  function mesesSeguidos(docs, hojeISO) {
-    var h = partesData(hojeISO);
-    if (!h) return 0;
-    var limite = h.a * 12 + (h.m - 1) - MAX_ATRASO_EXTRATO;
+  function competenciaDe(n) { return Math.floor(n / 12) + '-' + (n % 12 < 9 ? '0' : '') + (n % 12 + 1); }
+
+  function mesesLidos(docs) {
     var vistos = {}, meses = [];
     docs.forEach(function (d) {
       (d.leitura ? d.leitura.competencias : []).forEach(function (c) {
@@ -599,15 +604,35 @@
         if (m != null && !vistos[m]) { vistos[m] = 1; meses.push(m); }
       });
     });
-    meses.sort(function (a, b) { return a - b; });
-    var melhor = 0, ini = 0;
-    for (var i = 0; i < meses.length; i++) {
-      if (i === meses.length - 1 || meses[i + 1] !== meses[i] + 1) {
-        if (meses[i] >= limite) melhor = Math.max(melhor, i - ini + 1);
-        ini = i + 1;
-      }
+    return meses.sort(function (a, b) { return a - b; });
+  }
+
+  // o que falta para os extratos cobrirem `precisa` meses seguidos; null quando cobrem.
+  // A sequencia precisa terminar perto de hoje, ou o corretor confirma que aquele e o mais novo
+  function faltaNosExtratos(docs, precisa, hojeISO) {
+    var meses = mesesLidos(docs), h = partesData(hojeISO), ini = 0, fim = null, maior = 0, i;
+    if (!meses.length) return { motivo: 'Diga de que meses são os extratos.', linha: 'informar os meses dos extratos' };
+    for (i = 0; i < meses.length; i++) {
+      if (i < meses.length - 1 && meses[i + 1] === meses[i] + 1) continue;
+      if (i - ini + 1 >= precisa) fim = meses[i];
+      maior = Math.max(maior, i - ini + 1);
+      ini = i + 1;
     }
-    return melhor;
+    if (fim != null) {
+      var ultima = competenciaDe(fim);
+      var visto = docs.some(function (d) { return d.confirmado && d.leitura && contem(d.leitura.competencias, ultima); });
+      if (visto || !h || fim >= h.a * 12 + (h.m - 1) - MAX_ATRASO_EXTRATO) return null;
+      return { motivo: 'Os extratos vão só até ' + fmtCompetencia(ultima) + '. Veja se há mais novos ou abra o último e confirme.',
+        linha: 'os extratos vão só até ' + fmtCompetencia(ultima) };
+    }
+    var primeiro = meses[0], ult = meses[meses.length - 1], buracos = [];
+    for (i = primeiro; i <= ult; i++) if (!contem(meses, i)) buracos.push(fmtCompetencia(competenciaDe(i)));
+    var tem = meses.length > 1 ? fmtCompetencia(competenciaDe(primeiro)) + ' a ' + fmtCompetencia(competenciaDe(ult)) : fmtCompetencia(competenciaDe(ult));
+    var n = precisa - maior;
+    var falta = buracos.length && buracos.length <= precisa
+      ? (buracos.length > 1 ? 'faltam ' : 'falta ') + juntar(buracos)
+      : (n > 1 ? 'faltam ' + n + ' meses' : 'falta 1 mês');
+    return { motivo: 'Precisa de ' + precisa + ' meses seguidos. Tenho ' + tem + ': ' + falta + '.', linha: 'extratos de ' + tem + ', ' + falta + ' (precisa de ' + precisa + ' seguidos)' };
   }
 
   function fmtCompetencia(c) {
@@ -708,17 +733,14 @@
         faltaQt = item.quantidade - tem;
         qtOk = faltaQt <= 0;
       }
-      var perOk = false;
-      if (item.periodoMeses != null && extratos.length) {
-        perOk = extratos.some(function (x) { return x.confirmado; }) || mesesSeguidos(extratos, hojeISO) >= item.periodoMeses;
-      }
+      var faltaPer = item.periodoMeses != null && extratos.length ? faltaNosExtratos(extratos, item.periodoMeses, hojeISO) : null;
+      var perOk = item.periodoMeses != null && extratos.length > 0 && !faltaPer;
       if (!qtOk && !perOk) {
         if (outros.length && item.quantidade > 1) {
           return duvida('Falta' + (faltaQt > 1 ? 'm ' + faltaQt + ' meses' : ' mais 1 mês') + ': precisa de ' + item.quantidade + ' competências diferentes.',
             'falta' + (faltaQt > 1 ? 'm ' + faltaQt : ' mais 1') + ' em ' + tituloMin);
         }
-        return duvida('Os extratos não cobrem ' + item.periodoMeses + ' meses. Confira as datas.',
-          'confirmar que os extratos cobrem ' + item.periodoMeses + ' meses');
+        return faltaPer ? duvida(faltaPer.motivo, faltaPer.linha) : duvida('Confira os documentos deste item.', 'conferir ' + tituloMin);
       }
       // recencia dos holerites
       var hol = outros.filter(function (x) { return TIPOS_HOLERITE[tipoDe(x)]; });
@@ -754,7 +776,7 @@
       var temCpfDoc = docs.some(function (x) { return tipoDe(x) === 'cpf' || (x.leitura && x.leitura.temCpf); });
       for (i = 0; i < docs.length; i++) {
         if (tipoDe(docs[i]) === 'rg' && !docs[i].confirmado && !cpfDigitado && !temCpfDoc) {
-          return duvida('O RG não mostra o CPF. Envie o CPF ou digite o número.', 'falta o CPF do cliente');
+          return duvida('Não achei o CPF neste documento. Envie o CPF ou digite o número no resumo.', 'falta o CPF do cliente');
         }
       }
     }
@@ -763,6 +785,11 @@
     if (contem(item.tipos, 'decl_resid') && docs.every(function (x) { return tipoDe(x) === 'decl_resid'; })) {
       return duvida('A declaração não substitui o comprovante. Envie também o comprovante de residência.',
         'falta o comprovante de residência além da declaração');
+    }
+
+    // o cartao CNPJ vai junto do contrato social, nao no lugar dele
+    if (contem(item.tipos, 'cartao_cnpj') && docs.every(function (x) { return tipoDe(x) === 'cartao_cnpj'; })) {
+      return duvida('O cartão CNPJ não substitui o contrato social. Envie também o contrato social.', 'falta o contrato social além do cartão CNPJ');
     }
 
     // 11. comprovante em outro nome
@@ -868,7 +895,7 @@
     aplicarLeitura: aplicarLeitura, mover: mover, confirmar: confirmar, remover: remover,
     editarCampo: editarCampo, editarVenda: editarVenda, estadoItem: estadoItem,
     checklist: checklist, progresso: progresso, pendencias: pendencias,
-    linhasPendencias: linhasPendencias, aClassificar: aClassificar,
+    linhasPendencias: linhasPendencias, aClassificar: aClassificar, outrosDocumentos: outrosDocumentos,
     totalPaginas: totalPaginas, girarPagina: girarPagina, girarSugerido: girarSugerido, tirarPagina: tirarPagina,
     dividirDocumento: dividirDocumento, definirTipo: definirTipo, rotuloNaoClassificado: rotuloNaoClassificado,
     faltaData: faltaData, resolverDivergencia: resolverDivergencia, sugestoes: sugestoes,
