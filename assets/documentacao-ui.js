@@ -342,21 +342,109 @@
     return d.nome;
   }
 
-  function linhaItem(g, it) {
-    var docs = it.documentos, st = it.status.estado;
-    var d = st === 'falta' ? it.item.detalhe : (it.status.motivo || descricaoDocs(docs));
-    var corpo = ico(it.item.icone, 40) +
-      '<div class="item-c"><span class="item-t">' + esc(it.item.titulo) + '</span><span class="item-d">' + esc(d) + '</span></div>' + tag(st);
-    if (!docs.length) return '<div class="item">' + corpo + '</div>';
-    return '<button type="button" class="item" data-a="abrir" data-d="' + esc(docs[0].id) + '">' + corpo + '</button>';
+  var MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+
+  // opcoes de mes, do atual para tras
+  function opcoesMes(hojeISO, n) {
+    var m = /^(\d{4})-(\d{2})/.exec(hojeISO), out = '<option value="">Escolha</option>';
+    for (var i = 0, t = +m[1] * 12 + (+m[2] - 1); i < n; i++, t--) {
+      var ano = Math.floor(t / 12), mes = t % 12;
+      out += '<option value="' + ano + '-' + (mes < 9 ? '0' : '') + (mes + 1) + '">' + MESES[mes] + ' de ' + ano + '</option>';
+    }
+    return out;
   }
 
-  function secaoGrupo(estado, g, doisCompradores) {
+  function campoResposta(d, campo, rotuloTxt, miolo) {
+    var id = 'dc-r-' + campo + '-' + esc(d.id);
+    var dados = 'id="' + id + '" data-a="informar" data-d="' + esc(d.id) + '" data-campo="' + campo + '"';
+    return '<div class="campo"><label for="' + id + '">' + esc(rotuloTxt) + '</label>' +
+      (miolo ? '<select ' + dados + '>' + miolo + '</select>'
+        : '<input ' + dados + ' placeholder="dd/mm/aaaa" inputmode="numeric" autocomplete="off">') + '</div>';
+  }
+
+  // o que a ferramenta precisa saber deste documento, logo abaixo da linha do item
+  function perguntaDoc(estado, item, d, hojeISO, varios) {
+    if (d.lugar === 'sugestao') return '';
+    var dd = ' data-d="' + esc(d.id) + '"', titulo, corpo;
+    if (d.divergencia) {
+      var movido = Pasta.resolverDivergencia(estado, d.id, 'mover', hojeISO).documentos.filter(function (x) { return x.id === d.id; })[0];
+      var destino = itemDoDoc(estado, movido);
+      titulo = 'Isto parece ' + (FEMININOS[d.divergencia] ? 'uma ' : 'um ') + Leitura.rotuloOrigem(d.divergencia) + '.';
+      corpo = '<div class="chips"><button type="button" class="sec" data-a="div-manter"' + dd + '>Manter aqui</button>' +
+        '<button type="button" class="sec" data-a="div-mover"' + dd + '>' + (destino ? 'Mover para ' + esc(destino.titulo) : 'Tirar deste item') + '</button></div>';
+    } else {
+      var falta = Pasta.oQueFalta(estado, d.id);
+      if (!falta) return '';
+      if (falta === 'tipo') {
+        titulo = 'Que documento é este?';
+        corpo = '<div class="chips">' + item.tipos.map(function (t) {
+          return '<button type="button" class="chip" data-a="escolher-tipo"' + dd + ' data-v="' + esc(t) + '">' + esc(rotulo(t)) + '</button>';
+        }).join('') + '</div>';
+      } else if (falta === 'mes') {
+        titulo = 'Não consegui ler o mês.';
+        corpo = campoResposta(d, 'mes', 'Mês do ' + Leitura.rotuloOrigem(d.leitura.tipo), opcoesMes(hojeISO, 12));
+      } else if (falta === 'periodo') {
+        titulo = 'Não consegui ler o período do extrato.';
+        corpo = '<div class="dc-perg-dois">' + campoResposta(d, 'de', 'De', opcoesMes(hojeISO, 18)) + campoResposta(d, 'ate', 'Até', opcoesMes(hojeISO, 18)) + '</div>';
+      } else {
+        titulo = 'Não consegui ler a data.';
+        corpo = campoResposta(d, 'data', 'Data de emissão', '');
+      }
+    }
+    return '<div class="dc-perg" role="group" aria-label="' + esc(titulo) + '"><p class="dc-perg-t">' + esc(titulo) + '</p>' +
+      (varios ? '<p class="mini dc-arq-nome">' + esc(d.nome) + '</p>' : '') + corpo + '</div>';
+  }
+
+  function linhaItem(estado, it, hojeISO) {
+    var docs = it.documentos, st = it.status.estado, item = it.item;
+    var perguntas = docs.filter(function (d) { return d.itemId === item.id; }).map(function (d) {
+      return perguntaDoc(estado, item, d, hojeISO, docs.length > 1);
+    }).join('');
+    var lendo = estado.documentos.filter(function (d) { return d.processando && d.itemId === item.id; }).length;
+    var d = docs.length ? (perguntas ? (docs.length > 1 ? docs.length + ' arquivos' : docs[0].nome) : it.status.motivo || descricaoDocs(docs)) : item.detalhe;
+    if (lendo) d = lendo > 1 ? 'Lendo ' + lendo + ' arquivos…' : 'Lendo o arquivo…';
+    // sem documento, o botao Anexar ja diz que falta: a etiqueta fica so para o leitor de tela
+    var etiqueta = docs.length ? tag(st) : '<span class="dc-so-leitor">' + tag(st) + '</span>';
+    var corpo = ico(item.icone, 40) +
+      '<span class="item-c"><span class="item-t">' + esc(item.titulo) + '</span><span class="item-d">' + esc(d) + '</span>' + etiqueta + '</span>';
+    var quem = estado.compradores.length > 1 ? ' do comprador ' + (item.comprador + 1) : '';
+    var rotuloBt = docs.length ? 'Anexar mais' : 'Anexar';
+    return '<div class="dc-linha" data-linha="' + esc(item.id) + '"><div class="item">' +
+      (docs.length ? '<button type="button" class="item-abre" data-a="abrir" data-d="' + esc(docs[0].id) + '">' + corpo + '</button>'
+        : '<div class="item-abre">' + corpo + '</div>') +
+      (st === 'conferido' ? '' : '<button type="button" class="sec dc-anexa" data-a="anexar-item" data-item="' + esc(item.id) +
+        '" aria-label="' + rotuloBt + ' ' + esc(item.titulo) + quem + '">' + rotuloBt + '</button>') +
+      '</div>' + perguntas + '</div>';
+  }
+
+  // arquivos soltos de uma vez: a ferramenta sugere o lugar e o corretor confirma
+  function blocoSugestoes(estado, hojeISO) {
+    var lista = Pasta.sugestoes(estado, hojeISO).filter(function (s) { return s.item; });
+    if (!lista.length) return '';
+    var dois = estado.compradores.length > 1;
+    function linha(s) {
+      var d = s.doc, dono = d.compradores.length;
+      var quem = !dois ? '' : (!dono ? '. Falta dizer de quem é' : (dono > 1 ? ' dos dois compradores' : ' do comprador ' + (d.compradores[0] + 1)));
+      var corpo = ico(s.item.icone, 40) + '<span class="item-c"><span class="item-t">' + esc(rotulo(d.leitura.tipo)) + '</span>' +
+        '<span class="item-d">' + esc(s.item.titulo + quem) + '</span><span class="item-d dc-arq-nome">' + esc(d.nome) + '</span></span>';
+      return '<div class="item"><button type="button" class="item-abre" data-a="abrir" data-d="' + esc(d.id) + '">' + corpo +
+        (s.segura || dono ? '' : '<span class="tag t-duv">Escolher</span>') + '</button>' +
+        (!s.segura && dono ? '<button type="button" class="sec dc-anexa" data-a="aceitar" data-d="' + esc(d.id) + '" aria-label="Confirmar ' + esc(rotulo(d.leitura.tipo)) + '">Confirmar</button>' : '') + '</div>';
+    }
+    var seguras = lista.filter(function (s) { return s.segura; }), outras = lista.filter(function (s) { return !s.segura; });
+    return '<section class="dc-sug" aria-labelledby="dc-sug-t"><h2 class="h3" id="dc-sug-t">Confira onde cada arquivo entra</h2>' +
+      '<p class="mini">Toque em um arquivo para ver ou mudar o lugar dele.</p>' +
+      seguras.map(linha).join('') +
+      (seguras.length ? '<button type="button" class="pri larga" data-a="aceitar-todas">Confirmar todas' + (outras.length ? ' as ' + seguras.length + ' acima' : '') + '</button>' : '') +
+      (outras.length ? '<p class="mini">Não tenho certeza destas. Confira uma a uma.</p>' + outras.map(linha).join('') : '') + '</section>';
+  }
+
+  function secaoGrupo(estado, g, hojeISO) {
     var conta = g.itens.filter(function (i) { return i.status.estado === 'conferido'; }).length;
     var nome = g.grupo === 'pessoais' ? 'Documentos pessoais' : 'Documentos financeiros';
     return '<div>' +
       '<div class="grupo-t"><h3 class="h3">' + nome + '</h3><span class="mini num">' + conta + ' de ' + g.itens.length + '</span></div>' +
-      g.itens.map(function (i) { return linhaItem(g, i); }).join('') +
+      g.itens.map(function (i) { return linhaItem(estado, i, hojeISO); }).join('') +
     '</div>';
   }
 
@@ -369,7 +457,7 @@
       var nome = nomeComprador(estado, i);
       out += '<section class="dc-comp"><h2 class="h2 dc-comp-t">' + (dois ? 'Comprador ' + (i + 1) : 'Documentos do cliente') +
         (nome ? ' <span>· ' + esc(nome) + '</span>' : '') + '</h2>' +
-        '<div class="grade g2 dc-grupos">' + meus.map(function (g) { return secaoGrupo(estado, g, dois); }).join('') + '</div></section>';
+        '<div class="grade g2 dc-grupos">' + meus.map(function (g) { return secaoGrupo(estado, g, hojeISO); }).join('') + '</div></section>';
     });
     return out;
   }
@@ -433,7 +521,7 @@
 
     var anel = '<div class="anel-p" style="background:conic-gradient(#E4032B ' + pr.pct + '%,var(--dc-soft) 0)"><span>' + pr.pct + '%</span></div>';
 
-    var fila = avisos.map(avisoQualidade).join('') + itemLendo(estado, o.lendo) + itensAClassificar(estado);
+    var fila = avisos.map(avisoQualidade).join('') + itemLendo(estado, o.lendo) + blocoSugestoes(estado, hojeISO) + itensAClassificar(estado);
 
     return '<section class="dc-tela dc-fundo-cel dc-docs">' +
       '<div class="dc-corpo dc-pag">' +
@@ -444,13 +532,14 @@
           '<p class="mini" style="margin-top:2px">' + esc(ctx) + '</p></div></div>' +
         '<div class="colunas dc-docs-col">' +
           '<div class="col-pri">' +
-            '<button type="button" class="drop" data-a="anexar" id="dc-drop">' + ico('anexar', 48, ' class="dc-drop-ico"') +
-              '<span><span class="tile-t dc-drop-t">Anexar documentos</span>' +
-              '<span class="tile-d">Foto, PDF, Word ou Excel. Pode mandar vários de uma vez: a ferramenta separa.</span></span></button>' +
             '<input type="file" id="dc-arquivo" multiple accept="' + ACEITA + '" hidden>' +
             (provisorio ? '<p class="mini dc-prov">Regra do Associativo em validação. Esta lista ainda é uma proposta.</p>' : '') +
             (fila ? '<div class="dc-fila" aria-live="polite">' + fila + '</div>' : '<div class="dc-fila" aria-live="polite"></div>') +
             blocosChecklist(estado, hojeISO) +
+            '<h2 class="h3 dc-varios">Recebeu tudo junto?</h2>' +
+            '<button type="button" class="drop" data-a="anexar" id="dc-drop">' + ico('anexar', 48, ' class="dc-drop-ico"') +
+              '<span><span class="tile-t dc-drop-t">Soltar vários arquivos</span>' +
+              '<span class="tile-d">Foto, PDF, Word ou Excel. A ferramenta sugere o lugar de cada um e você confirma.</span></span></button>' +
             '<details class="dc-gerais"><summary>Avisos gerais da documentação</summary><ul>' +
               Regras.AVISOS_GERAIS.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul></details>' +
           '</div>' +
@@ -525,7 +614,7 @@
       sub = 'Escolha o tipo abaixo' + (estado.compradores.length > 1 ? ' e de quem é.' : '.');
     } else {
       var art = FEMININOS[tipo] ? 'uma ' : 'um ';
-      titulo = doc.confirmado ? rotulo(tipo) : 'Parece ' + art + Leitura.rotuloOrigem(tipo);
+      titulo = doc.confirmado || doc.tipoDefinido ? rotulo(tipo) : 'Parece ' + art + Leitura.rotuloOrigem(tipo);
       sub = st.motivo || (doc.confirmado ? 'Você conferiu este documento.' : 'Confira se está certo e confirme.');
     }
 

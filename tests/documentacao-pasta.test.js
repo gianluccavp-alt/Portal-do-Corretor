@@ -5,7 +5,8 @@ const R = require('../assets/documentacao-regras.js');
 
 const HOJE = '2026-11-08', CFG = { modalidade: 'direta', compradores: [{ perfil: 'assal', civil: 'cas', fgts: false }] };
 const pag = [{ arquivo: 'a', formato: 'jpg', indice: 0, rotacao: 0, envolvida: false, somenteImagem: true }];
-const com = (e, id, tipo, campos = {}, conf = 0.9) => P.aceitarSugestao(P.aplicarLeitura(P.adicionarDocumento(e, { id, nome: id + '.jpg', paginas: pag, qualidade: [] }), id, { tipo, confianca: conf, campos }, HOJE), id);
+const lerDoc = (e, id, tipo, campos, conf) => P.aplicarLeitura(P.adicionarDocumento(e, { id, nome: id + '.jpg', paginas: pag, qualidade: [] }), id, { tipo, confianca: conf, campos }, HOJE);
+const com = (e, id, tipo, campos = {}, conf = 0.9) => { const r = lerDoc(e, id, tipo, campos, conf); return conf < 0.7 ? r : P.aceitarSugestao(r, id); };
 const item = (e, k) => R.listarItens(e.config).find(i => i.chave === k);
 const st = (e, k) => P.estadoItem(e, item(e, k), HOJE).estado;
 
@@ -346,4 +347,9 @@ test('as funcoes de lugar nao mutam o estado e ele segue JSON puro', () => {
   const e = no(no(P.novaPasta(CFG), 'd', '0:resid', 'cnh', {}), 's', undefined, 'cnh', {}), antes = JSON.stringify(e);
   P.resolverDivergencia(e, 'd', 'mover', HOJE); P.aceitarSugestao(e, 's'); P.aceitarSeguras(e, HOJE); P.informar(e, 'd', { dataEmissao: '2026-10-10' });
   assert.equal(JSON.stringify(e), antes); assert.deepEqual(JSON.parse(antes), e);
+});
+test('aceitar uma sugestao incerta confirma o tipo, nao o conteudo', () => {
+  let e = P.aceitarSugestao(no(P.novaPasta(CFG), 'd', undefined, 'cnh', { cpf: '529.982.247-25' }, 0.4), 'd');
+  assert.equal(st(e, 'id'), 'conferido'); assert.equal(doc(e, 'd').confirmado, false);
+  e = P.aceitarSugestao(no(P.novaPasta(CFG), 'd', undefined, 'resid', {}, 0.4), 'd'); assert.equal(P.oQueFalta(e, 'd'), 'data');
 });

@@ -225,3 +225,39 @@ test('I9: opcao informal aparece so para autonomo na Direta', () => {
   }
 });
 test('I10: desktop tem caminho de volta para a configuracao', () => assert.match(U.telaDocumentos(P.novaPasta(CFG), opts), /data-a="voltar"[^>]*>Trocar tabela ou compradores/));
+
+// ---------- anexar por item e confirmar sugestoes ----------
+const DOIS_C = { modalidade: 'direta', compradores: [{ perfil: 'assal', civil: 'cas' }, { perfil: 'aut', civil: 'cas' }] };
+const UM_C = { modalidade: 'direta', compradores: [{ perfil: 'assal', civil: 'cas' }] };
+const posto = (e, id, itemId, tipo, campos = {}, confianca = 0.9) => P.aplicarLeitura(P.adicionarDocumento(e, { id, nome: id + '.jpg', paginas: pagJ, qualidade: [], itemId }), id, { tipo, confianca, campos }, opts.hojeISO);
+const comHolerite = posto(P.novaPasta(UM_C), 'h', '0:ren1', 'holerite', { competencias: ['2026-10'] });
+const comDivergencia = posto(P.novaPasta(UM_C), 'v', '0:resid', 'cnh');
+const semTipoNoId = posto(P.novaPasta(UM_C), 't', '0:id', null, {}, 0);
+const semMes = posto(P.novaPasta(UM_C), 'm', '0:ren1', 'holerite');
+const comSugestoes = posto(posto(P.novaPasta(UM_C), 's', undefined, 'cnh', { cpf: '529.982.247-25' }), 'i', undefined, 'holerite', {}, 0.4);
+test('cada item tem o proprio anexar', () => { const h = U.telaDocumentos(P.novaPasta(DOIS_C), opts); assert.match(h, /data-a="anexar-item" data-item="0:id"/); assert.match(h, /data-a="anexar-item" data-item="1:id"/); assert.match(h, /aria-label="Anexar Comprovante de residência do comprador 2"/); });
+test('soltar varios vem depois da lista', () => { const h = U.telaDocumentos(P.novaPasta(UM_C), opts); assert.ok(h.indexOf('data-a="anexar"') > h.lastIndexOf('data-a="anexar-item"')); assert.match(h, /Soltar vários arquivos/); });
+test('nao ha botao dentro de botao', () => assert.equal(/<button(?:(?!<\/button>)[\s\S])*<button/.test(U.telaDocumentos(comHolerite, opts)), false));
+test('holerite incompleto oferece anexar mais', () => assert.match(U.telaDocumentos(comHolerite, opts), /Anexar mais/));
+test('divergencia mostra as duas saidas', () => { const h = U.telaDocumentos(comDivergencia, opts); assert.match(h, /Isto parece uma CNH/); assert.match(h, /data-a="div-manter"/); assert.match(h, /data-a="div-mover"/); });
+test('tipo desconhecido no item oferece so os tipos dele', () => { const h = U.telaDocumentos(semTipoNoId, opts); assert.match(h, /Que documento é este\?/); assert.match(h, /data-a="escolher-tipo"[^>]*data-v="rg"/); assert.equal(/data-v="holerite"/.test(h), false); });
+test('mes que faltou e perguntado na tela', () => assert.match(U.telaDocumentos(semMes, opts), /data-a="informar"[^>]*data-campo="mes"/));
+test('sugestoes: seguras em lote, as outras uma a uma', () => { const h = U.telaDocumentos(comSugestoes, opts); assert.match(h, /data-a="aceitar-todas"/); assert.match(h, /Confirmar todas/); assert.equal((h.match(/data-a="aceitar"/g) || []).length, 1); });
+test('mover diz para onde o documento vai', () => assert.match(U.telaDocumentos(comDivergencia, opts), /Mover para Documento de identificação/));
+test('extrato sem meses pergunta de e ate; residencia sem data pergunta a data', () => {
+  const x = U.telaDocumentos(posto(P.novaPasta({ modalidade: 'direta', compradores: [{ perfil: 'aut', civil: 'solt' }] }), 'x', '0:ren2', 'extrato'), opts);
+  assert.match(x, /data-campo="de"/); assert.match(x, /data-campo="ate"/);
+  assert.match(U.telaDocumentos(posto(P.novaPasta(UM_C), 'r', '0:resid', 'resid'), opts), /data-campo="data"/);
+});
+test('sugestao sem comprador definido so pode ser aberta para escolher', () => {
+  const h = U.telaDocumentos(posto(P.novaPasta(DOIS_C), 's', undefined, 'cnh'), opts);
+  assert.equal(/data-a="aceitar/.test(h), false); assert.match(h, /data-a="abrir" data-d="s"/);
+});
+test('item conferido nao oferece anexar', () => {
+  const h = U.telaDocumentos(posto(P.novaPasta(UM_C), 's', '0:id', 'cnh', { cpf: '529.982.247-25' }), opts);
+  assert.equal(h.includes('data-a="anexar-item" data-item="0:id"'), false);
+});
+test('nome malicioso nas perguntas e sugestoes nao vira HTML', () => {
+  const mau = (e) => { const c = JSON.parse(JSON.stringify(e)); c.documentos.forEach(d => { d.nome = '<img src=x onerror=1>'; }); return c; };
+  [comDivergencia, semTipoNoId, semMes, comSugestoes].forEach(e => assert.equal(U.telaDocumentos(mau(e), opts).includes('<img src=x'), false));
+});

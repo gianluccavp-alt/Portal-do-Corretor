@@ -321,7 +321,10 @@
   function aceitarSugestao(estado, docId) {
     var e = clonar(estado);
     var d = buscarDoc(e, docId);
-    if (d && d.lugar === 'sugestao' && d.itemId != null) d.lugar = 'aceito';
+    if (d && d.lugar === 'sugestao' && d.itemId != null) {
+      d.lugar = 'aceito';
+      d.tipoDefinido = !!tipoDe(d); // confirma o tipo e o lugar, nao o conteudo
+    }
     return e;
   }
 
