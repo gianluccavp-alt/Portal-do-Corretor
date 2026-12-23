@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Ícones 3D novos</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/a5c3bd608b2eff06a2729947a527c4c3">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div class="app" style="width: 1240px; height: 900px; background: #FFFFFF; padding: 40px">
+  <p class="olho">Padrão visual 2.0</p>
+  <h1 class="h1" style="margin-top: 8px">16 ícones 3D novos</h1>
+  <p class="lead" style="margin-top: 6px">Mesma regra dos atuais: luz de cima à esquerda, extrusão de 3px e sombra elíptica.</p>
+  <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 26px 20px; margin-top: 28px">
+    <sc-for list="{{icones}}" as="i" hint-placeholder-count="16">
+      <div style="display: flex; align-items: center; gap: 14px">
+        <img src="{{i.u}}" width="84" height="84" alt="">
+        <div style="min-width: 0"><p class="h3">{{i.n}}</p><p class="mini">{{i.d}}</p></div>
+      </div>
+    </sc-for>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1240,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    var L = [
+      ['pasta', 'Abertura e pasta pronta', '4af80288791ac4f4680c1f2b08b61be7'],
+      ['identidade', 'RG, CPF, CNH', 'd3c7f1be571dbf11a2796495f42a2bba'],
+      ['alianca', 'Certidão de estado civil', 'e5cfb2c00e11c825cbbdb361261fa07c'],
+      ['holerite', 'Holerite, assalariado', 'e2ee630e8674dee57e4e632237f3db28'],
+      ['extrato', 'Extratos bancários', '0f51bc8da44ce79a5972a3d656a65d79'],
+      ['imposto', 'Imposto de Renda', '95c518437d4cb89da195abbc98175e36'],
+      ['contrato', 'Contrato Social, empresário', '70e5758d6e1d99934d776f9f8a03cdf5'],
+      ['anexar', 'Área de anexo', '55b18269f879c02562afa055d8af1124'],
+      ['juntar', 'Ferramenta Juntar', 'f6a274422995b04d6f0dd5c16d509a96'],
+      ['dividir', 'Ferramenta Dividir', '616459965385a904e0d6af71901b4a5d'],
+      ['comprimir', 'Ferramenta Comprimir', '4002c96a75252160a966545afb3365b7'],
+      ['converter', 'Ferramenta Converter', '65c4de70266d04e3cefccb1fb425ed6d'],
+      ['camera', 'Alerta de qualidade', '49ef7ddcc751246ef2909f9917fd6faf'],
+      ['lupa', 'Leitura em andamento', 'd47622bf2d947af75c75c67c253970a0'],
+      ['alerta', 'Pendências', '989697cc7e4c9728a16d3c3d210ca2bd'],
+      ['cadeado', 'Privacidade', '9b2a2a1ce1c8b94ff3a662e0e0d4dac2']
+    ];
+    return { icones: L.map(function (x) { return { n: x[0] + '.svg', d: x[1], u: '/_blob/' + x[2] }; }) };
+  }
+}
+</script>
+</body>
+</html>

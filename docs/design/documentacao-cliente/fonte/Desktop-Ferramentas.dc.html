@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Ferramentas de PDF</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/a5c3bd608b2eff06a2729947a527c4c3">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div class="app">
+  <header class="top"><div class="top-in"><a class="marca" href="Desktop-Inicio.dc.html">Portal do Corretor</a><nav class="nav" aria-label="Ferramentas"><a href="Desktop-Inicio.dc.html">Documentação do Cliente</a></nav></div></header>
+  <main class="pag">
+    <p class="olho">Ferramentas de PDF</p>
+    <h1 class="h1" style="margin-top: 8px">O que você precisa fazer?</h1>
+    <div class="grade g4" style="margin-top: 20px">
+      <sc-for list="{{ferramentas}}" as="f" hint-placeholder-count="4">
+        <button type="button" class="{{f.cls}}" aria-pressed="{{f.on}}" onClick="{{f.pick}}">
+          <img src="{{f.ico}}" width="48" height="48" alt="">
+          <span class="tile-t">{{f.t}}</span>
+        </button>
+      </sc-for>
+    </div>
+
+    <section class="card" style="margin-top: 16px">
+      <button type="button" class="drop" style="justify-content: center; padding: 20px">
+        <img src="/_blob/55b18269f879c02562afa055d8af1124" width="52" height="52" alt="">
+        <span><span class="tile-t">{{dropT}}</span><span class="tile-d">{{dropD}}</span></span>
+      </button>
+
+      <sc-if value="{{juntar}}" hint-placeholder-val="{{ true }}">
+        <div style="margin-top: 16px">
+          <p class="rot" style="margin-bottom: 8px">Arraste para mudar a ordem</p>
+          <sc-for list="{{arquivos}}" as="a" hint-placeholder-count="3">
+            <div class="item">
+              <span class="num" style="font-weight: 800; width: 22px; text-align: center">{{a.n}}</span>
+              <img src="/_blob/39cda1c97e721313cf73414fb5509bcb" width="36" height="36" alt="">
+              <div class="item-c"><span class="item-t">{{a.t}}</span><span class="item-d">{{a.d}}</span></div>
+              <button type="button" class="ico-btn" aria-label="Remover arquivo"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+            </div>
+          </sc-for>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{dividir}}" hint-placeholder-val="{{ false }}">
+        <div style="margin-top: 16px">
+          <p class="rot" style="margin-bottom: 8px">Clique entre as páginas para cortar</p>
+          <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center">
+            <div class="folha" style="width: 96px; height: 130px"><i style="width: 70%"></i><i></i><i style="width: 85%"></i></div>
+            <div class="folha" style="width: 96px; height: 130px"><i></i><i style="width: 60%"></i><i></i></div>
+            <span style="width: 3px; height: 130px; border-left: 3px dashed #E4032B"></span>
+            <div class="folha" style="width: 96px; height: 130px"><i style="width: 45%"></i><i></i><i></i></div>
+            <div class="folha" style="width: 96px; height: 130px"><i></i><i style="width: 80%"></i><i style="width: 55%"></i></div>
+          </div>
+          <p class="sub" style="margin-top: 10px">Vai gerar 2 arquivos: páginas 1 e 2, páginas 3 e 4.</p>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{comprimir}}" hint-placeholder-val="{{ false }}">
+        <div style="margin-top: 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 24px">
+          <div><p class="rot">Antes</p><p class="num" style="font-size: 30px; font-weight: 800">18,4 MB</p></div>
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#727A7D" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
+          <div><p class="rot">Depois</p><p class="num" style="font-size: 30px; font-weight: 800; color: #17733B">6,2 MB</p></div>
+          <div style="flex: 1 1 280px"><p class="rot" style="margin-bottom: 8px">Qualidade</p><div class="chips"><button type="button" class="chip">Máxima</button><button type="button" class="chip on">Equilibrada</button><button type="button" class="chip">Menor arquivo</button></div></div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{converter}}" hint-placeholder-val="{{ false }}">
+        <div style="margin-top: 16px; display: flex; flex-direction: column; gap: 10px">
+          <div class="item"><img src="/_blob/39cda1c97e721313cf73414fb5509bcb" width="36" height="36" alt=""><div class="item-c"><span class="item-t">declaracao.docx</span><span class="item-d">Word para PDF</span></div><span class="tag t-ok">Pronto</span></div>
+          <div class="aviso"><img src="/_blob/989697cc7e4c9728a16d3c3d210ca2bd" width="36" height="36" alt=""><div><b>O layout pode ficar mais simples</b><span>O conteúdo é mantido, mas a formatação pode mudar. Se a aparência importar, salve como PDF no programa de origem.</span></div></div>
+        </div>
+      </sc-if>
+
+      <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px">
+        <div style="display: flex; align-items: center; gap: 8px"><img src="/_blob/9b2a2a1ce1c8b94ff3a662e0e0d4dac2" width="28" height="28" alt=""><span class="mini">Os arquivos não saem do seu aparelho.</span></div>
+        <button type="button" class="pri">{{acao}}</button>
+      </div>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() {
+    var self = this;
+    var at = (this.state && this.state.at) || 'juntar';
+    var L = [
+      ['juntar', 'Juntar', '/_blob/f6a274422995b04d6f0dd5c16d509a96'],
+      ['dividir', 'Dividir', '/_blob/616459965385a904e0d6af71901b4a5d'],
+      ['comprimir', 'Comprimir', '/_blob/4002c96a75252160a966545afb3365b7'],
+      ['converter', 'Converter', '/_blob/65c4de70266d04e3cefccb1fb425ed6d']
+    ];
+    var T = {
+      juntar: ['Adicione os arquivos que vão virar um só', 'PDF ou fotos', 'Juntar e baixar'],
+      dividir: ['Escolha o PDF que vai dividir', 'Um arquivo por vez', 'Dividir e baixar'],
+      comprimir: ['Escolha o PDF que vai comprimir', 'Um arquivo por vez', 'Comprimir e baixar'],
+      converter: ['Escolha o arquivo para converter', 'Foto, Word, Excel ou PowerPoint', 'Converter e baixar']
+    };
+    return {
+      ferramentas: L.map(function (f) {
+        return { t: f[1], ico: f[2], on: at === f[0], cls: 'tile' + (at === f[0] ? ' on' : ''), pick: function () { self.setState({ at: f[0] }); } };
+      }),
+      juntar: at === 'juntar', dividir: at === 'dividir', comprimir: at === 'comprimir', converter: at === 'converter',
+      dropT: T[at][0], dropD: T[at][1], acao: T[at][2],
+      arquivos: [{ n: 1, t: 'contrato.pdf', d: '4 páginas' }, { n: 2, t: 'anexo.pdf', d: '2 páginas' }, { n: 3, t: 'foto_assinatura.jpg', d: '1 página' }]
+    };
+  }
+}
+</script>
+</body>
+</html>

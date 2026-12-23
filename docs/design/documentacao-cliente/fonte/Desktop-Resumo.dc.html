@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Resumo para o CCA</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/a5c3bd608b2eff06a2729947a527c4c3">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div class="app">
+  <header class="top"><div class="top-in"><a class="marca" href="Desktop-Inicio.dc.html">Portal do Corretor</a><nav class="nav" aria-label="Ferramentas"><a href="Desktop-Pasta.dc.html">Voltar para a pasta</a></nav></div></header>
+  <div class="barra"><span style="width: 75%"></span></div>
+  <main class="pag">
+    <p class="olho">Resumo</p>
+    <h1 class="h1" style="margin-top: 8px">Confira os dados para o CCA</h1>
+    <p class="lead" style="margin-top: 8px">Esta será a primeira página do PDF. O que veio dos documentos já está preenchido.</p>
+    <section class="card" style="margin-top: 20px">
+      <h2 class="h3" style="font-size: 18px">Dados da venda</h2>
+      <div class="grade g4" style="margin-top: 14px">
+        <div class="campo"><label for="tab">Tabela</label><input id="tab" value="Tabela Direta" readOnly="{{ true }}" style="background: #FAFBFB; font-weight: 700"></div>
+        <div class="campo"><label for="emp">Empreendimento</label><input id="emp" placeholder="Ex.: Village Gaia"></div>
+        <div class="campo"><label for="uni">Unidade</label><input id="uni" placeholder="Bloco e apartamento"></div>
+        <div class="campo"><label for="cor">Corretor</label><input id="cor" placeholder="Seu nome"></div>
+      </div>
+    </section>
+    <div class="grade g2" style="margin-top: 16px; gap: 16px">
+      <section class="card">
+        <h2 class="h3" style="font-size: 18px">Comprador 1</h2>
+        <div class="grade" style="grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 14px">
+          <div class="campo" style="grid-column: 1 / -1"><label for="n1">Nome completo</label><input id="n1" value="Marina Exemplo" readOnly="{{ true }}"><span class="origem"><b>Lido da CNH</b></span></div>
+          <div class="campo"><label for="c1">CPF</label><input id="c1" value="000.000.000-00" readOnly="{{ true }}"><span class="origem"><b>Lido da CNH</b></span></div>
+          <div class="campo"><label for="r1">RG</label><input id="r1" placeholder="Digite"><span class="origem">Não encontrado nos documentos</span></div>
+          <div class="campo"><label for="d1">Nascimento</label><input id="d1" value="01/01/1990" readOnly="{{ true }}"><span class="origem"><b>Lido da CNH</b></span></div>
+          <div class="campo"><label for="e1">Estado civil</label><input id="e1" value="Casada" readOnly="{{ true }}"><span class="origem">Informado por você</span></div>
+          <div class="campo"><label for="t1">Telefone</label><input id="t1" placeholder="(00) 00000-0000"></div>
+          <div class="campo"><label for="m1">E-mail</label><input id="m1" placeholder="nome@email.com"></div>
+          <div class="campo" style="grid-column: 1 / -1"><label for="a1">Endereço</label><input id="a1" value="Rua Exemplo, 100, Ribeirão Preto" readOnly="{{ true }}"><span class="origem"><b>Lido do comprovante de residência</b></span></div>
+          <div class="campo"><label for="p1">Perfil de renda</label><input id="p1" value="Assalariado" readOnly="{{ true }}" style="background: #FAFBFB"></div>
+          <div class="campo"><label for="b1">Empregador</label><input id="b1" value="Empresa Exemplo Ltda" readOnly="{{ true }}"><span class="origem"><b>Lido do holerite</b></span></div>
+          <div class="campo"><label for="v1">Renda bruta</label><input id="v1" value="R$ 0.000,00" readOnly="{{ true }}"><span class="origem"><i>Lido do holerite. Confira o valor.</i></span></div>
+          <div class="campo"><label for="ad1">Data de admissão</label><input id="ad1" placeholder="dd/mm/aaaa"></div>
+        </div>
+      </section>
+      <section class="card">
+        <h2 class="h3" style="font-size: 18px">Comprador 2</h2>
+        <div class="grade" style="grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 14px">
+          <div class="campo" style="grid-column: 1 / -1"><label for="n2">Nome completo</label><input id="n2" placeholder="Digite ou anexe um documento"></div>
+          <div class="campo"><label for="c2">CPF</label><input id="c2" placeholder="000.000.000-00"></div>
+          <div class="campo"><label for="r2">RG</label><input id="r2" placeholder="Digite"></div>
+          <div class="campo"><label for="d2">Nascimento</label><input id="d2" placeholder="dd/mm/aaaa"></div>
+          <div class="campo"><label for="e2">Estado civil</label><input id="e2" value="Casado" readOnly="{{ true }}"><span class="origem">Informado por você</span></div>
+          <div class="campo"><label for="t2">Telefone</label><input id="t2" placeholder="(00) 00000-0000"></div>
+          <div class="campo"><label for="m2">E-mail</label><input id="m2" placeholder="nome@email.com"></div>
+          <div class="campo" style="grid-column: 1 / -1"><label for="a2">Endereço</label><input id="a2" placeholder="Digite ou anexe o comprovante"></div>
+          <div class="campo"><label for="p2">Perfil de renda</label><input id="p2" value="Autônomo" readOnly="{{ true }}" style="background: #FAFBFB"></div>
+          <div class="campo"><label for="b2">Atividade</label><input id="b2" placeholder="Digite"></div>
+          <div class="campo"><label for="v2">Renda bruta</label><input id="v2" placeholder="R$ 0,00"></div>
+          <div class="campo"><label for="ad2">Início da atividade</label><input id="ad2" placeholder="dd/mm/aaaa"></div>
+        </div>
+      </section>
+    </div>
+    <div style="display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 20px">
+      <a class="sec" href="Desktop-Pasta.dc.html">Voltar para a pasta</a>
+      <a class="pri" href="Desktop-Baixar.dc.html">Gerar PDF da pasta</a>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":1240}}'>
+class Component extends DCLogic { renderVals() { return {}; } }
+</script>
+</body>
+</html>

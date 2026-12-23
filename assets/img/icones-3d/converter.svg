@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Converter para PDF">
+<defs>
+<linearGradient id="r3d" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF7186"/><stop offset="0.45" stop-color="#E4032B"/><stop offset="1" stop-color="#A3001B"/></linearGradient>
+<linearGradient id="w3d" x1="0" y1="0" x2="0.3" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#DCE1E4"/></linearGradient>
+<linearGradient id="g3d" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#EEF1F2"/><stop offset="1" stop-color="#A9B2B6"/></linearGradient>
+<linearGradient id="o3d" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE08F"/><stop offset="0.5" stop-color="#F5AE1E"/><stop offset="1" stop-color="#C97C00"/></linearGradient>
+<linearGradient id="k3d" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6A7377"/><stop offset="1" stop-color="#2A2F32"/></linearGradient>
+<radialGradient id="sh3d" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#3A4043" stop-opacity="0.28"/><stop offset="1" stop-color="#3A4043" stop-opacity="0"/></radialGradient>
+</defs>
+<ellipse cx="36" cy="60" rx="22" ry="3.2" fill="url(#sh3d)"/>
+<rect x="7" y="8" width="27" height="33" rx="5" fill="#8E9599" transform="translate(0 3)"/><rect x="7" y="8" width="27" height="33" rx="5" fill="url(#g3d)"/>
+<rect x="12" y="14" width="13" height="2.8" rx="1.4" fill="#FFFFFF" fill-opacity="0.85"/><rect x="12" y="20" width="16" height="2.8" rx="1.4" fill="#FFFFFF" fill-opacity="0.85"/>
+<rect x="28" y="23" width="29" height="33" rx="5" fill="#B4BCC0" transform="translate(0 3)"/><rect x="28" y="23" width="29" height="33" rx="5" fill="url(#w3d)"/>
+<rect x="33" y="29" width="17" height="2.8" rx="1.4" fill="#C8D2D7"/>
+<rect x="31.5" y="38" width="23" height="13" rx="4.4" fill="url(#r3d)"/>
+<text x="43" y="47.8" text-anchor="middle" font-family="DM Sans, system-ui, sans-serif" font-size="7.8" font-weight="800" fill="#FFFFFF" letter-spacing="0.3">PDF</text>
+<path d="M38 8.5 C45 7.5 50 10.5 51.2 15.6" fill="none" stroke="#C97C00" stroke-width="4.2" stroke-linecap="round" transform="translate(0 1.4)"/>
+<path d="M38 8.5 C45 7.5 50 10.5 51.2 15.6" fill="none" stroke="#F5AE1E" stroke-width="4.2" stroke-linecap="round"/>
+<path d="M45.2 14.4 L52 22 L58 13.6Z" fill="#F5AE1E" stroke="#F5AE1E" stroke-width="1.6" stroke-linejoin="round"/>
+</svg>
