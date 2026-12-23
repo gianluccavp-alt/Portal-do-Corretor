@@ -261,3 +261,8 @@ test('nome malicioso nas perguntas e sugestoes nao vira HTML', () => {
   const mau = (e) => { const c = JSON.parse(JSON.stringify(e)); c.documentos.forEach(d => { d.nome = '<img src=x onerror=1>'; }); return c; };
   [comDivergencia, semTipoNoId, semMes, comSugestoes].forEach(e => assert.equal(U.telaDocumentos(mau(e), opts).includes('<img src=x'), false));
 });
+test('resposta pela metade e erro continuam na tela', () => {
+  const e = posto(P.novaPasta({ modalidade: 'direta', compradores: [{ perfil: 'aut', civil: 'solt' }] }), 'x', '0:ren2', 'extrato');
+  const h = U.telaDocumentos(e, { ...opts, respostas: { x: { de: '2026-05', erro: 'O fim vem antes do começo.' } } });
+  assert.match(h, /value="2026-05" selected/); assert.match(h, /role="alert">O fim vem antes do começo\./);
+});

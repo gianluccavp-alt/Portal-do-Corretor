@@ -38,6 +38,7 @@
     gerado: null,     // {bytes, excedeu} pronto, a espera do toque que baixa
     erroBaixar: null,
     avisoInicio: null,
+    respostas: {},    // respostas pela metade as perguntas da lista: docId -> {de, ate, data, erro}
     mostrouSucesso: false // so logo apos um download; nao e o mesmo que "sem trabalho a perder"
   };
 
@@ -48,6 +49,7 @@
   var cadeiaSenha = Promise.resolve();
   var cadeiaRetomada = Promise.resolve();
   var abridor = null;
+  var destinoAnexo = null;   // item em que o proximo arquivo escolhido entra; null = varios soltos
 
   var elMain, elPasso, elBarra, elConf;
 
@@ -80,7 +82,7 @@
 
   function opcoesDocumentos() {
     return {
-      hojeISO: hoje(), avisos: App.avisos, lendo: App.lendo,
+      hojeISO: hoje(), avisos: App.avisos, lendo: App.lendo, respostas: App.respostas,
       tamanhoBytes: Pdf.estimarBytes(App.estado.pasta, App.arquivos)
     };
   }
@@ -126,6 +128,7 @@
   function render(opcoes) {
     var tela = App.estado.tela;
     Morph(elMain, conteudo(tela), { suave: !!(opcoes && opcoes.suave) });
+    if (tela === 'documentos') acertarRespostas();
     renderConferir();
     atualizarTopo();
     if (opcoes && opcoes.foco) {
@@ -133,6 +136,25 @@
       var h = tituloVisivel();
       if (h) { if (!h.hasAttribute('tabindex')) h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
     }
+  }
+
+  // o morph reaproveita os campos: sem isto, a escolha feita para um documento apareceria no seguinte
+  function acertarRespostas() {
+    Array.prototype.forEach.call(elMain.querySelectorAll('[data-a="informar"]'), function (el) {
+      var r = App.respostas[el.getAttribute('data-d')] || {}, v = r[el.getAttribute('data-campo')] || '';
+      if (el.value !== v && !(el.tagName === 'INPUT' && el === document.activeElement)) el.value = v;
+    });
+  }
+
+  function focarItem(itemId) {
+    var linhas = elMain.querySelectorAll('[data-linha]');
+    for (var i = 0; i < linhas.length; i++) {
+      if (linhas[i].getAttribute('data-linha') !== itemId) continue;
+      var b = linhas[i].querySelector('button');
+      if (b) b.focus({ preventScroll: true });
+      return !!b;
+    }
+    return false;
   }
 
   function ir(tela) {
@@ -187,9 +209,11 @@
     Object.keys(App.arquivos).forEach(function (id) { if (!uso[id]) delete App.arquivos[id]; });
   }
 
-  function existeDoc(id) {
-    return App.estado.pasta.documentos.some(function (d) { return d.id === id; });
+  function docPorId(id) {
+    return App.estado.pasta.documentos.filter(function (d) { return d.id === id; })[0] || null;
   }
+
+  function existeDoc(id) { return !!docPorId(id); }
 
   function documentosLendo() {
     return App.estado.pasta.documentos.filter(function (d) { return d.processando; });
@@ -231,10 +255,10 @@
     });
   }
 
-  function aposSenha(file, errou, geracao) {
+  function aposSenha(file, errou, geracao, itemId) {
     cadeiaSenha = cadeiaSenha.then(function () { return pedirSenha(file, errou); }).then(function (senha) {
       if (geracao !== geracaoPasta) return;
-      if (senha) entrar(file, senha);
+      if (senha) entrar(file, senha, itemId);
       else { erroDoArquivo(file.name, 'senha'); render(); }
     });
   }
@@ -247,11 +271,12 @@
     if (!documentosLendo().some(function (d) { return d.id !== id; })) App.lendo = null;
     var nome = file.name;
     if (!existeDoc(id)) { limparArquivos(); render(); return; }
+    var lendoDoc = docPorId(id), itemId = lendoDoc.lugar === 'item' ? lendoDoc.itemId : null;
     var pasta = Pasta.remover(App.estado.pasta, id);
 
     if (r.erro) {
       App.estado.pasta = pasta;
-      if (r.erro === 'senha') aposSenha(file, comSenha, geracao);
+      if (r.erro === 'senha') aposSenha(file, comSenha, geracao, itemId);
       else erroDoArquivo(nome, r.erro);
       limparArquivos(); render(); return;
     }
@@ -260,8 +285,7 @@
       erroDoArquivo(nome, 'paginas');
       limparArquivos(); render(); return;
     }
-    pasta = Pasta.adicionarDocumento(pasta, { id: id, nome: nome, paginas: r.paginas, qualidade: r.qualidade.problemas });
-    App.estado.pasta = Pasta.aplicarLeitura(pasta, id, r.leitura, hoje());
+    App.estado.pasta = Pasta.concluirLeitura(App.estado.pasta, id, { paginas: r.paginas, qualidade: r.qualidade.problemas, leitura: r.leitura }, hoje());
     if (r.qualidade.mensagem) {
       App.avisos.push({ nome: nome, titulo: r.qualidade.mensagem.titulo, texto: r.qualidade.mensagem.texto });
     }
@@ -269,9 +293,9 @@
   }
 
   // cada arquivo entra na fila na hora; a tela segue utilizavel enquanto o OCR roda
-  function entrar(file, senha) {
+  function entrar(file, senha, itemId) {
     var id = 'd' + (++seqDoc), geracao = geracaoPasta;
-    App.estado.pasta = Pasta.adicionarDocumento(App.estado.pasta, { id: id, nome: file.name, paginas: [], qualidade: [] });
+    App.estado.pasta = Pasta.adicionarDocumento(App.estado.pasta, { id: id, nome: file.name, paginas: [], qualidade: [], itemId: itemId });
     App.estado.baixado = false;
     emFila++;
     App.lendo = App.lendo || { feitos: 0, total: 0 };
@@ -311,7 +335,7 @@
       var m = /^d(\d+)$/.exec(String(d.id));
       if (m && +m[1] > seqDoc) seqDoc = +m[1];
     });
-    App.avisos = []; App.lendo = null;
+    App.avisos = []; App.lendo = null; App.respostas = {};
     App.estado.baixado = true;
     App.estado.assinatura = assinar();
     App.mostrouSucesso = false;
@@ -342,14 +366,14 @@
   }
 
   // origem: 'documentos' (anexo) ou 'continuar' (botao do inicio)
-  function tratarPdf(file, origem) {
+  function tratarPdf(file, origem, itemId) {
     return tentarRestaurar(file).then(function (r) {
       var decisao = Ui.decidirRetomada(Ui.pastaEmAndamento(App.estado.pasta), !!r);
       if (decisao === 'documento-comum') {
         if (origem === 'continuar') {
           App.avisoInicio = 'Este PDF não tem os dados de uma pasta salva. Anexe-o dentro de uma pasta.';
           render();
-        } else entrar(file);
+        } else entrar(file, null, itemId);
         return;
       }
       var depois = decisao === 'restaurar' ? Promise.resolve('substituir') : perguntarSubstituir();
@@ -361,13 +385,14 @@
         } else {
           // manter: o PDF entra como documento comum
           if (App.estado.tela !== 'documentos') ir('documentos');
-          entrar(file);
+          entrar(file, null, itemId);
         }
       });
     });
   }
 
-  function anexar(lista) {
+  // com itemId, os arquivos entram direto naquele item; sem ele, a ferramenta sugere o lugar
+  function anexar(lista, itemId) {
     var lote = Arquivos.separarLote(Array.prototype.slice.call(lista || []));
     var geracao = geracaoPasta;
     aguardandoLote += lote.pdfs.length + lote.outros.length;
@@ -378,13 +403,13 @@
     lote.pdfs.forEach(function (f) {
       cadeiaRetomada = cadeiaRetomada.then(function () {
         if (geracao !== geracaoPasta) return; // "Montar outra pasta" no meio do lote
-        return tratarPdf(f, 'documentos').catch(function () { entrar(f); }).then(function () {
+        return tratarPdf(f, 'documentos', itemId).catch(function () { entrar(f, null, itemId); }).then(function () {
           geracao = geracaoPasta; // este PDF pode ter restaurado a pasta: o resto do lote segue nela
         });
       }).then(function () { saiu(1); });
     });
     cadeiaRetomada = cadeiaRetomada.then(function () {
-      if (geracao === geracaoPasta) lote.outros.forEach(function (f) { entrar(f); });
+      if (geracao === geracaoPasta) lote.outros.forEach(function (f) { entrar(f, null, itemId); });
       saiu(lote.outros.length);
     });
   }
@@ -454,7 +479,7 @@
   function novaPasta() {
     novaGeracao();
     App.estado = { tela: 'inicio', pasta: Pasta.novaPasta(configPadrao()), baixado: false, assinatura: null };
-    App.arquivos = {}; App.avisos = []; App.lendo = null; App.gerado = null; App.erroBaixar = null; App.avisoInicio = null; App.mostrouSucesso = false;
+    App.arquivos = {}; App.avisos = []; App.lendo = null; App.respostas = {}; App.gerado = null; App.erroBaixar = null; App.avisoInicio = null; App.mostrouSucesso = false;
     render({ foco: true });
   }
 
@@ -475,11 +500,7 @@
   // ---------- conferir documento ----------
 
   function docAtual() {
-    var c = App.conferindo;
-    if (!c) return null;
-    var lista = App.estado.pasta.documentos;
-    for (var i = 0; i < lista.length; i++) { if (lista[i].id === c.docId) return lista[i]; }
-    return null;
+    return App.conferindo ? docPorId(App.conferindo.docId) : null;
   }
 
   function renderConferir() {
@@ -537,6 +558,7 @@
 
   function fecharConferir(semFoco) {
     if (!App.conferindo) return;
+    var visto = docAtual();
     soltarPrevia();
     Nav.liberarPrevia();
     App.conferindo = null;
@@ -548,16 +570,19 @@
     if (semFoco) return;
     render();
     var volta = abridor ? elMain.querySelector('[data-a="abrir"][data-d="' + abridor + '"]') : null;
-    var alvo = volta || elMain.querySelector('#dc-drop') || elMain.querySelector('h1');
+    if (!volta && visto && focarItem(visto.itemId)) return;
+    var alvo = volta || tituloVisivel();
     if (alvo) alvo.focus({ preventScroll: true });
   }
 
   function itemAlvo(doc, compradores) {
     var tipo = doc.leitura ? doc.leitura.tipo : null;
-    if (!tipo || !compradores.length) return null;
+    if (!compradores.length) return null;
     var chaveAtual = doc.itemId ? String(doc.itemId).split(':').slice(1).join(':') : '';
     var itens = Regras.listarItens(App.estado.pasta.config).filter(function (it) { return it.comprador === compradores[0]; });
     var alvo = null;
+    // tipo ainda nao dito: troca so o comprador e continua no mesmo item
+    if (!tipo) itens.forEach(function (it) { if (chaveAtual && it.chave === chaveAtual) alvo = it; });
     itens.forEach(function (it) { if (!alvo && chaveAtual && it.chave === chaveAtual && it.tipos.indexOf(tipo) >= 0) alvo = it; });
     itens.forEach(function (it) { if (!alvo && it.tipos.indexOf(tipo) >= 0) alvo = it; });
     return alvo ? alvo.id : null;
@@ -595,7 +620,8 @@
     } else if (Pasta.faltaData(App.estado.pasta, doc.id)) {
       c.erro = 'Digite a data de emissão do documento, como 25/10/2026.'; renderConferir(); return;
     }
-    App.estado.pasta = Pasta.confirmar(App.estado.pasta, doc.id, extra || {});
+    // confirmar com o tipo que esta na tela responde tambem ao aviso "isto parece outro documento"
+    App.estado.pasta = Pasta.confirmar(Pasta.resolverDivergencia(App.estado.pasta, doc.id, 'manter', hoje()), doc.id, extra || {});
     fecharConferir(false);
   }
 
@@ -688,14 +714,22 @@
     if (!temArquivos(ev)) return;
     ev.preventDefault();
     var drop = elMain.querySelector('#dc-drop');
-    if (drop && (App.estado.tela === 'documentos' || App.estado.tela === 'ferramentas')) drop.classList.toggle('arrastando', ev.type === 'dragover');
+    var linha = linhaSob(ev), sobre = ev.type === 'dragover';
+    Array.prototype.forEach.call(elMain.querySelectorAll('.dc-linha.arrastando'), function (l) { if (l !== linha || !sobre) l.classList.remove('arrastando'); });
+    if (linha && sobre) linha.classList.add('arrastando');
+    if (drop && (App.estado.tela === 'documentos' || App.estado.tela === 'ferramentas')) drop.classList.toggle('arrastando', sobre && !linha);
+  }
+  function linhaSob(ev) {
+    return App.estado.tela === 'documentos' && ev.target && ev.target.closest ? ev.target.closest('[data-linha]') : null;
   }
   function aoSoltar(ev) {
     if (!temArquivos(ev)) return;
     ev.preventDefault();
     var drop = elMain.querySelector('#dc-drop');
     if (drop) drop.classList.remove('arrastando');
-    if (App.estado.tela === 'documentos' && !App.conferindo) anexar(ev.dataTransfer.files);
+    var linha = linhaSob(ev);
+    if (linha) linha.classList.remove('arrastando');
+    if (App.estado.tela === 'documentos' && !App.conferindo) anexar(ev.dataTransfer.files, linha ? linha.getAttribute('data-linha') : null);
     else if (App.estado.tela === 'ferramentas') ferrAnexar(ev.dataTransfer.files);
   }
 
@@ -932,6 +966,50 @@
     'ferr-ir': gerarFerr
   };
 
+  // um so campo de arquivo; o destino e gravado a cada clique, para um cancelamento nao deixar o antigo
+  function escolherArquivos(itemId) {
+    var i = elMain.querySelector('#dc-arquivo');
+    destinoAnexo = itemId;
+    if (i) i.click();
+  }
+
+  // responde a uma pergunta da lista e devolve o foco a linha do item
+  function responder(el, fn) {
+    var id = el.getAttribute('data-d');
+    if (!existeDoc(id)) return;
+    App.estado.pasta = fn(App.estado.pasta, id);
+    delete App.respostas[id];
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    render();
+    focarItem(docPorId(id).itemId);
+  }
+
+  function mesesEntre(de, ate) {
+    var a = de.split('-'), b = ate.split('-'), out = [];
+    for (var t = +a[0] * 12 + +a[1] - 1, fim = +b[0] * 12 + +b[1] - 1; t <= fim; t++) {
+      out.push(Math.floor(t / 12) + '-' + (t % 12 < 9 ? '0' : '') + (t % 12 + 1));
+    }
+    return out;
+  }
+
+  // mes do holerite, periodo do extrato ou data de emissao, digitados na propria lista
+  function informar(el) {
+    var id = el.getAttribute('data-d'), campo = el.getAttribute('data-campo'), v = el.value.trim();
+    var r = App.respostas[id] = App.respostas[id] || {}, dados = null;
+    r[campo] = v; r.erro = null;
+    if (campo === 'mes' && v) dados = { competencias: [v] };
+    else if (campo === 'data' && v) {
+      var iso = dataParaISO(v);
+      if (iso) dados = { dataEmissao: iso };
+      else r.erro = 'Digite uma data que já passou, como 25/10/2026.';
+    } else if (r.de && r.ate) {
+      if (r.de <= r.ate) dados = { competencias: mesesEntre(r.de, r.ate) };
+      else r.erro = 'O mês final vem antes do inicial.';
+    }
+    if (!dados) { render(); return; }
+    responder(el, function (p, docId) { return Pasta.informar(p, docId, dados); });
+  }
+
   var ACOES = {
     comecar: function () { ir('tabela'); },
     continuar: escolherPastaBaixada,
@@ -939,7 +1017,26 @@
     gerar: gerar,
     nova: novaPasta,
     rebaixar: function () { App.mostrouSucesso = false; gerar(); },
-    anexar: function () { var i = elMain.querySelector('#dc-arquivo'); if (i) i.click(); },
+    anexar: function () { escolherArquivos(null); },
+    'anexar-item': function (el) { escolherArquivos(el.getAttribute('data-item')); },
+    'div-manter': function (el) { responder(el, function (p, id) { return Pasta.resolverDivergencia(p, id, 'manter', hoje()); }); },
+    'div-mover': function (el) { responder(el, function (p, id) { return Pasta.resolverDivergencia(p, id, 'mover', hoje()); }); },
+    'escolher-tipo': function (el) {
+      var v = el.getAttribute('data-v');
+      responder(el, function (p, id) { return Pasta.definirTipo(p, id, v, hoje()); });
+    },
+    aceitar: function (el) {
+      responder(el, Pasta.aceitarSugestao);
+      var prox = elMain.querySelector('[data-a="aceitar"]');
+      if (prox) prox.focus({ preventScroll: true });
+    },
+    'aceitar-todas': function () {
+      App.estado.pasta = Pasta.aceitarSeguras(App.estado.pasta, hoje());
+      render();
+      var alvo = elMain.querySelector('[data-a="aceitar"]') || tituloVisivel();
+      if (alvo) alvo.focus({ preventScroll: true });
+    },
+    informar: informar,
     abrir: function (el) { abrirConferir(el.getAttribute('data-d'), el); },
     'usar-assim': function (el) {
       var i = parseInt(el.getAttribute('data-i'), 10);
@@ -986,7 +1083,7 @@
 
   function aoClicar(ev) {
     var el = ev.target.closest && ev.target.closest('[data-a]');
-    if (!el || el.tagName === 'SELECT') return;
+    if (!el || el.tagName === 'SELECT' || el.tagName === 'INPUT') return;
     var nome = el.getAttribute('data-a');
     var f = ACOES[nome] || ACOES_FERR[nome];
     if (!f) return;
@@ -997,7 +1094,8 @@
   function aoMudar(ev) {
     var el = ev.target;
     if (el && el.id === 'dc-ferr-arquivo') { var lf = el.files; ferrAnexar(lf); el.value = ''; return; }
-    if (el && el.id === 'dc-arquivo') { var lista = el.files; anexar(lista); el.value = ''; return; }
+    if (el && el.id === 'dc-arquivo') { var item = destinoAnexo; destinoAnexo = null; anexar(el.files, item); el.value = ''; return; }
+    if (el && el.getAttribute('data-a') === 'informar') { informar(el); return; }
     if (!el || el.tagName !== 'SELECT' || !el.getAttribute('data-a')) return;
     var f = ACOES[el.getAttribute('data-a')];
     if (f) f(el);

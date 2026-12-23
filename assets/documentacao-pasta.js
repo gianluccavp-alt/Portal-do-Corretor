@@ -358,14 +358,26 @@
     return faltaData(e, docId) ? 'data' : null;
   }
 
+  // a leitura terminou: vale o lugar que o documento tem agora, nao o de quando entrou na fila
+  function concluirLeitura(estado, docId, r, hojeISO) {
+    var d = buscarDoc(estado, docId);
+    if (!d) return clonar(estado);
+    var e = adicionarDocumento(remover(estado, docId), {
+      id: d.id, nome: d.nome, paginas: r.paginas, qualidade: r.qualidade, itemId: d.lugar === 'item' ? d.itemId : null
+    });
+    return aplicarLeitura(e, docId, r.leitura, hojeISO);
+  }
+
   function mover(estado, docId, destino) {
     var e = clonar(estado);
     var d = buscarDoc(e, docId);
     if (!d) return e;
     d.compradores.forEach(function (i) { limparDados(e, i, d.id); });
+    var chaveAntes = chaveDoItem(d.itemId);
     d.itemId = destino.itemId == null ? null : destino.itemId;
     d.lugar = 'aceito';
-    if (d.divergencia) {
+    // so trocar o comprador nao responde se o documento e mesmo o do item
+    if (d.divergencia && !(d.itemId != null && chaveDoItem(d.itemId) === chaveAntes)) {
       var novo = itemPorId(e, d.itemId), visto = d.divergencia;
       d.divergencia = null;
       if (novo && contem(novo.tipos, visto)) d.leitura.tipo = visto;
@@ -827,7 +839,7 @@
     totalPaginas: totalPaginas, girarPagina: girarPagina, tirarPagina: tirarPagina,
     dividirDocumento: dividirDocumento, definirTipo: definirTipo, rotuloNaoClassificado: rotuloNaoClassificado,
     faltaData: faltaData, resolverDivergencia: resolverDivergencia, sugestoes: sugestoes,
-    aceitarSugestao: aceitarSugestao, aceitarSeguras: aceitarSeguras, informar: informar, oQueFalta: oQueFalta
+    concluirLeitura: concluirLeitura, aceitarSugestao: aceitarSugestao, aceitarSeguras: aceitarSeguras, informar: informar, oQueFalta: oQueFalta
   };
 
   if (noNode) module.exports = API;

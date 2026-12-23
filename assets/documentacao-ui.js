@@ -345,26 +345,28 @@
   var MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 
   // opcoes de mes, do atual para tras
-  function opcoesMes(hojeISO, n) {
+  function opcoesMes(hojeISO, n, atual) {
     var m = /^(\d{4})-(\d{2})/.exec(hojeISO), out = '<option value="">Escolha</option>';
     for (var i = 0, t = +m[1] * 12 + (+m[2] - 1); i < n; i++, t--) {
       var ano = Math.floor(t / 12), mes = t % 12;
-      out += '<option value="' + ano + '-' + (mes < 9 ? '0' : '') + (mes + 1) + '">' + MESES[mes] + ' de ' + ano + '</option>';
+      var v = ano + '-' + (mes < 9 ? '0' : '') + (mes + 1);
+      out += '<option value="' + v + '"' + (v === atual ? ' selected' : '') + '>' + MESES[mes] + ' de ' + ano + '</option>';
     }
     return out;
   }
 
-  function campoResposta(d, campo, rotuloTxt, miolo) {
+  function campoResposta(d, campo, rotuloTxt, miolo, valor) {
     var id = 'dc-r-' + campo + '-' + esc(d.id);
     var dados = 'id="' + id + '" data-a="informar" data-d="' + esc(d.id) + '" data-campo="' + campo + '"';
     return '<div class="campo"><label for="' + id + '">' + esc(rotuloTxt) + '</label>' +
       (miolo ? '<select ' + dados + '>' + miolo + '</select>'
-        : '<input ' + dados + ' placeholder="dd/mm/aaaa" inputmode="numeric" autocomplete="off">') + '</div>';
+        : '<input ' + dados + ' placeholder="dd/mm/aaaa" inputmode="numeric" autocomplete="off" value="' + esc(valor) + '">') + '</div>';
   }
 
   // o que a ferramenta precisa saber deste documento, logo abaixo da linha do item
-  function perguntaDoc(estado, item, d, hojeISO, varios) {
+  function perguntaDoc(estado, item, d, o, varios) {
     if (d.lugar === 'sugestao') return '';
+    var hojeISO = o.hojeISO, resp = (o.respostas || {})[d.id] || {};
     var dd = ' data-d="' + esc(d.id) + '"', titulo, corpo;
     if (d.divergencia) {
       var movido = Pasta.resolverDivergencia(estado, d.id, 'mover', hojeISO).documentos.filter(function (x) { return x.id === d.id; })[0];
@@ -382,23 +384,24 @@
         }).join('') + '</div>';
       } else if (falta === 'mes') {
         titulo = 'Não consegui ler o mês.';
-        corpo = campoResposta(d, 'mes', 'Mês do ' + Leitura.rotuloOrigem(d.leitura.tipo), opcoesMes(hojeISO, 12));
+        corpo = campoResposta(d, 'mes', 'Mês do ' + Leitura.rotuloOrigem(d.leitura.tipo), opcoesMes(hojeISO, 12, resp.mes));
       } else if (falta === 'periodo') {
         titulo = 'Não consegui ler o período do extrato.';
-        corpo = '<div class="dc-perg-dois">' + campoResposta(d, 'de', 'De', opcoesMes(hojeISO, 18)) + campoResposta(d, 'ate', 'Até', opcoesMes(hojeISO, 18)) + '</div>';
+        corpo = '<div class="dc-perg-dois">' + campoResposta(d, 'de', 'De', opcoesMes(hojeISO, 18, resp.de)) + campoResposta(d, 'ate', 'Até', opcoesMes(hojeISO, 18, resp.ate)) + '</div>';
       } else {
         titulo = 'Não consegui ler a data.';
-        corpo = campoResposta(d, 'data', 'Data de emissão', '');
+        corpo = campoResposta(d, 'data', 'Data de emissão', '', resp.data);
       }
     }
     return '<div class="dc-perg" role="group" aria-label="' + esc(titulo) + '"><p class="dc-perg-t">' + esc(titulo) + '</p>' +
-      (varios ? '<p class="mini dc-arq-nome">' + esc(d.nome) + '</p>' : '') + corpo + '</div>';
+      (varios ? '<p class="mini dc-arq-nome">' + esc(d.nome) + '</p>' : '') + corpo +
+      (resp.erro ? '<p class="dc-erro" role="alert">' + esc(resp.erro) + '</p>' : '') + '</div>';
   }
 
-  function linhaItem(estado, it, hojeISO) {
+  function linhaItem(estado, it, o) {
     var docs = it.documentos, st = it.status.estado, item = it.item;
     var perguntas = docs.filter(function (d) { return d.itemId === item.id; }).map(function (d) {
-      return perguntaDoc(estado, item, d, hojeISO, docs.length > 1);
+      return perguntaDoc(estado, item, d, o, docs.length > 1);
     }).join('');
     var lendo = estado.documentos.filter(function (d) { return d.processando && d.itemId === item.id; }).length;
     var d = docs.length ? (perguntas ? (docs.length > 1 ? docs.length + ' arquivos' : docs[0].nome) : it.status.motivo || descricaoDocs(docs)) : item.detalhe;
@@ -439,17 +442,17 @@
       (outras.length ? '<p class="mini">Não tenho certeza destas. Confira uma a uma.</p>' + outras.map(linha).join('') : '') + '</section>';
   }
 
-  function secaoGrupo(estado, g, hojeISO) {
+  function secaoGrupo(estado, g, o) {
     var conta = g.itens.filter(function (i) { return i.status.estado === 'conferido'; }).length;
     var nome = g.grupo === 'pessoais' ? 'Documentos pessoais' : 'Documentos financeiros';
     return '<div>' +
       '<div class="grupo-t"><h3 class="h3">' + nome + '</h3><span class="mini num">' + conta + ' de ' + g.itens.length + '</span></div>' +
-      g.itens.map(function (i) { return linhaItem(estado, i, hojeISO); }).join('') +
+      g.itens.map(function (i) { return linhaItem(estado, i, o); }).join('') +
     '</div>';
   }
 
-  function blocosChecklist(estado, hojeISO) {
-    var grupos = Pasta.checklist(estado, hojeISO);
+  function blocosChecklist(estado, o) {
+    var grupos = Pasta.checklist(estado, o.hojeISO);
     var dois = estado.compradores.length > 1;
     var out = '';
     estado.compradores.forEach(function (c, i) {
@@ -457,7 +460,7 @@
       var nome = nomeComprador(estado, i);
       out += '<section class="dc-comp"><h2 class="h2 dc-comp-t">' + (dois ? 'Comprador ' + (i + 1) : 'Documentos do cliente') +
         (nome ? ' <span>· ' + esc(nome) + '</span>' : '') + '</h2>' +
-        '<div class="grade g2 dc-grupos">' + meus.map(function (g) { return secaoGrupo(estado, g, hojeISO); }).join('') + '</div></section>';
+        '<div class="grade g2 dc-grupos">' + meus.map(function (g) { return secaoGrupo(estado, g, o); }).join('') + '</div></section>';
     });
     return out;
   }
@@ -535,7 +538,7 @@
             '<input type="file" id="dc-arquivo" multiple accept="' + ACEITA + '" hidden>' +
             (provisorio ? '<p class="mini dc-prov">Regra do Associativo em validação. Esta lista ainda é uma proposta.</p>' : '') +
             (fila ? '<div class="dc-fila" aria-live="polite">' + fila + '</div>' : '<div class="dc-fila" aria-live="polite"></div>') +
-            blocosChecklist(estado, hojeISO) +
+            blocosChecklist(estado, { hojeISO: hojeISO, respostas: o.respostas }) +
             '<h2 class="h3 dc-varios">Recebeu tudo junto?</h2>' +
             '<button type="button" class="drop" data-a="anexar" id="dc-drop">' + ico('anexar', 48, ' class="dc-drop-ico"') +
               '<span><span class="tile-t dc-drop-t">Soltar vários arquivos</span>' +

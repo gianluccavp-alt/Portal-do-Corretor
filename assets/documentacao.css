@@ -259,8 +259,9 @@ body.dc .dc-prov{margin-top:10px;background:var(--dc-warn-bg);color:var(--dc-war
 body.dc .dc-fila{display:flex;flex-direction:column;gap:8px;margin-top:16px}
 body.dc .dc-fila:empty{display:none}
 body.dc .dc-fila .item+.item{margin-top:0}
-body.dc .dc-fila .aviso{align-items:flex-start;flex-wrap:wrap}
-body.dc .dc-fila .aviso>div{flex:1 1 180px}
+body.dc .dc-fila .aviso{align-items:flex-start;flex-wrap:wrap;gap:4px 12px;padding:12px 14px}
+body.dc .dc-fila .aviso>img{width:32px;height:32px}
+body.dc .dc-fila .aviso>div{flex:1 1 calc(100% - 60px)!important}
 body.dc .dc-fila .aviso .gho{margin-left:auto}
 body.dc .dc-comp{margin-top:22px}
 body.dc .dc-comp-t{font-size:20px}

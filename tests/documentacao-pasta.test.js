@@ -353,3 +353,17 @@ test('aceitar uma sugestao incerta confirma o tipo, nao o conteudo', () => {
   assert.equal(st(e, 'id'), 'conferido'); assert.equal(doc(e, 'd').confirmado, false);
   e = P.aceitarSugestao(no(P.novaPasta(CFG), 'd', undefined, 'resid', {}, 0.4), 'd'); assert.equal(P.oQueFalta(e, 'd'), 'data');
 });
+
+// ---------- concluir a leitura no item escolhido ----------
+const lido = { paginas: pag, qualidade: [], leitura: { tipo: 'resid', confianca: 0.9, campos: { dataEmissao: '2026-10-10' } } };
+const lendo = (cfg, itemId) => P.adicionarDocumento(P.novaPasta(cfg), { id: 'd', nome: 'd.jpg', paginas: [], qualidade: [], itemId });
+test('concluir mantem o item escolhido', () => { const e = P.concluirLeitura(lendo(DOIS, '1:resid'), 'd', lido, HOJE); assert.equal(doc(e, 'd').itemId, '1:resid'); assert.equal(doc(e, 'd').processando, false); assert.equal(doc(e, 'd').paginas.length, 1); });
+test('item sumiu durante a leitura: vai para a classificar', () => {
+  const e = P.concluirLeitura(P.reconfigurar(lendo(DOIS, '1:resid'), CFG), 'd', { ...lido, leitura: { tipo: null, confianca: 0, campos: {} } }, HOJE);
+  assert.equal(e.documentos.length, 1); assert.equal(P.aClassificar(e).length, 1);
+});
+test('trocar o comprador no mesmo item mantem o aviso de divergencia', () => {
+  const e = P.mover(no(P.novaPasta(DOIS), 'd', '0:resid', 'cnh', {}), 'd', { itemId: '1:resid', compradores: [1] });
+  assert.equal(doc(e, 'd').divergencia, 'cnh'); assert.equal(doc(e, 'd').itemId, '1:resid');
+});
+test('conclusao de documento que ja foi tirado nao muda a pasta', () => { const e = P.novaPasta(CFG); assert.deepEqual(P.concluirLeitura(e, 'x', lido, HOJE), e); });
