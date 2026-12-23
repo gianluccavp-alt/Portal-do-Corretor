@@ -33,13 +33,24 @@ window.SIM_EMPS = [
     inicioObra:'2025-04-01', entrega:'2028-01-31', pctPS:0.15, prazoPadrao:52, parcMin:150,
     sheetName:'Village Park' },
   { id:'botanico', cod:'574V', nome:'Reserva Direcional Jardim Botânico', cidade:'Ribeirão Preto',
-    inicioObra:'2024-04-01', entrega:'2026-12-31', pctPS:0.18, prazoPadrao:52, parcMin:150,
+    inicioObra:'2024-04-01', entrega:'2027-03-31', pctPS:0.18, prazoPadrao:52, parcMin:150,
     sheetName:'Reserva Direcional Jardim Botânico' },
   { id:'ipiranga', cod:'785V', nome:'Conquista Clube Ipiranga', cidade:'Ribeirão Preto',
     inicioObra:'2026-06-01', entrega:'2028-08-31', pctPS:0.15, prazoPadrao:36, parcMin:150,
     sheetName:'Direcional Conquista Clube Ipiranga',
     /* vendendo apenas Torres 1 e 3 no momento (mesmo criterio do site de produtos) */
     torresVisiveis:[1,3] },
+  /* Horizonte e Macaúba: prontos, então o carnê é todo pós-chaves (1,5% a.m.). Regra conferida no
+     Salesforce em 21/12/2026 (CondicaoDePagamentoMatriz__c 449VB, 449V e CVBI5) e em propostas reais
+     (tests/simulador-horizonte-macauba.test.js). As retomadas do BNDU seguem a mesma regra: a entrega de
+     2036 do cadastro delas não vale para o carnê, por isso a entrega daqui é a do próprio prédio.
+     abaGid = aba própria da planilha; soAssociativo = fora do Match e do Simulador de Financiamento. */
+  { id:'conquista-horizonte', cod:'449VB', nome:'Conquista Horizonte', cidade:'Ribeirão Preto',
+    inicioObra:'2022-03-01', entrega:'2024-04-30', pctPS:0.15, prazoPadrao:52, parcMin:150,
+    sheetName:'Conquista Horizonte', abaGid:449002, soAssociativo:true },
+  { id:'conquista-macauba', cod:'449V', nome:'Conquista Macaúba', cidade:'Ribeirão Preto',
+    inicioObra:'2020-10-01', entrega:'2022-12-31', pctPS:0.15, prazoPadrao:52, parcMin:150,
+    sheetName:'Conquista Macaúba', abaGid:449001, soAssociativo:true },
 
   /* ---------- Campinas ---------- */
   { id:'alta-vista', cod:'782V', nome:'Alta Vista Mangará', cidade:'Campinas',
@@ -74,9 +85,10 @@ window.SIM_EMP_POR_ID = function (id) {
    ============================================================ */
 window.SimUnidades = (function () {
 
-  var CACHE_KEY = 'sim-unidades-csv-v1';
+  var CACHE_KEY = 'sim-unidades-csv-v2';
   var estado = 'inicial';   /* inicial | carregando | ok | erro */
   var linhas = null;
+  var abasComErro = {};     /* gid das abas proprias que nao carregaram */
   var erroMsg = '';
   var ouvintes = [];
   /* chaves das unidades promocionais (marcadas em /promocionais);
@@ -243,7 +255,8 @@ window.SimUnidades = (function () {
     gaia: 'village-gaia', park: 'village-park', botanico: 'reserva-direcional-jardim-botanico',
     ipiranga: 'direcional-conquista-clube-ipiranga', 'alta-vista': 'alta-vista-mangara',
     'cores-da-mata': 'cores-da-mata-mangara', 'casa-prado': 'casa-prado-residencial-riva',
-    seleto: 'seleto-amoreiras', 'vila-da-mata': 'conquista-vila-da-mata'
+    seleto: 'seleto-amoreiras', 'vila-da-mata': 'conquista-vila-da-mata',
+    'conquista-horizonte': 'conquista-horizonte', 'conquista-macauba': 'conquista-macauba'
   };
   var TIPO_LABEL_PADRAO = {
     '1q': 'Studio 1Q', '2q-meio': '2Q C/S - Meio', '2q-ponta': '2Q C/S - Ponta',
@@ -308,6 +321,14 @@ window.SimUnidades = (function () {
       if (final === 8) return (andar <= 5) ? 'office-tipo-meio' : 'tipo-meio';
       return 'tipo-meio';
     }
+    if (regra === 'conquista-macauba') {   /* mesma regra de classifyTipo em assets/data.js */
+      var tp = normKey(tipoPlanta);
+      if (/\b(pcd|pne)\b/.test(tp)) return 'pcd';
+      var pontaC = (cfg.blocosDe8 || []).indexOf(bl) >= 0 ? [2, 3, 6, 7] : [3, 4, 9, 10];
+      var lado = pontaC.indexOf(final) >= 0 ? 'ponta' : 'meio';
+      if (tp.indexOf('terreo') < 0) return 'tipo-' + lado;
+      return (/\bc ap\b/.test(tp) ? 'garden-' : 'terreo-') + lado;
+    }
     /* fallback generico: usa o texto da planilha (Tipo Planta/Area) */
     var pontaFinais = [2, 3, 6, 7];
     var isPonta = pontaFinais.indexOf(final) >= 0;
@@ -346,39 +367,62 @@ window.SimUnidades = (function () {
 
     estado = 'carregando'; erroMsg = ''; avisa();
 
-    var pronto = false;
-    function ok(rows) {
+    /* aba "base" + uma aba por empreendimento com abaGid. A base e obrigatoria; aba propria que
+       falhar deixa so o empreendimento dela sem lista (abaComErro) e o resultado nao vai para o cache. */
+    var pronto = false, base = null, extras = [], faltam = 0;
+    abasComErro = {};
+    function ok(incompleto) {
       if (pronto) return; pronto = true;
-      linhas = rows; estado = 'ok';
-      try { sessionStorage.setItem(CACHE_KEY, JSON.stringify(rows)); } catch (e) { /* cota cheia */ }
+      linhas = base.concat.apply(base, extras); estado = 'ok';
+      if (!incompleto) {
+        try { sessionStorage.setItem(CACHE_KEY, JSON.stringify(linhas)); } catch (e) { /* cota cheia */ }
+      }
       avisa();
     }
+    function confere() { if (base && !faltam) ok(Object.keys(abasComErro).length > 0); }
     function falha(msg) {
       if (pronto) return; pronto = true;
       estado = 'erro'; erroMsg = msg; avisa();
     }
-    setTimeout(function () { falha('Tempo esgotado ao buscar a planilha.'); }, 20000);
+    var comAba = window.SIM_EMPS.filter(function (e) { return e.abaGid; }), chegou = {};
+    setTimeout(function () {
+      if (!base) { falha('Tempo esgotado ao buscar a planilha.'); return; }
+      comAba.forEach(function (e) { if (!chegou[e.abaGid]) abasComErro[e.abaGid] = true; });
+      ok(true);
+    }, 20000);
 
-    function tenta(url, proximo) {
+    function tenta(url, proximo, usa, aceitaVazia) {
       fetch(url)
         .then(function (r) { if (!r.ok) { proximo(); return; } return r.text(); })
         .then(function (text) {
           if (text === undefined) return;
           if (!text || text.trim().charAt(0) === '<') { proximo(); return; }
           var rows = parseCSV(text);
-          if (!rows || !rows.length) { proximo(); return; }
-          ok(rows);
+          /* so o cabecalho = empreendimento sem unidade a venda, e nao erro */
+          if (!rows && aceitaVazia && text.indexOf('Nome do Empreendimento') >= 0) rows = [];
+          if (!rows || (!rows.length && !aceitaVazia)) { proximo(); return; }
+          usa(rows);
         })
         .catch(function () { proximo(); });
     }
 
-    var URL_CSV = window.SIM_SHEET_CSV_URL;
-    tenta(URL_CSV, function () {
-      tenta('https://corsproxy.io/?' + encodeURIComponent(URL_CSV), function () {
-        tenta('https://api.allorigins.win/raw?url=' + encodeURIComponent(URL_CSV), function () {
-          falha('Não foi possível acessar a planilha de unidades.');
-        });
-      });
+    function busca(url, usa, desiste, aceitaVazia) {
+      tenta(url, function () {
+        tenta('https://corsproxy.io/?' + encodeURIComponent(url), function () {
+          tenta('https://api.allorigins.win/raw?url=' + encodeURIComponent(url), desiste, usa, aceitaVazia);
+        }, usa, aceitaVazia);
+      }, usa, aceitaVazia);
+    }
+    faltam = comAba.length;
+    busca(window.SIM_SHEET_CSV_URL, function (rows) { base = rows; confere(); }, function () {
+      falha('Não foi possível acessar a planilha de unidades.');
+    });
+    comAba.forEach(function (e) {
+      busca(window.SIM_SHEET_CSV_URL.replace(/gid=\d+/, 'gid=' + e.abaGid), function (rows) {
+        chegou[e.abaGid] = true; extras.push(rows); faltam--; confere();
+      }, function () {
+        chegou[e.abaGid] = true; abasComErro[e.abaGid] = true; faltam--; confere();
+      }, true);
     });
   }
 
@@ -422,6 +466,8 @@ window.SimUnidades = (function () {
 
       var codigo = codigoUnidade(r);
       if (!codigo) continue;                  /* vagas de garagem e afins */
+      /* unidades ocultas pelo config (unidadesOcultas), mesmo criterio de assets/data.js */
+      if (cfg && cfg.unidadesOcultas && cfg.unidadesOcultas.indexOf(codigo) >= 0) continue;
 
       var n = numBloco(codigo);
       if (emp.torresVisiveis && emp.torresVisiveis.indexOf(n) < 0) continue;
@@ -460,7 +506,7 @@ window.SimUnidades = (function () {
 
       detalhes[codigo] = {
         tipoLabel: rotuloTipo(cfg, tipo),
-        sol: ehNascente(cfg, n, final) ? 'Nascente' : 'Poente',
+        sol: cfg && cfg.hideSol && !cfg.solNascente ? '\u2014' : (ehNascente(cfg, n, final) ? 'Nascente' : 'Poente'),
         areaPriv: areaPriv, vagas: vagas, avaliacao: avaliacao,
         tabelaDireta: tabelaExibida, associativo: assocExibido, promocional: promocional,
         /* valor do "Sem Premio" do site de produtos (associativoOf): promocional usa o VCM */
@@ -491,6 +537,8 @@ window.SimUnidades = (function () {
     aoMudar: function (fn) { ouvintes.push(fn); fn(estado, erroMsg); },
     estado: function () { return estado; },
     erro: function () { return erroMsg; },
+    /* true = a aba propria do empreendimento nao carregou (a base carregou) */
+    abaComErro: function (emp) { return !!(emp && emp.abaGid && abasComErro[emp.abaGid]); },
     normKey: normKey,
     /* id da pagina do empreendimento (empreendimento.html?e=<id>) a partir do id do simulador */
     idPagina: function (simId) { return SIM_ID_TO_CONFIG_ID[simId] || null; }

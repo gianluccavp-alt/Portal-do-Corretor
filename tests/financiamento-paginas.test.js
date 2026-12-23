@@ -26,16 +26,7 @@ test('associativo normal avisa o popup no render e no limpar', () => {
   assert.ok(reset.includes('fz.limpar()'));
 });
 
-test('associativo Black Friday liga o popup com tema black', () => {
-  const h = ler('simulador-associativo-blackfriday.html');
-  for (const s of ['assets/financiamento.js', 'assets/financiamento-popup.js']) assert.ok(h.includes(`src="${s}"`), s);
-  const passo2 = h.slice(h.indexOf('data-step="2"'), h.indexOf('data-step="3"'));
-  assert.ok(passo2.includes('id="fz-slot"'));
-  assert.match(h, /FinanciamentoPopup\.ligarAssociativo\(\{\s*tema:\s*'black'/);
-  assert.ok(h.includes('fz.atualizar()') && h.includes('fz.limpar()'));
-});
-
-for (const f of ['simulador-associativo.html', 'simulador-associativo-blackfriday.html']) {
+for (const f of ['simulador-associativo.html']) {
   test(f + ': parâmetros da simulação valem sem emp e só marcam com origem=financiamento', () => {
     const h = ler(f);
     const fn = h.slice(h.indexOf('function aplicaParametrosUrl'), h.indexOf('})();', h.indexOf('function aplicaParametrosUrl')));
@@ -71,7 +62,7 @@ test('PDF não mostra a tabela de seguradoras nem o "a negociar"', () => {
 });
 
 test('as três páginas carregam o morph antes dos módulos da tela e do popup', () => {
-  for (const [f, m] of [['simulador-financiamento.html', 'financiamento-app.js'], ['simulador-associativo.html', 'financiamento-popup.js'], ['simulador-associativo-blackfriday.html', 'financiamento-popup.js']]) {
+  for (const [f, m] of [['simulador-financiamento.html', 'financiamento-app.js'], ['simulador-associativo.html', 'financiamento-popup.js']]) {
     const h = ler(f);
     assert.ok(h.includes('src="assets/financiamento-ui.js"'), f);
     assert.ok(h.indexOf('financiamento-ui.js') < h.indexOf(m), f);

@@ -159,7 +159,7 @@
   }
 
   /* Black Friday: liga/desliga a pergunta "Associativo ou Associativo Black Friday" (spec §2) */
-  var CAMPANHA_BF = { ativa: true, cidades: ['Ribeirão Preto'] };
+  var CAMPANHA_BF = { ativa: false, cidades: ['Ribeirão Preto'] };
   var SEGS_VALIDAS = ['14', '15', '16', '4'];
 
   function pad(n, t) { n = String(n); while (n.length < t) n = '0' + n; return n; }

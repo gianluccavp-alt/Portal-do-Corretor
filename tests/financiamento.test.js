@@ -105,10 +105,11 @@ test('respostas vão e voltam pela URL', () => {
 });
 
 test('destinos: Black Friday só em Ribeirão Preto com a campanha ativa', () => {
+  assert.equal(F.CAMPANHA_BF.ativa, false, 'campanha encerrada em dezembro/2026');
+  assert.deepEqual(F.destinos(GAIA), ['normal']);
+  const salvo = F.CAMPANHA_BF.ativa; F.CAMPANHA_BF.ativa = true;
   assert.deepEqual(F.destinos(GAIA), ['normal', 'blackfriday']);
   assert.deepEqual(F.destinos({ ...GAIA, cidade: 'Campinas' }), ['normal']);
-  const salvo = F.CAMPANHA_BF.ativa; F.CAMPANHA_BF.ativa = false;
-  assert.deepEqual(F.destinos(GAIA), ['normal']);
   F.CAMPANHA_BF.ativa = salvo;
 });
 

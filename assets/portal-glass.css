@@ -1,0 +1,103 @@
+/* =========================================================
+   LIQUID GLASS + MODO ESCURO do portal (index) e paginas que
+   usam home.css (Match de Unidades). Carregado depois de home.css.
+   ========================================================= */
+html[data-tema="escuro"]{
+  --ink:#E3E7E8;--grey:#A6AEB1;--line:rgba(255,255,255,.10);--bg:#0C0F11;
+  --surface:#1A1D20;--muted:#202427;
+}
+body.gl-page{background-color:var(--page-bg)}
+
+/* ---------- abertura ---------- */
+html[data-tema="escuro"] .abertura{background:#0C0F11}
+.abertura-logo.logo-escuro{width:min(560px,78vw)}
+
+/* ---------- cabecalho: pilula flutuante de vidro ---------- */
+.gl-page .site-header{top:16px;margin-top:16px;background:transparent;border:0;
+  -webkit-backdrop-filter:none;backdrop-filter:none}
+.gl-page .site-header .wrap{position:relative;min-height:0;padding-top:0;padding-bottom:0}
+.gl-page .header-links{padding:6px;background:var(--gl-bg);border:1px solid var(--gl-bd);
+  -webkit-backdrop-filter:var(--gl-blur);backdrop-filter:var(--gl-blur);box-shadow:var(--gl-hi),var(--gl-sh)}
+.gl-page .header-link{color:var(--tx-forte)}
+.gl-page .header-link:hover,.gl-page .header-link[aria-current="page"]{background:var(--chip-on);color:var(--red-txt);box-shadow:var(--chip-on-sh)}
+.gl-page .site-header .tema-btn{background:var(--gl-bg);-webkit-backdrop-filter:var(--gl-blur);backdrop-filter:var(--gl-blur);
+  box-shadow:var(--gl-hi),var(--gl-sh);width:52px;height:52px}
+@media(min-width:901px){
+  .pagina-home .site-header .tema-btn{position:absolute;right:var(--pad);top:50%;transform:translateY(-50%)}
+  .pagina-home .site-header .tema-btn:hover{transform:translateY(-50%) scale(1.05)}
+}
+.gl-page .menu-btn{background:var(--fld-bg);border-color:var(--fld-bd);color:var(--tx-forte);border-radius:50%}
+.gl-page .menu-folha{top:calc(100% + 8px);left:12px;right:12px;border-radius:22px;border:1px solid var(--gl-bd);
+  background:var(--gl-bg-forte);-webkit-backdrop-filter:var(--gl-blur);backdrop-filter:var(--gl-blur);box-shadow:var(--gl-hi),var(--gl-sh)}
+.gl-page .menu-link{color:var(--tx-forte)}
+.gl-page .menu-link:hover,.gl-page .menu-link[aria-current="page"]{background:var(--chip-on);color:var(--red-txt)}
+
+@media(max-width:900px){
+  .gl-page .site-header{top:10px;margin-top:10px}
+  .gl-page .site-header .wrap{margin:0 12px;padding:8px 8px 8px 18px;border-radius:24px;gap:10px;
+    background:var(--gl-bg);border:1px solid var(--gl-bd);
+    -webkit-backdrop-filter:var(--gl-blur);backdrop-filter:var(--gl-blur);box-shadow:var(--gl-hi),var(--gl-sh)}
+  .gl-page .brand-lockup{flex:1 1 auto}
+  .gl-page .site-header .tema-btn{width:44px;height:44px;box-shadow:none;background:var(--fld-bg)}
+}
+
+/* ---------- hero: arcos que giram ---------- */
+.gl-page .home-hero{margin-top:-84px;padding-top:84px;height:400px;background:transparent;border-bottom:0}
+.gl-page .home-title{color:var(--tx-forte)}
+.gl-page .home-title em{color:var(--red-txt)}
+.gl-page .home-sub{color:var(--tx-sub)}
+.gl-page .hero-tile{background:var(--gl-bg);border:1px solid var(--gl-bd);box-shadow:var(--gl-hi),var(--gl-sh);
+  -webkit-backdrop-filter:var(--gl-blur);backdrop-filter:var(--gl-blur)}
+.gl-page .hero-tile-predio,.gl-page .hero-tile-calc{top:120px}
+.gl-page .hero-tile-pino,.gl-page .hero-tile-alvo{top:262px}
+.gl-page .hero-tile-pino{left:calc(50% - 440px)}
+.gl-page .hero-tile-alvo{right:calc(50% - 440px)}
+html[data-tema="escuro"] .hero-arco{border-color:rgba(255,255,255,.08)}
+html[data-tema="escuro"] .hero-arco-1{border-color:rgba(255,255,255,.07)}
+html[data-tema="escuro"] .hero-arco-3{border-color:rgba(255,255,255,.11)}
+html[data-tema="escuro"] .hero-arco-4{border-color:rgba(255,255,255,.06)}
+html[data-tema="escuro"] .hero-arco-gira{border-color:transparent;border-top-color:#FF3355;opacity:.7}
+html[data-tema="escuro"] .hero-arco-gira-r{border-color:transparent;border-left-color:rgba(255,255,255,.22)}
+html[data-tema="escuro"] .hero-brilho{background:radial-gradient(circle,rgba(228,3,43,.16) 0%,rgba(228,3,43,0) 32%)}
+
+@media(max-width:1100px){
+  .gl-page .hero-tile-predio{top:120px}
+  .gl-page .hero-tile-calc{top:auto;bottom:40px}
+}
+@media(max-width:900px){
+  .gl-page .home-hero{margin-top:-74px;padding-top:74px;height:334px}
+  .gl-page .hero-tile-predio{top:94px}
+  .gl-page .hero-tile-calc{top:94px;bottom:auto}
+}
+@media(max-width:560px){
+  .gl-page .home-hero{height:334px}
+  .gl-page .hero-tile-predio,.gl-page .hero-tile-calc{top:100px}
+}
+
+/* ---------- secoes ---------- */
+.gl-page .section-title{color:var(--tx-forte)}
+.gl-page .city-chip{background:var(--gl-bg-forte);border:1px solid var(--gl-bd);color:var(--tx-forte);
+  -webkit-backdrop-filter:var(--gl-blur);backdrop-filter:var(--gl-blur)}
+.gl-page .city-card{box-shadow:var(--gl-sh)}
+.gl-page .city-go{background:rgba(255,255,255,.22);color:#fff;border:1px solid rgba(255,255,255,.35);
+  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+
+.gl-page .emp-card,.gl-page .tool-card,.gl-page .notice,.gl-page .car-btn{background:var(--gl-bg);border:1px solid var(--gl-bd);
+  -webkit-backdrop-filter:var(--gl-blur);backdrop-filter:var(--gl-blur);box-shadow:var(--gl-hi),var(--gl-sh)}
+.gl-page .emp-card:hover,.gl-page .tool-card:hover{border-color:var(--gl-bd)}
+.gl-page .tool-card{border-radius:24px;color:var(--tx-forte)}
+.gl-page .emp-card{border-radius:20px}
+.gl-page .emp-name{color:var(--tx-forte)}
+.gl-page .tool-go{border-color:var(--fld-bd);background:var(--fld-bg)}
+.gl-page .car-btn{color:var(--tx-forte)}
+.gl-page .emp-dots span{background:var(--fld-bd)}
+.gl-page .emp-dots span.is-on{background:var(--dir-red)}
+html[data-tema="escuro"] .tool-soon,html[data-tema="escuro"] .tool-soon-cel,html[data-tema="escuro"] .emp-soon-tag{
+  background:rgba(255,176,32,.12);color:#FFC66B;border:1px solid rgba(255,190,80,.30)}
+html[data-tema="escuro"] .tool-icon{filter:drop-shadow(0 14px 16px rgba(0,0,0,.45))}
+
+.gl-page .home-foot{background:transparent;border-top:1px solid var(--line)}
+.gl-page .home-foot strong{color:var(--tx-forte)}
+
+/* o logo do hero some no celular (o cabecalho ja mostra o logo) */
+@media(max-width:900px){.home-logo.logo-claro,.home-logo.logo-escuro{display:none!important}}

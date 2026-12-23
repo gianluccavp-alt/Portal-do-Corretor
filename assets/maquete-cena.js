@@ -29,11 +29,11 @@ import { criarModeloProvisorio } from './maquete-provisoria.js';
 
 const DRACO_PATH = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 const DUR_ANIM = 800;
-/* norte da cena: a face +x das torres (finais 1, 2, 7 e 8) e a do nascente, entao leste = +x
-   e norte = -z (glTF Y-up). Aproximacao suficiente para a bussola. */
-const NORTE = new THREE.Vector3(0, 0, -1);
-/* afastamento do fundo da varanda ate o plano da fachada (1,1 m de loggia) + folga */
-const ATE_FACHADA = 1.13;
+/* norte padrao da cena (Gaia): a face +x das torres (finais 1, 2, 7 e 8) e a do nascente, entao leste = +x
+   e norte = -z (glTF Y-up). Cada empreendimento pode trocar por cfg.norte = [x, z] (direcao em Three). */
+const NORTE_PADRAO = [0, -1];
+/* afastamento do fundo da varanda ate o plano da fachada (Gaia: 1,1 m de loggia) + folga; cfg.ateFachada troca */
+const ATE_FACHADA_PADRAO = 1.13;
 
 /* cor e forca do emissivo por estado, em cada modo */
 /* env*: ceu (PMREM) refletido nos materiais lisos (vidro, guarda-corpo, agua, unidades); envInt = forca.
@@ -334,6 +334,9 @@ export async function criarCena(container, cfg, ev = {}) {
 }
 
 async function montar(renderer, container, cfg, grade, total, onProgresso, onHover, onClick, extras) {
+  const nn = cfg.norte || NORTE_PADRAO;
+  const NORTE = new THREE.Vector3(nn[0], 0, nn[1]).normalize();
+  const ATE_FACHADA = cfg.ateFachada || ATE_FACHADA_PADRAO;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(40, 1, 0.4, 4000);
   const ceu = criarCeu();
@@ -438,6 +441,8 @@ async function montar(renderer, container, cfg, grade, total, onProgresso, onHov
       o.renderOrder = 2;
     } else if (/^luz_/.test(nome)) {
       mt.emissive.copy(mt.color);
+      /* com textura (letreiro/logo), a emissao segue a imagem em vez de acender o recorte inteiro de uma cor */
+      if (mt.map) mt.emissiveMap = mt.map;
       luzes.acesa.add(mt);
     } else if (/^tela/.test(nome)) {
       mt.emissive.set('#ffffff');
@@ -483,7 +488,7 @@ async function montar(renderer, container, cfg, grade, total, onProgresso, onHov
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
   controls.minDistance = 6;
-  controls.maxDistance = 340;
+  controls.maxDistance = cfg.distanciaMax || 340; // lote comprido (Jardim Botanico: 366 m) pede mais
   controls.maxPolarAngle = Math.PI / 2 - 0.06;
   controls.screenSpacePanning = false;
 
@@ -517,9 +522,48 @@ async function montar(renderer, container, cfg, grade, total, onProgresso, onHov
   const ancoraSel = new THREE.Vector3(); // topo do contorno: onde a badge aparece
   let vendoDeDentro = false;
 
+  /* cfg.contornos (opcional): fachada de cada unidade em planta, por torre e final ({ pe_direito, torres: { t: { f:
+     [[x, z], ...] } } }). Com ela o contorno segue a parede (recuos, blocos salientes, testa) do piso ao teto do
+     andar, em vez do retangulo no plano da varanda. Gerado pelo script do modelo (Ipiranga: ipiranga-contornos.json). */
+  let contornos = null;
+  if (cfg.contornos) {
+    fetch(cfg.contornos).then((r) => (r.ok ? r.json() : null)).then((j) => { contornos = j; })
+      .catch((e) => console.warn('[maquete] contornos:', e));
+  }
+
+  function contornoDaFachada(idx) {
+    if (!contornos) return null;
+    const f = (idx % grade.finais) + 1;
+    const resto = Math.floor(idx / grade.finais);
+    const andar = resto % grade.andares;
+    const t = grade.torres[Math.floor(resto / grade.andares)];
+    const planta = contornos.torres[String(t)] && contornos.torres[String(t)][String(f)];
+    if (!planta || planta.length < 2) return null;
+    const pd = contornos.pe_direito;
+    const y0 = andar * pd + (andar ? 0.02 : 0.1);
+    const y1 = (andar + 1) * pd - 0.02;
+    const base = planta.map(([x, z]) => new THREE.Vector3(x, y0, z));
+    const topo = planta.map(([x, z]) => new THREE.Vector3(x, y1, z)).reverse();
+    const pts = base.concat(topo, [base[0]]);
+    /* badge: no topo, sobre o meio do trecho de fachada */
+    const meio = planta[Math.floor((planta.length - 1) / 2)];
+    const prox = planta[Math.floor((planta.length - 1) / 2) + 1] || meio;
+    const ancora = new THREE.Vector3((meio[0] + prox[0]) / 2, y1, (meio[1] + prox[1]) / 2);
+    return { pts, ancora };
+  }
+
   function montarContorno(idx) {
     const info = unidadeInfo(idx);
     if (!info) { contorno.visible = false; return; }
+    const fach = contornoDaFachada(idx);
+    if (fach) {
+      contorno.geometry.dispose();
+      contorno.geometry = new LineGeometry().setPositions(fach.pts.flatMap((v) => v.toArray()));
+      contorno.computeLineDistances();
+      ancoraSel.copy(fach.ancora);
+      contorno.visible = !vendoDeDentro;
+      return;
+    }
     const n = info.normal;
     const t = new THREE.Vector3(0, 1, 0).cross(n).normalize(); // horizontal no plano da fachada
     const tam = info.caixa.getSize(new THREE.Vector3());
@@ -601,7 +645,7 @@ async function montar(renderer, container, cfg, grade, total, onProgresso, onHov
     const tab = MODOS[m];
     corEsm.set(tab.esmaecido[0]);
     for (let i = 0; i < total; i++) {
-      semRealce[i] = estados[i] === 'fora' ? 1 : 0;
+      semRealce[i] = estados[i] === 'fora' || estados[i] === 'inexistente' ? 1 : 0;
       const par = tab.estados[estados[i]] || tab.estados['sem-dados'];
       cor.set(par[0]);
       let forca = par[1];

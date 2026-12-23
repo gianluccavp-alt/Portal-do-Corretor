@@ -120,15 +120,30 @@
       render();
     });
 
-    fetchSheetCsv(function (text) {
-      var rows = parseCSV(text);
-      if (!rows || !rows.length) { statusEl.textContent = 'Planilha vazia ou formato inesperado.'; return; }
+    // uma leitura por aba: a "base" e as dos empreendimentos com aba propria (abaGid)
+    var porUrl = {}, urls = [], faltam, falhou = false;
+    EMPS.forEach(function (emp) {
+      var url = window.csvUnidadesUrl(emp);
+      if (!porUrl[url]) { porUrl[url] = null; urls.push(url); }
+    });
+    faltam = urls.length;
+    urls.forEach(function (url) {
+      fetchSheetCsv(url, function (text) {
+        porUrl[url] = parseCSV(text) || [];
+        if (--faltam === 0 && !falhou) montarUnidades();
+      }, function (msg) {
+        falhou = true;
+        statusEl.textContent = 'Erro: ' + msg;
+      });
+    });
+
+    function montarUnidades() {
       // rowsToUnits usa window.CURRENT_EMP para tipo/sol/torres; roda uma vez por empreendimento
       TODAS = [];
       for (var i = 0; i < EMPS.length; i++) {
         var emp = EMPS[i];
         window.CURRENT_EMP = emp;
-        var us = rowsToUnits(rows, emp.sheetName);
+        var us = rowsToUnits(porUrl[window.csvUnidadesUrl(emp)], emp.sheetName);
         for (var j = 0; j < us.length; j++) {
           us[j]._empId = emp.id;
           us[j]._empNome = emp.nome;
@@ -137,13 +152,12 @@
         }
       }
       window.CURRENT_EMP = null;
+      if (!TODAS.length) { statusEl.textContent = 'Planilha vazia ou formato inesperado.'; return; }
       statusEl.innerHTML = '<strong>' + TODAS.length + '</strong> unidades disponíveis · ' +
         EMPS.length + ' empreendimentos de Ribeirão Preto';
       montarFiltros();
       render();
-    }, function (msg) {
-      statusEl.textContent = 'Erro: ' + msg;
-    });
+    }
 
     document.getElementById('promo-salvar').addEventListener('click', salvar);
   }
@@ -181,7 +195,7 @@
     for (var t = 0; t < labels.length; t++) tipoOpts += opt(labels[t], false, 'tipo', labels[t]);
 
     var torreOpts = opt('Todas', true, 'torre', 'todos');
-    for (var n = 1; n <= 4; n++) torreOpts += opt('Torre ' + n, false, 'torre', String(n));
+    for (var n = 1; n <= 10; n++) torreOpts += opt('Torre ' + n, false, 'torre', String(n));
 
     document.getElementById('promo-filters').innerHTML =
       dd('Empreendimento', 'f-emp', empOpts, 'Todos') +

@@ -47,9 +47,35 @@
 <div class="sim-modal-overlay" id="pdf-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="pdf-modal-title">
   <div class="sim-modal">
     <button class="sim-modal-close" id="pdf-modal-close" type="button" aria-label="Fechar">&times;</button>
+    <div class="dl-step" data-step="formato">
+      <div class="sim-modal-head">
+        <h2 id="pdf-modal-title">Baixar tabela</h2>
+        <p>Escolha o formato. Sai com as unidades dos filtros selecionados.</p>
+      </div>
+      <div class="sim-modal-opts">
+        <button class="sim-opt" type="button" data-formato="pdf">
+          <span class="sim-opt-ic dl-ic-pdf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="9" y1="13" x2="15" y2="13"></line><line x1="9" y1="17" x2="13" y2="17"></line></svg></span>
+          <span class="sim-opt-txt">
+            <span class="sim-opt-tit">PDF</span>
+            <span class="sim-opt-sub">Tabela pronta para enviar ao cliente ou imprimir.</span>
+          </span>
+          <span class="sim-opt-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg></span>
+        </button>
+        <button class="sim-opt" type="button" data-formato="xlsx">
+          <span class="sim-opt-ic dl-ic-xls"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="3" y1="15" x2="21" y2="15"></line><line x1="9" y1="3" x2="9" y2="21"></line></svg></span>
+          <span class="sim-opt-txt">
+            <span class="sim-opt-tit">Excel</span>
+            <span class="sim-opt-sub">Planilha .xlsx para filtrar, ordenar e fazer contas.</span>
+          </span>
+          <span class="sim-opt-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg></span>
+        </button>
+      </div>
+    </div>
+    <div class="dl-step" data-step="valores" hidden>
     <div class="sim-modal-head">
-      <h2 id="pdf-modal-title">Baixar tabela</h2>
-      <p>O PDF sai com as unidades dos filtros selecionados.</p>
+      <button class="dl-back" id="pdf-modal-back" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>Voltar</button>
+      <h2 id="pdf-modal-titulo-valores">Baixar em PDF</h2>
+      <p>Quer a tabela com ou sem os valores?</p>
     </div>
     <div class="sim-modal-opts">
       <button class="sim-opt" type="button" data-valores="1">
@@ -68,6 +94,7 @@
         </span>
         <span class="sim-opt-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg></span>
       </button>
+    </div>
     </div>
   </div>
 </div>
@@ -174,6 +201,7 @@
     torre: fIcon('M5 2h14v20H5zM9 6h.01M15 6h.01M9 10h.01M15 10h.01M9 14h.01M15 14h.01M10 22v-4h4v4', '#5B7FA0'),
     vaga: fIcon('M5 17h14v-5l-2-5H7l-2 5zM8 15a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM16 15a2 2 0 1 0 0 4 2 2 0 0 0 0-4z', '#6B5BB5'),
     promo: fIcon('M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8zM7 5.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z', '#D8695D'),
+    status: fIcon('M22 11.1V12a10 10 0 1 1-5.9-9.1M22 4 12 14l-3-3', '#3B82B0'),
     sort: fIcon('M3 6h18M6 12h12M10 18h4', '#B0568A'),
     andar: fIcon('M12 2 2 7l10 5 10-5zM2 17l10 5 10-5M2 12l10 5 10-5', '#2F8A5B'),
     mais: fIcon('M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6', '#55606A')
@@ -331,6 +359,13 @@
       ddOpt('vaga-opt-sem', 'Sem vaga', false, "setVaga('sem',this)");
     return dropdown({ rowId: 'vaga-row', icon: F_ICONS.vaga, label: 'Vaga', valId: 'vaga-val', value: 'Todas', opts: opts + ddClear('clearVaga') });
   }
+  // filtro Status: Disponivel / Mirror (todos os empreendimentos)
+  function statusDropdownHtml() {
+    var opts = ddOpt('status-opt-todos', 'Todas', true, "setStatus('todos',this)") +
+      ddOpt('status-opt-disponivel', 'Disponível', false, "setStatus('disponivel',this)") +
+      ddOpt('status-opt-mirror', 'Mirror', false, "setStatus('mirror',this)");
+    return dropdown({ rowId: 'status-row', icon: F_ICONS.status, label: 'Status', valId: 'status-val', value: 'Todas', opts: opts + ddClear('clearStatus') });
+  }
   // filtro Promocional (apenas produtos de Ribeirao Preto)
   function promoDropdownHtml() {
     if (!showPromoFilter()) return '';
@@ -482,7 +517,7 @@
       '<div class="fbar lg">' +
         '<div class="fbar-chips">' +
           tipoDropdownHtml() + torreDropdownHtml() + andarDropdownHtml() + solDropdownHtml() + premioDropdownHtml() +
-          vagaDropdownHtml() + promoDropdownHtml() + sortDropdownHtml() + maisFiltrosHtml() +
+          statusDropdownHtml() + vagaDropdownHtml() + promoDropdownHtml() + sortDropdownHtml() + maisFiltrosHtml() +
         '</div>' +
         '<div class="fcount"><strong id="count-label">0</strong> unidades</div>' +
       '</div>' +
@@ -490,8 +525,8 @@
         (SIM_PDF ? '<button type="button" class="gbtn lg" onclick="window.abrirModalSimulador()">' + IC.chart + 'Simular fluxo</button>' : '') +
         (emp.book ? '<a class="gbtn lg act-book" href="' + esc(emp.book) + '" download title="Baixar o book de mesa deste empreendimento">' + IC.download + 'Book</a>' : '') +
         '<span class="acts-sp"></span>' +
-        (SIM_PDF ? '<span class="tipw"><button type="button" class="gbtn lg icon" id="view-btn-pdf" aria-label="Baixar tabela em PDF" onclick="abrirModalPdf()">' + IC.download + '</button>' +
-              '<span class="tip nw" role="tooltip">Baixar tabela (PDF)</span></span>' : '') +
+        (SIM_PDF ? '<span class="tipw"><button type="button" class="gbtn lg icon" id="view-btn-pdf" aria-label="Baixar tabela em PDF ou Excel" onclick="abrirModalPdf()">' + IC.download + '</button>' +
+              '<span class="tip nw" role="tooltip">Baixar tabela (PDF ou Excel)</span></span>' : '') +
         '<div class="vt lg" role="group" aria-label="Modo de visualização">' +
           '<button type="button" class="view-btn on" id="view-btn-list" aria-label="Ver em lista" aria-pressed="true" onclick="setView(\'list\',this)">' + IC.list + '</button>' +
           '<button type="button" class="view-btn" id="view-btn-cards" aria-label="Ver em cards" aria-pressed="false" onclick="setView(\'cards\',this)">' + IC.grid + '</button>' +
@@ -719,7 +754,8 @@
   function plantaDoTipo(tipo) {
     var list = emp.plantas || [];
     for (var i = 0; i < list.length; i++) if (list[i].tipo === tipo) return { p: list[i], i: i };
-    return null;
+    // terreo sem quintal tem a mesma planta do andar tipo
+    return /^terreo-/.test(tipo) && emp.tipoRule === 'conquista-macauba' ? plantaDoTipo(tipo.replace('terreo-', 'tipo-')) : null;
   }
   function simUrl(base, u) {
     var id = (u.identificador || '').trim().toUpperCase();
@@ -727,10 +763,37 @@
   }
   var lastFocus = null;
 
+  /* Premio do popup: comeca no filtro da lista, mas o seletor dentro do popup
+     troca so a unidade aberta (nao refaz a lista atras). */
+  var modalU = null, modalPremio = 'com';
+  function temPremioUnidade(u) { return (u.folgaVoltaCx || 0) > 0 && !isPromo(u); }
+  function premioSegHtml() {
+    var b = function (v, t) {
+      return '<button type="button" data-premio="' + v + '" aria-pressed="' + (modalPremio === v) + '">' + t + '</button>';
+    };
+    return '<div class="psel" role="group" aria-label="Prêmio">' + b('com', 'Com prêmio') + b('sem', 'Sem prêmio') + '</div>';
+  }
+
   window.abrirUnidadeModal = function (idx) {
     var u = (window.CURRENT_UNITS_LIST || [])[idx];
     if (!u) return;
+    modalU = u;
+    modalPremio = activePremio;
+    renderUnidadeModal();
+    lastFocus = document.activeElement;
+    UMO.classList.add('open');
+    UMO_CARD.scrollTop = 0;
+    syncSheetLock();
+    var fc = UMO_CARD.querySelector('.umo-close:not(.m-only)') || UMO_CARD.querySelector('.umo-close');
+    if (fc && !mqTouch.matches) fc.focus({ preventScroll: true });
+  };
+
+  function renderUnidadeModal() {
+    var u = modalU;
+    var globalPremio = activePremio;
+    activePremio = modalPremio;            // valores do popup seguem o seletor do popup
     var d = unitDisplayData(u);
+    activePremio = globalPremio;
     var pl = plantaDoTipo(u.tipo);
     var desc = descontoTxt(d);
     var closeBtn = function (cls) { return '<button type="button" class="umo-close ' + cls + '" data-close aria-label="Fechar">' + IC.close + '</button>'; };
@@ -744,6 +807,8 @@
             '<span class="pchip tipo">' + esc(u.tipoLabel) + '</span></span>' +
         '</div>' + closeBtn(pl ? 'm-only' : '') +
       '</div>' +
+      // sem a coluna de composicao (Campinas), o seletor de Premio fica logo acima do card
+      (!RP && temPremioUnidade(u) ? '<div class="psel-row"><span class="comp-t">Prêmio</span>' + premioSegHtml() + '</div>' : '') +
       '<div class="acard"><div class="acard-k">Associativo / Investidor</div><div class="acard-v">' + fmt(d.vAssoc) + '</div>' +
         (desc ? '<div class="acard-d">' + desc + '</div>' : '') + '</div>' +
       '<div class="tline"><span>Tabela direta</span><strong>' + fmt(d.vTabela) + '</strong></div>' +
@@ -757,7 +822,8 @@
     var colComp = '';
     if (RP) {
       colComp = '<div class="umo-col c-comp">' +
-        '<div class="comp-wrap"><div class="comp-t">Composição do valor</div><dl class="comp">' +
+        '<div class="comp-wrap"><div class="comp-h"><div class="comp-t">Composição do valor</div>' +
+          (temPremioUnidade(u) ? premioSegHtml() : '') + '</div><dl class="comp">' +
           UNIT_FIELDS.map(function (f) {
             var v = u[f[1]] || 0;
             return '<div><dt>' + f[0] + '</dt><dd' + (v ? '' : ' class="zero"') + '>' + fmt(v) + '</dd></div>';
@@ -765,7 +831,7 @@
         '</dl></div>' +
         '<div class="sim-wrap" style="display:flex;flex-direction:column;gap:8px"><div class="comp-t">Simular fluxo desta unidade</div><div class="simgrid">' +
           '<a class="simbtn lg" href="' + simUrl('simulador-associativo.html', u) + '" target="_blank" rel="noopener"><span class="simbtn-ic">' + IC.house + '</span><span class="simbtn-t">Associativo</span></a>' +
-          '<a class="simbtn lg" href="' + simUrl('simulador-tabela-direta.html', u) + '" target="_blank" rel="noopener"><span class="simbtn-ic">' + IC.chart + '</span><span class="simbtn-t">Tabela Direta</span></a>' +
+          (emp.semTabelaDireta ? '' : '<a class="simbtn lg" href="' + simUrl('simulador-tabela-direta.html', u) + '" target="_blank" rel="noopener"><span class="simbtn-ic">' + IC.chart + '</span><span class="simbtn-t">Tabela Direta</span></a>') +
         '</div></div>' +
       '</div>';
     }
@@ -783,13 +849,7 @@
     var ncols = 1 + (colComp ? 1 : 0) + (colPlanta ? 1 : 0);
     UMO_CARD.className = 'umo-card lg' + (ncols === 3 ? '' : ' c' + ncols);
     UMO_CARD.innerHTML = '<span class="umo-grab" aria-hidden="true"></span>' + colData + colComp + colPlanta;
-    lastFocus = document.activeElement;
-    UMO.classList.add('open');
-    UMO_CARD.scrollTop = 0;
-    syncSheetLock();
-    var fc = UMO_CARD.querySelector('.umo-close:not(.m-only)') || UMO_CARD.querySelector('.umo-close');
-    if (fc && !mqTouch.matches) fc.focus({ preventScroll: true });
-  };
+  }
   function fecharModalUnidade() {
     if (!UMO.classList.contains('open')) return;
     UMO.classList.remove('open');
@@ -797,7 +857,18 @@
     if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
   }
   document.getElementById('unit-modal-scrim').addEventListener('click', fecharModalUnidade);
-  UMO_CARD.addEventListener('click', function (e) { if (e.target.closest('[data-close]')) fecharModalUnidade(); });
+  UMO_CARD.addEventListener('click', function (e) {
+    if (e.target.closest('[data-close]')) { fecharModalUnidade(); return; }
+    var pb = e.target.closest('[data-premio]');
+    if (pb && modalU && pb.getAttribute('data-premio') !== modalPremio) {
+      var st = UMO_CARD.scrollTop;
+      modalPremio = pb.getAttribute('data-premio');
+      renderUnidadeModal();
+      UMO_CARD.scrollTop = st;
+      var nb = UMO_CARD.querySelector('[data-premio="' + modalPremio + '"]');
+      if (nb) nb.focus({ preventScroll: true });
+    }
+  });
 
   /* =====================================================================
      TELA CHEIA (lightbox) com navegacao entre as imagens do mesmo grupo
@@ -961,6 +1032,8 @@
      POPUPS "Simular fluxo" e "Baixar tabela"
      ===================================================================== */
   var simOverlay = document.getElementById('sim-modal-overlay');
+  /* empreendimento so no associativo: o seletor nao tem o que perguntar */
+  if (emp && emp.semTabelaDireta) simOverlay.querySelector('.sim-opt[href="simulador-tabela-direta.html"]').remove();
   window.abrirModalSimulador = function () {
     simOverlay.classList.add('open');
     document.body.style.overflow = 'hidden';
@@ -973,10 +1046,23 @@
   simOverlay.addEventListener('click', function (e) { if (e.target === simOverlay) fecharModalSimulador(); });
 
   var pdfOverlay = document.getElementById('pdf-modal-overlay');
+  var dlFormato = 'pdf';
+  function dlPasso(passo) {
+    pdfOverlay.querySelectorAll('.dl-step').forEach(function (el) { el.hidden = el.getAttribute('data-step') !== passo; });
+  }
   window.abrirModalPdf = function () {
+    dlPasso('formato');
     pdfOverlay.classList.add('open');
     document.body.style.overflow = 'hidden';
   };
+  pdfOverlay.querySelectorAll('[data-formato]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      dlFormato = btn.getAttribute('data-formato');
+      document.getElementById('pdf-modal-titulo-valores').textContent = dlFormato === 'xlsx' ? 'Baixar em Excel' : 'Baixar em PDF';
+      dlPasso('valores');
+    });
+  });
+  document.getElementById('pdf-modal-back').addEventListener('click', function () { dlPasso('formato'); });
   function fecharModalPdf() {
     pdfOverlay.classList.remove('open');
     document.body.style.overflow = '';
@@ -986,7 +1072,9 @@
   pdfOverlay.querySelectorAll('[data-valores]').forEach(function (btn) {
     btn.addEventListener('click', function () {
       fecharModalPdf();
-      exportarUnidadesPdf(btn.getAttribute('data-valores') === '1');
+      var comValores = btn.getAttribute('data-valores') === '1';
+      if (dlFormato === 'xlsx') exportarUnidadesExcel(comValores);
+      else exportarUnidadesPdf(comValores);
     });
   });
 

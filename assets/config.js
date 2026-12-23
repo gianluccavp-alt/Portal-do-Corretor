@@ -12,6 +12,12 @@
 window.SHEET_CSV_URL =
   'https://docs.google.com/spreadsheets/d/1hXgz1AbzYeaP2xLbM5Vj9wcM-0CWd98FG4PY5ZusJac/export?format=csv&gid=0';
 
+/* Empreendimentos com aba propria (abaGid) leem as unidades dela, que vem direto do Salesforce
+   (docs/apps-script-unidades-salesforce.gs). Sem abaGid, continua a aba "base" (gid=0). */
+window.csvUnidadesUrl = function (emp) {
+  return emp && emp.abaGid ? window.SHEET_CSV_URL.replace(/gid=\d+/, 'gid=' + emp.abaGid) : window.SHEET_CSV_URL;
+};
+
 /* Nome EXATO (ou aproximado) da coluna que identifica o empreendimento */
 window.EMP_COLUMN = 'Nome do Empreendimento';
 
@@ -68,6 +74,53 @@ window.CITIES = [
           { num: '18', lbl: 'Andares<br>por torre' }
         ],
         torres: 2,
+        /* sol da manha na face +y das torres (finais 3 a 6), pela bussola da implantacao */
+        solNascente: { default: [3, 4, 5, 6] },
+        /* maquete 3D (maquete.html), gerada por assets/3d/alta-vista-mangara/scripts (Y para cima, metros, origem no
+           centro do terreno). Etapa 2: lazer mobiliado e sem teto, portaria com marquise e o menu de ambientes; etapa 3: salas do terreo das torres. */
+        maquete: {
+          // true = botao "Maquete 3D" na pagina do empreendimento (false = so por link direto: maquete.html?e=alta-vista-mangara)
+          botaoVisivel: true,
+          simId: 'alta-vista',
+          modelo: 'assets/3d/alta-vista-mangara/alta-vista.glb?v=7',
+          contornos: 'assets/3d/alta-vista-mangara/alta-vista-contornos.json?v=1',
+          /* FAQ: terreo ao 18o nas duas torres; no terreo o lugar dos finais 1 e 8 e o hall e o lazer */
+          grade: { torres: [1, 2], andares: 19, finais: 8,
+                   semUnidade: [{ andares: [0], finais: [1, 8] }] },
+          /* norte da bussola da implantacao (~39 graus a oeste do "para cima" da planta) e varanda de 1,00 m */
+          norte: [-0.63, -0.78],
+          ateFachada: 1.05,
+          /* torres com o eixo maior em x: T1 (29.1, 0, -13.0) e T2 (-29.2, 0, -12.1). Av. Graca Aranha ao sul
+             (z positivo), Rua 2 a leste, portaria em (66, 2, 21) */
+          cameras: {
+            geral:     { pos: [95, 115, 150],  alvo: [0, 10, -2] },
+            'torre-1': { pos: [62, 42, 70],    alvo: [29.1, 26, -13.0] },
+            'torre-2': { pos: [-62, 42, 70],   alvo: [-29.2, 26, -12.1] },
+            frente:    { pos: [10, 34, 128],   alvo: [0, 24, -10] },
+            fundos:    { pos: [-6, 46, -125],  alvo: [0, 22, -10] },
+            lazer:     { pos: [28, 36, 72],    alvo: [32, 0, 17] },
+            portaria:  { pos: [80, 9, 9],      alvo: [66.4, 2.5, 20.6] }
+          },
+          /* menu do botao Lazer: um angulo por ambiente (mesmas coordenadas das cameras) */
+          ambientes: [
+            { id: 'piscina',       nome: 'Piscina',             pos: [36, 15, 9],     alvo: [44, 0, 23.3] },
+            { id: 'salao',         nome: 'Salão de festas',     pos: [29.1, 15, 12.5], alvo: [29.1, 0, 21] },
+            { id: 'academia',      nome: 'Academia',            pos: [23, 12, 13],    alvo: [23.5, 0, 21] },
+            { id: 'wine',          nome: 'Wine lounge',         pos: [37, 10, 36],    alvo: [31, 0, 26.5] },
+            { id: 'churrasqueira', nome: 'Churrasqueira',       pos: [3, 13, 6.5],    alvo: [3, 0, 16.1] },
+            { id: 'piquenique',    nome: 'Piquenique',          pos: [-4, 9, 9],      alvo: [-1.5, 0, 16] },
+            { id: 'quadra',        nome: 'Quadra de areia',     pos: [11.8, 11, 11],  alvo: [11.8, 0, 19.6] },
+            { id: 'playground',    nome: 'Playground',          pos: [15, 12, 12.5],  alvo: [18.6, 0, 21.7] },
+            { id: 'petplace',      nome: 'Pet place',           pos: [58, 8, 31],     alvo: [63.7, 0, 37.7] },
+            { id: 'bikeshare',     nome: 'Bike sharing',        pos: [-33, 7, -5],    alvo: [-39.1, 1, 0.3] },
+            { id: 'garagem',       nome: 'Deck da garagem',     pos: [10, 17, -15],   alvo: [-6, 3, -31] },
+            /* terreo das torres, vistos pelo vidro da fachada sul */
+            { id: 'brinquedoteca', nome: 'Brinquedoteca',       pos: [22.6, 1.8, -3.5],  alvo: [21.4, 0.9, -9.9] },
+            { id: 'minimarket',    nome: 'Mini market',         pos: [25.4, 1.8, -3.6],  alvo: [27.6, 0.9, -9.6] },
+            { id: 'coworking',     nome: 'Coworking',           pos: [-35.6, 1.8, -2.6], alvo: [-36.8, 0.9, -9.0] },
+            { id: 'pilates',       nome: 'Espaço pilates',      pos: [-31.5, 1.8, -2.5], alvo: [-30.9, 0.9, -8.9] }
+          ]
+        },
         implantacao: { img: 'assets/img/alta-vista/plantas/implantacao.jpg', legenda: [] },
         plantas: [
           { tipo: '2q-meio', img: 'assets/img/alta-vista/plantas/planta-2q-meio.png', title: 'Planta-tipo Meio · 2 dormitórios', sub: 'Mangará Nativa · 48 m² · Finais 01, 04, 05 e 08' },
@@ -158,6 +211,32 @@ window.CITIES = [
         heroBlur: true, theme: 'casa-prado',
         tipoRule: 'casa-prado',
         solNascente: { default: [1, 2, 6] },
+        /* maquete 3D (maquete.html), gerada por assets/3d/casa-prado/scripts (Y para cima, metros, origem no centro
+           da torre). Etapa 1 (liberada em 2026-11-14): torre (plantas de contrato), implantacao, edificio-garagem e lazer em volumes. */
+        maquete: {
+          // true = botao "Maquete 3D" na pagina do empreendimento (false = so por link direto: maquete.html?e=casa-prado-residencial-riva)
+          botaoVisivel: true,
+          simId: 'casa-prado',
+          modelo: 'assets/3d/casa-prado/casa-prado.glb?v=5',
+          /* fachada de cada unidade em planta (gerada com o modelo): o contorno da selecionada segue a parede */
+          contornos: 'assets/3d/casa-prado/casa-prado-contornos.json?v=1',
+          /* FAQ: terreo + 17; terreo so com os gardens 02 e 06 (o resto e hall e lazer); 17o com as coberturas
+             02, 03, 05 e 06 (no lugar do 01 e do 04 ficam os terracos delas) */
+          grade: { torres: [1], andares: 18, finais: 6,
+                   semUnidade: [{ andares: [0], finais: [1, 3, 4, 5] }, { andares: [17], finais: [1, 4] }] },
+          /* norte da rosa dos ventos do book (~9 graus a leste do "para cima" da implantacao) */
+          norte: [0.156, -0.988],
+          /* torre com o eixo maior em x, frente (finais 06 01 02) para o sul (z positivo); avenida a oeste (x ~ -32),
+             edificio-garagem a leste (x 22..85), piscina em (12, 0, -19) e guarita em (-27, 0, 13) */
+          cameras: {
+            geral:     { pos: [-75, 105, 135], alvo: [18, 6, 0] },
+            'torre-1': { pos: [-58, 48, 78],   alvo: [0, 24, 0] },
+            frente:    { pos: [8, 32, 100],    alvo: [0, 22, 0] },
+            fundos:    { pos: [12, 40, -100],  alvo: [0, 22, 0] },
+            lazer:     { pos: [-20, 30, -48],  alvo: [-2, 0, -18] },
+            portaria:  { pos: [-44, 11, 2],    alvo: [-26, 2, 16] }
+          }
+        },
         tipos: [
           { key: 'garden-ponta', label: '3Q C/S Garden - Ponta' },
           { key: 'tipo-meio',    label: '2Q C/S Tipo - Meio' },
@@ -215,7 +294,7 @@ window.CITIES = [
         titleHtml: 'Seleto <em>Amoreiras</em>',
         sub: 'Na região das Amoreiras, em Campinas, mais um sucesso de Vendas Prix e Direcional. Apartamentos de 2 dormitórios com varanda, grill, lazer completo e vaga de garagem. Um condomínio moderno, seguro e cheio de diversão para toda a família, em uma região que está em constante crescimento.',
         heroImg: 'assets/img/seleto-amoreiras/galeria/08-portaria.jpg', badges: [], pills: [], torres: 3,
-        hideVagas: true, heroBlur: true, theme: 'seleto',
+        hideVagas: true, heroBlur: true, theme: 'seleto', vendido: true,
         tipoRule: 'seleto',
         solNascente: { default: [2, 4, 6, 8], 3: [1, 3, 5, 7] },
         tipos: [
@@ -276,6 +355,8 @@ window.CITIES = [
       {
         id: 'village-park',
         sheetName: 'Village Park',
+        // unidades Mirror escondidas do site ate serem ajustadas; para liberar, tire o codigo da lista.
+        unidadesOcultas: ['BL03-0206', 'BL02-0801', 'BL02-0702', 'BL02-0908'],
         nome: 'Village Park',
         cidade: 'Ribeirão Preto, SP',
         eyebrow: 'Village Park · Ribeirão Preto, SP',
@@ -289,6 +370,52 @@ window.CITIES = [
         hideVagas: true,
         tipoRule: 'village-park',
         solNascente: { 1: [2, 7, 8], 2: [3, 4, 5, 6], 3: [2, 7, 8] },
+        /* maquete 3D (maquete.html), gerada por assets/3d/village-park/scripts (Y para cima, metros, origem no
+           centro do terreno). Etapa 2: lazer mobiliado e sem teto, com o menu de ambientes. */
+        maquete: {
+          botaoVisivel: true,
+          simId: 'park',
+          modelo: 'assets/3d/village-park/park.glb?v=14',
+          contornos: 'assets/3d/village-park/park-contornos.json?v=1',
+          /* FAQ: T1 e T2 terreo ao 19o, T3 terreo ao 18o; no terreo o lugar do final 1 e o hall */
+          grade: { torres: [1, 2, 3], andares: 20, finais: 8,
+                   semUnidade: [{ andares: [0], finais: [1] }, { torres: [3], andarMin: 19 }] },
+          /* norte da bussola da implantacao (~20 graus a oeste do "para cima" da planta) e varanda de 1,33 m */
+          norte: [-0.34, -0.94],
+          ateFachada: 1.35,
+          /* torres: T1 (42.4, -26.7) e T2 (-42.4, -26.7) com o eixo maior em z; T3 (0.6, 11.9) com o eixo em x.
+             Avenida em z = -94 (frente), portaria em (-5, -78) */
+          cameras: {
+            geral:     { pos: [118, 128, -196], alvo: [0, 8, -14] },
+            'torre-1': { pos: [122, 46, -48],   alvo: [42.4, 28, -26.7] },
+            'torre-2': { pos: [-122, 46, -48],  alvo: [-42.4, 28, -26.7] },
+            'torre-3': { pos: [22, 44, 92],     alvo: [0.6, 26, 11.9] },
+            frente:    { pos: [0, 32, -176],    alvo: [0, 28, -16] },
+            fundos:    { pos: [-10, 42, 158],   alvo: [0, 25, 0] },
+            lazer:     { pos: [26, 42, -78],    alvo: [-3, 0, -32] },
+            portaria:  { pos: [16, 9, -108],    alvo: [-5, 3, -76] }
+          },
+          /* menu do botao Lazer: um angulo por ambiente (mesmas coordenadas das cameras) */
+          ambientes: [
+            { id: 'piscina',       nome: 'Piscina',           pos: [8, 9, -32],     alvo: [-1, 0, -43] },
+            { id: 'quadra',        nome: 'Quadra',            pos: [-5, 16, -42],   alvo: [-5, 0, -27] },
+            { id: 'beach',         nome: 'Beach tennis',      pos: [32, 13, -24],   alvo: [16.5, 0, -24] },
+            { id: 'playground',    nome: 'Playground',        pos: [-11, 11, -24],  alvo: [-21, 0, -33] },
+            { id: 'salao',         nome: 'Salão de festas',   pos: [-14, 13, -22],  alvo: [-14, 0, -11.5] },
+            { id: 'brinquedoteca', nome: 'Brinquedoteca',     pos: [-5.4, 11, -20], alvo: [-5.4, 0, -11.5] },
+            { id: 'academia',      nome: 'Academia',          pos: [1, 12, -21],    alvo: [1, 0, -11.5] },
+            { id: 'pub',           nome: 'Pub de jogos',      pos: [7.3, 15, -15.5],  alvo: [7.3, 0, -12.6] },
+            { id: 'minimarket',    nome: 'Minimarket',        pos: [11.6, 15, -15.5], alvo: [11.6, 0, -12.6] },
+            { id: 'beauty',        nome: 'Beauty',            pos: [7.3, 14, -5.5],   alvo: [7.3, 0, -9.8] },
+            { id: 'cowork',        nome: 'Coworking',         pos: [11.6, 14, -5.5],  alvo: [11.6, 0, -9.8] },
+            { id: 'churrasqueira', nome: 'Churrasqueira T1',  pos: [30, 12, -30],   alvo: [22.6, 0, -40] },
+            { id: 'churrasqueira-2', nome: 'Churrasqueira T2', pos: [-24, 12, 15],  alvo: [-34.3, 0, 5.4] },
+            { id: 'club',          nome: 'Village Club',      pos: [38, 17, -2],    alvo: [38, 0, 11] },
+            { id: 'crossfit',      nome: 'Crossfit',          pos: [15, 13, -3],    alvo: [20.5, 0, -13] },
+            { id: 'petplace',      nome: 'Pet place',         pos: [-40, 12, -4],   alvo: [-49.5, 0, 5.5] },
+            { id: 'bikeshare',     nome: 'Bike share',        pos: [-12, 10, -53],   alvo: [-18.5, 0, -48.5] }
+          ]
+        },
         tipos: [
           { key: 'tipo-ponta',         label: '3Q C/S Tipo - Ponta' },
           { key: 'tipo-ponta-pcd',     label: '2Q C/S Tipo - Ponta PCD' },
@@ -364,6 +491,7 @@ window.CITIES = [
           botaoVisivel: true,
           simId: 'gaia',
           modelo: 'assets/3d/village-gaia/gaia.glb',
+          contornos: 'assets/3d/village-gaia/gaia-contornos.json?v=1',
           grade: { torres: [1, 2, 3], andares: 20, finais: 8 },
           /* torres do modelo real: centros em x = 31.9 (T1), -26.2 (T2), -84.5 (T3), z = -19.7;
              varandas (unidades) nas faces +x (finais 1, 2, 7, 8) e -x (finais 3 a 6) */
@@ -454,6 +582,9 @@ window.CITIES = [
       {
         id: 'reserva-direcional-jardim-botanico',
         sheetName: 'Reserva Direcional Jardim Botânico',
+        // unidades escondidas do site (ex.: valor em revisao no Salesforce).
+        // Coloque o codigo da unidade (ex.: 'BL02-0107') para esconder; lista vazia = mostra todas.
+        unidadesOcultas: [],
         nome: 'Reserva Direcional Jardim Botânico',
         cidade: 'Ribeirão Preto, SP',
         eyebrow: 'Reserva Direcional Jardim Botânico · Ribeirão Preto, SP',
@@ -462,11 +593,41 @@ window.CITIES = [
         sub: 'O seu Direcional no coração da Zona Sul, com o Reserva Jardim Botânico você tem o privilégio de morar em um dos bairros mais bem localizados de Ribeirão Preto. Um condomínio único, idealizado para pessoas que valorizam a exclusividade. Mais do que a localização diferenciada, destaque a segurança de viver em um condomínio fechado e a comodidade de estar próximo a tudo o que mais importa é a possibilidade de descobrir coisas novas, que aumentam a qualidade de vida no dia a dia.',
         heroImg: 'assets/img/jardim-botanico/galeria/01-fachada.jpg',
         heroBlur: true, theme: 'jardim-botanico',
-        entrega: '2026-12-31',
+        entrega: '2027-03-31',
         badges: [], pills: [], torres: 3,
         hideVagas: true,
         tipoRule: 'jardim-botanico',
         solNascente: { default: [3, 4, 5, 6] },
+        /* maquete 3D (maquete.html), gerada por assets/3d/jardim-botanico/scripts (Y para cima, metros, origem perto do
+           centro do lote). Etapa 1 (liberada em 2026-11-14): tres torres (implantacao + plantas tipo), chao lido na implantacao, vagas,
+           edificio-garagem (terreo + cobertura) e lazer em volumes. */
+        maquete: {
+          // true = botao "Maquete 3D" na pagina do empreendimento (false = so por link direto: maquete.html?e=reserva-direcional-jardim-botanico)
+          botaoVisivel: true,
+          simId: 'botanico',
+          modelo: 'assets/3d/jardim-botanico/jardim-botanico.glb?v=2',
+          /* fachada de cada unidade em planta (gerada com o modelo): o contorno da selecionada segue a parede */
+          contornos: 'assets/3d/jardim-botanico/jardim-botanico-contornos.json?v=1',
+          /* ficha tecnica: torres 1 e 2 terreo + 15, torre 3 terreo + 16; 8 por andar; terreo sem o final 01 (hall) */
+          grade: { torres: [1, 2, 3], andares: 17, finais: 8,
+                   semUnidade: [{ andares: [0], finais: [1] }, { torres: [1, 2], andares: [16] }] },
+          /* norte da rosa dos ventos da implantacao (~43 graus a direita do "para cima" da planta) */
+          norte: [0.682, -0.731],
+          distanciaMax: 420,
+          /* lote comprido em x (366 m): garagem a oeste (x ~ -160), avenida e entrada a leste (guarita em (165, 0, -1.8)).
+             Torres com o eixo maior em x: T1 (121.5, 0, -2.7), T2 (49.1, 0, -3.6), T3 (-47.3, 0, -4.3); piscina em
+             (-2.6, 0, -12.2). x = (px - 7000) / 36,5 e z = (py - 1000) / 36,5 na implantacao */
+          cameras: {
+            geral:     { pos: [30, 128, 198],  alvo: [0, 6, -4] },
+            'torre-1': { pos: [150, 42, 70],   alvo: [121.5, 20, -2.7] },
+            'torre-2': { pos: [78, 42, 70],    alvo: [49.1, 20, -3.6] },
+            'torre-3': { pos: [-18, 44, 70],   alvo: [-47.3, 21, -4.3] },
+            frente:    { pos: [235, 34, 30],   alvo: [140, 14, -4] },
+            fundos:    { pos: [-235, 60, 70],  alvo: [-140, 4, -4] },
+            lazer:     { pos: [10, 34, 30],    alvo: [-2, 0, -12] },
+            portaria:  { pos: [190, 7, 14],    alvo: [163, 3, 3] }
+          }
+        },
         tipos: [
           { key: 'tipo-ponta',         label: '2Q C/S Tipo - Ponta' },
           { key: 'garden-ponta',       label: '2Q C/S Garden - Ponta' },
@@ -525,6 +686,56 @@ window.CITIES = [
         torresVisiveis: [1, 3], // vendendo apenas Torres 1 e 3 no momento; Torres 2 e 4 ocultas
         hideVagas: true, hideSol: true,
         tipoRule: 'ipiranga',
+        /* sol da manha na face de cima da implantacao (finais 04 a 09), pela bussola (norte ~50 graus a oeste) */
+        solNascente: { default: [4, 5, 6, 7, 8, 9] },
+        /* maquete 3D (maquete.html), gerada por assets/3d/conquista-ipiranga/scripts (Y para cima, metros, origem perto
+           do centro do terreno). Etapa 1 (aprovada e liberada em 2026-11-14): 4 torres, implantacao e grade. Etapa 2: lazer mobiliado
+           (gourmet sem teto), salas do terreo das torres, iluminacao do condominio a noite, guarita com a placa do logo oficial e o menu de ambientes.
+           Sem varanda: a cor de cada unidade vai nas janelas dela. Torres 2 e 4 aparecem "fora de venda" (torresVisiveis). */
+        maquete: {
+          // true = botao "Maquete 3D" na pagina do empreendimento (false = so por link direto: maquete.html?e=direcional-conquista-clube-ipiranga)
+          botaoVisivel: true,
+          simId: 'ipiranga',
+          modelo: 'assets/3d/conquista-ipiranga/ipiranga.glb?v=6',
+          /* fachada de cada unidade em planta (gerada com o modelo): o contorno da selecionada segue a parede */
+          contornos: 'assets/3d/conquista-ipiranga/ipiranga-contornos.json?v=1',
+          /* FAQ: terreo + 6, 12 por andar; no terreo o lugar do final 12 e o espaco comum (happy hour, coworking,
+             brinquedoteca, mini market) */
+          grade: { torres: [1, 2, 3, 4], andares: 7, finais: 12,
+                   semUnidade: [{ andares: [0], finais: [12] }] },
+          /* norte da rosa dos ventos da implantacao (~50 graus a oeste do "para cima" da planta); janelas na fachada */
+          norte: [-0.766, -0.643],
+          ateFachada: 0.35,
+          /* torres com o eixo maior em x: T1 (42.3, 0, -7.0), T2 (42.3, 0, -25.5), T3 (-39.0, 0, -3.6) e
+             T4 (-48.0, 0, -20.6), as duas ultimas giradas 11,3 graus. Rua Itajuba a leste (x ~ 80), guarita em (68.4, 0, 7.1),
+             piscina em (19, 0, 28.5) */
+          cameras: {
+            geral:     { pos: [60, 120, 150],  alvo: [-4, 4, 2] },
+            'torre-1': { pos: [62, 30, 48],    alvo: [42.3, 9, -7.0] },
+            'torre-2': { pos: [64, 32, -72],   alvo: [42.3, 9, -25.5] },
+            'torre-3': { pos: [-22, 30, 46],   alvo: [-39.0, 9, -3.6] },
+            'torre-4': { pos: [-66, 32, -66],  alvo: [-48.0, 9, -20.6] },
+            frente:    { pos: [128, 28, 4],    alvo: [20, 10, -6] },
+            fundos:    { pos: [-30, 48, -112], alvo: [0, 8, -8] },
+            lazer:     { pos: [2, 30, 58],     alvo: [16, 0, 28] },
+            portaria:  { pos: [92, 7, 17],     alvo: [68.4, 2, 7] }
+          },
+          /* x = (px - 1900) * 0,0452 e z = (py - 1000) * 0,0452 na implantacao */
+          ambientes: [
+            { id: 'piscina',    nome: 'Piscina',        pos: [5, 12, 21],      alvo: [18, 0, 30] },
+            { id: 'gourmet',    nome: 'Varanda gourmet', pos: [-23, 11, 23],   alvo: [-12.5, 0, 28.5] },
+            { id: 'playground', nome: 'Playground',     pos: [4, 12, 39],      alvo: [0.8, 0, 28.5] },
+            { id: 'fitness',    nome: 'Fitness',        pos: [17, 6, 15.5],    alvo: [16.8, 0.5, 23.5] },
+            { id: 'petplace',   nome: 'Pet place',      pos: [-13, 10, 12],    alvo: [-13, 0, 1.9] },
+            { id: 'bicicletario', nome: 'Bicicletário', pos: [-49, 12, 1],     alvo: [-57.6, 0, -10] },
+            { id: 'guarita',    nome: 'Guarita',        pos: [80, 2.6, 14],    alvo: [69.5, 1.5, 7.3] },
+            /* terreo das torres (no lugar do final 12), vistos pela vitrine do bloco da frente */
+            { id: 'happyhour',  nome: 'Espaço happy hour', pos: [35.7, 1.8, 1.4],   alvo: [33.7, 0.9, -4.8] },
+            { id: 'coworking',  nome: 'Coworking e reels', pos: [35.7, 1.8, -17.1], alvo: [33.7, 0.9, -23.3] },
+            { id: 'brinquedoteca', nome: 'Brinquedoteca',  pos: [-43.8, 1.8, 5.9],  alvo: [-47.0, 0.9, 0.2] },
+            { id: 'minimarket', nome: 'Mini market',       pos: [-52.8, 1.8, -11.0], alvo: [-56.0, 0.9, -16.7] }
+          ]
+        },
         tipos: [
           { key: 'tipo-meio',            label: '2Q Tipo - Meio' },
           { key: 'tipo-ponta',           label: '2Q Tipo - Ponta' },
@@ -555,6 +766,123 @@ window.CITIES = [
             { img: 'assets/img/ipiranga/galeria/10-pet-place.jpg',         title: 'Pet Place',         sub: 'Espaço para pets' },
             { img: 'assets/img/ipiranga/galeria/11-bicicletario.jpg',      title: 'Bicicletário',      sub: 'Mobilidade' },
             { img: 'assets/img/ipiranga/galeria/12-vista-aerea.jpg',       title: 'Vista Aérea',       sub: 'Perspectiva do empreendimento' }
+          ]
+        }, vagasImg: null
+      },
+      {
+        id: 'conquista-horizonte',
+        book: 'https://github.com/gianluccavp-alt/Portal-do-Corretor/releases/download/books-v1/conquista-horizonte.pdf',
+        sheetName: 'Conquista Horizonte',
+        abaGid: 449002, // aba "Conquista Horizonte" da planilha: unidades proprias + retomadas do BNDU
+        nome: 'Conquista Horizonte',
+        cidade: 'Ribeirão Preto, SP',
+        eyebrow: 'Conquista Horizonte · Ribeirão Preto, SP',
+        titleHtml: 'Conquista <em>Horizonte</em>',
+        sub: 'Apartamentos de 2 dormitórios prontos para morar no bairro planejado Reserva Macaúba, em Ribeirão Preto, com piscina adulto e infantil, churrasqueiras, salões de festas e quadra gramada.',
+        heroImg: 'assets/img/conquista-horizonte/galeria/01-fachada.jpg',
+        theme: 'ipiranga', // azul Conquista
+        prontoMorar: true, // selo em destaque no card da home
+        badges: ['Pronto para morar', 'Reserva Macaúba'],
+        pills: [
+          { num: '448', lbl: 'Unidades<br>totais' },
+          { num: '10', lbl: 'Blocos<br>residenciais' },
+          { num: '2', lbl: 'Dormitórios' },
+          { num: 'T+3', lbl: 'Térreo e<br>3 andares' }
+        ],
+        torres: 10,
+        hideVagas: true, hideSol: true,
+        semTabelaDireta: true, // so esta no simulador associativo: sem atalho para o de tabela direta
+        foraDasVisitas: true, // a recepcao so aceita os da lista de docs/apps-script-visitas.gs
+        tipoRule: 'conquista-macauba', blocosDe8: [3, 4], // blocos com 8 finais por andar (os demais tem 12)
+        tipos: [
+          { key: 'tipo-meio', label: '2Q Tipo - Meio' },
+          { key: 'tipo-ponta', label: '2Q Tipo - Ponta' },
+          { key: 'garden-meio', label: '2Q Garden - Meio' },
+          { key: 'garden-ponta', label: '2Q Garden - Ponta' },
+          { key: 'terreo-meio', label: '2Q Térreo - Meio' },
+          { key: 'terreo-ponta', label: '2Q Térreo - Ponta' },
+          { key: 'pcd', label: '2Q PCD' }
+        ],
+        implantacao: { img: 'assets/img/conquista-horizonte/plantas/implantacao.jpg', legenda: [] },
+        plantas: [
+          { tipo: 'tipo-meio', img: 'assets/img/conquista-horizonte/plantas/planta-tipo-meio.jpg', title: '2Q Tipo - Meio', sub: '43 m² · Finais 1, 2, 5, 6, 7, 8, 11 e 12 (blocos 3 e 4: 1, 4, 5 e 8)' },
+          { tipo: 'tipo-ponta', img: 'assets/img/conquista-horizonte/plantas/planta-tipo-ponta.jpg', title: '2Q Tipo - Ponta', sub: '43 m² · Finais 3, 4, 9 e 10 (blocos 3 e 4: 2, 3, 6 e 7)' },
+          { tipo: 'garden-meio', img: 'assets/img/conquista-horizonte/plantas/planta-garden-meio.jpg', title: '2Q Garden - Meio', sub: 'Térreo com quintal · Finais de meio' },
+          { tipo: 'garden-ponta', img: 'assets/img/conquista-horizonte/plantas/planta-garden-ponta.jpg', title: '2Q Garden - Ponta', sub: 'Térreo com quintal · Finais de ponta' },
+          { tipo: 'pcd', img: 'assets/img/conquista-horizonte/plantas/planta-pcd.jpg', title: '2Q PCD', sub: 'Unidade adaptada (PcD)' }
+        ],
+        galeria: {
+          heroImg: null, heroTitle: '', heroSub: '',
+          items: [
+            { img: 'assets/img/conquista-horizonte/galeria/01-fachada.jpg', title: 'Fachada', sub: 'Perspectiva do empreendimento' },
+            { img: 'assets/img/conquista-horizonte/galeria/02-piscina.jpg', title: 'Piscina', sub: 'Adulto e infantil' },
+            { img: 'assets/img/conquista-horizonte/galeria/03-quadra-gramada.jpg', title: 'Quadra Gramada', sub: 'Com rede para vôlei' },
+            { img: 'assets/img/conquista-horizonte/galeria/04-playground.jpg', title: 'Playground', sub: 'Lazer infantil' },
+            { img: 'assets/img/conquista-horizonte/galeria/05-salao-de-festas.jpg', title: 'Salão de Festas', sub: 'Convívio' },
+            { img: 'assets/img/conquista-horizonte/galeria/06-churrasqueira.jpg', title: 'Churrasqueira', sub: 'Convívio' },
+            { img: 'assets/img/conquista-horizonte/galeria/07-espaco-bem-estar.jpg', title: 'Espaço Bem-Estar', sub: 'Descanso' },
+            { img: 'assets/img/conquista-horizonte/galeria/08-espaco-happy-hour.jpg', title: 'Espaço Happy Hour', sub: 'Convívio' },
+            { img: 'assets/img/conquista-horizonte/galeria/09-espaco-funcional.jpg', title: 'Espaço Funcional', sub: 'Treino ao ar livre' },
+            { img: 'assets/img/conquista-horizonte/galeria/10-espaco-pet.jpg', title: 'Espaço Pet', sub: 'Espaço para pets' },
+            { img: 'assets/img/conquista-horizonte/galeria/11-bicicletario.jpg', title: 'Bicicletário', sub: 'Com bike sharing e oficina' },
+            { img: 'assets/img/conquista-horizonte/galeria/12-living.jpg', title: 'Living', sub: 'Sugestão de decoração' }
+          ]
+        }, vagasImg: null
+      },
+      {
+        id: 'conquista-macauba',
+        book: 'https://github.com/gianluccavp-alt/Portal-do-Corretor/releases/download/books-v1/conquista-macauba.pdf',
+        sheetName: 'Conquista Macaúba',
+        abaGid: 449001, // aba "Conquista Macaúba" da planilha: unidades proprias + retomadas do BNDU
+        nome: 'Conquista Macaúba',
+        cidade: 'Ribeirão Preto, SP',
+        eyebrow: 'Conquista Macaúba · Ribeirão Preto, SP',
+        titleHtml: 'Conquista <em>Macaúba</em>',
+        sub: 'Apartamentos de 2 dormitórios prontos para morar no bairro Reserva Macaúba, em Ribeirão Preto, com salão de festas, churrasqueiras, redário, espaço pet e playground.',
+        heroImg: 'assets/img/conquista-macauba/galeria/01-fachada.jpg',
+        theme: 'ipiranga', // azul Conquista
+        prontoMorar: true, // selo em destaque no card da home
+        badges: ['Pronto para morar', 'Reserva Macaúba'],
+        pills: [
+          { num: '464', lbl: 'Unidades<br>totais' },
+          { num: '10', lbl: 'Blocos<br>residenciais' },
+          { num: '2', lbl: 'Dormitórios' },
+          { num: 'T+3', lbl: 'Térreo e<br>3 andares' }
+        ],
+        torres: 10,
+        hideVagas: true, hideSol: true,
+        semTabelaDireta: true, // so esta no simulador associativo: sem atalho para o de tabela direta
+        foraDasVisitas: true, // a recepcao so aceita os da lista de docs/apps-script-visitas.gs
+        tipoRule: 'conquista-macauba', blocosDe8: [1], // blocos com 8 finais por andar (os demais tem 12)
+        tipos: [
+          { key: 'tipo-meio', label: '2Q Tipo - Meio' },
+          { key: 'tipo-ponta', label: '2Q Tipo - Ponta' },
+          { key: 'terreo-meio', label: '2Q Térreo - Meio' },
+          { key: 'terreo-ponta', label: '2Q Térreo - Ponta' },
+          { key: 'pcd', label: '2Q PCD' }
+        ],
+        implantacao: { img: 'assets/img/conquista-macauba/plantas/implantacao.jpg', legenda: [] },
+        plantas: [
+          { tipo: 'tipo-meio', img: 'assets/img/conquista-macauba/plantas/planta-tipo-meio.jpg', title: '2Q Tipo - Meio', sub: '43,45 m² · Finais 1, 2, 5, 6, 7, 8, 11 e 12 (bloco 1: 1, 4, 5 e 8)' },
+          { tipo: 'tipo-ponta', img: 'assets/img/conquista-macauba/plantas/planta-tipo-ponta.jpg', title: '2Q Tipo - Ponta', sub: '43,16 m² · Finais 3, 4, 9 e 10 (bloco 1: 2, 3, 6 e 7)' },
+          { tipo: 'pcd', img: 'assets/img/conquista-macauba/plantas/planta-pcd-2.jpg', title: '2Q PCD - Opção 2', sub: '43,45 m² · Unidade adaptada (PcD)' },
+          { tipo: 'pcd', img: 'assets/img/conquista-macauba/plantas/planta-pcd-3.jpg', title: '2Q PCD - Opção 3', sub: '43,45 m² · Unidade adaptada (PcD)' }
+        ],
+        galeria: {
+          heroImg: null, heroTitle: '', heroSub: '',
+          items: [
+            { img: 'assets/img/conquista-macauba/galeria/01-fachada.jpg', title: 'Fachada', sub: 'Perspectiva do empreendimento' },
+            { img: 'assets/img/conquista-macauba/galeria/02-guarita.jpg', title: 'Guarita', sub: 'Acesso e segurança' },
+            { img: 'assets/img/conquista-macauba/galeria/03-salao-de-festas.jpg', title: 'Salão de Festas', sub: 'Convívio' },
+            { img: 'assets/img/conquista-macauba/galeria/04-churrasqueira.jpg', title: 'Churrasqueira', sub: 'Convívio' },
+            { img: 'assets/img/conquista-macauba/galeria/05-area-de-picnic.jpg', title: 'Área de Picnic', sub: 'Convívio' },
+            { img: 'assets/img/conquista-macauba/galeria/06-playground.jpg', title: 'Playground', sub: 'Lazer infantil' },
+            { img: 'assets/img/conquista-macauba/galeria/07-espaco-de-jogos.jpg', title: 'Espaço de Jogos', sub: 'Lazer' },
+            { img: 'assets/img/conquista-macauba/galeria/08-espaco-pet.jpg', title: 'Espaço Pet', sub: 'Espaço para pets' },
+            { img: 'assets/img/conquista-macauba/galeria/09-fitness-descoberto.jpg', title: 'Fitness Descoberto', sub: 'Bem-estar' },
+            { img: 'assets/img/conquista-macauba/galeria/10-redario.jpg', title: 'Redário', sub: 'Descanso' },
+            { img: 'assets/img/conquista-macauba/galeria/11-bicicletario.jpg', title: 'Bicicletário', sub: 'Mobilidade' },
+            { img: 'assets/img/conquista-macauba/galeria/12-living.jpg', title: 'Living', sub: 'Sugestão de decoração' }
           ]
         }, vagasImg: null
       }
@@ -614,3 +942,11 @@ window.PENDENCIAS_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbz7
    Vazio = modo demonstracao (dados ficticios na memoria da aba, nada e
    gravado). Com URL preenchida, ?demo=1 na pagina forca o modo demo. */
 window.VISITAS_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzmOPIHUN6Nl5EYmH_htPcpFveqfS2UYfZ4yaAb5mV-BC2KtqBeYORc6OJvWV9zUB8/exec';
+
+/* ---------- Resultado do mes (/resultado-mes) ----------
+   URL .../exec do Web App de docs/apps-script-resultado-mes.gs (projeto
+   Apps Script da planilha RELATORIO VENDAS 2.0). A senha fica no Apps
+   Script, nunca aqui. Vazio + localhost = modo demonstracao com
+   dados-locais/resultado-mes.json. */
+window.RESULTADO_MES_APPS_SCRIPT_URL =
+  'https://script.google.com/macros/s/AKfycbwOijOp42t6zr9rp27xgGgHuZ7kZ24HueTprKT4aLuhuJr-Q2qSVI4pCU2A5LFdNy0/exec';

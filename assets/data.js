@@ -12,6 +12,7 @@ var activeAndar = 'todos'; // 'todos' | numero do andar em texto ('0' = Terreo)
 var activeVaga = 'todos';    // 'todos' | 'com' (vagas > 0) | 'sem' (vagas = 0)
 var activePremio = 'com';    // 'com' = Com Premio (padrao) | 'sem' = Sem Premio
 var activePromo = 'todos';   // 'todos' | 'promo' (so as unidades marcadas em /promocionais)
+var activeStatus = 'todos';  // 'todos' | 'disponivel' | 'mirror' (coluna "Status da unidade")
 var viewMode = 'list';       // 'list' (padrao) | 'cards'
 var NASCENTE_FINAIS = [3, 4, 5, 6];
 
@@ -194,11 +195,10 @@ function promoBadgeHtml(u, chip) {
   return '<span class="tipw" tabindex="0"><span class="' + (chip ? 'pchip promo' : 'u-promo') + '">Promocional' + INFO_SVG + '</span>' +
     '<span class="tip" role="tooltip">Unidades promocionais n&atilde;o podem ser vendidas com Pr&ecirc;mio.</span></span>';
 }
-/* Selo de status da unidade. Em Ribeirao Preto, unidades com status MIRROR na planilha
-   (coluna "Status da unidade") aparecem como "Mirror" no lugar de "Disponivel". */
+/* Selo de status da unidade. Em qualquer empreendimento, unidades com status MIRROR na
+   planilha (coluna "Status da unidade") aparecem como "Mirror" no lugar de "Disponivel". */
 function isMirror(u) {
-  var emp = window.CURRENT_EMP;
-  return !!(emp && emp._cityId === 'ribeirao-preto') && normKey(u.status) === 'mirror';
+  return normKey(u.status) === 'mirror';
 }
 function statusBadgeHtml(u, chip) {
   var m = isMirror(u);
@@ -326,6 +326,14 @@ function classifyTipo(emp, tipoPlanta, final, andar, bl) {
     if (final === 8) return (andar <= 5) ? 'office-tipo-meio' : 'tipo-meio'; // Office 1-5, Tipo Meio 6+
     return 'tipo-meio';                                            // finais 1,4,5
   }
+  if (emp && emp.tipoRule === 'conquista-macauba') {   // Horizonte e Macauba: vale o texto do Salesforce
+    var tp = ('' + (tipoPlanta || '')).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    if (/pcd|pne/.test(tp)) return 'pcd';
+    var pontaC = (emp.blocosDe8 || []).indexOf(blocoNum(bl)) >= 0 ? [2, 3, 6, 7] : [3, 4, 9, 10];
+    var lado = pontaC.indexOf(final) >= 0 ? 'ponta' : 'meio';
+    if (tp.indexOf('terreo') < 0) return 'tipo-' + lado;
+    return (/c\/\s*ap/.test(tp) ? 'garden-' : 'terreo-') + lado;
+  }
   return parseTipo(tipoPlanta, final);
 }
 function tipoLabelFor(emp, tipo) {
@@ -392,6 +400,12 @@ function rowsToUnits(rows, empSheetName, opts) {
 
     var produto = findFirst(r, [['produto'], ['direcional']]);
     var apMatch = produto ? produto.match(/BL\d+-(\d+)/) : null;
+
+    // unidades ocultas pelo config (unidadesOcultas), ex.: valor em revisao no Salesforce
+    if (cur && cur.unidadesOcultas && cur.unidadesOcultas.length) {
+      var codM = (findFirst(r, [['identificador']]) + ' ' + produto).match(/BL\d+-\d+/);
+      if (codM && cur.unidadesOcultas.indexOf(codM[0]) >= 0) continue;
+    }
 
     var final = parseInt(findFirst(r, [['final'], ['unidade']]) || '0', 10);
     var andar = parseInt(findFirst(r, [['andar']]) || '0', 10);
@@ -533,6 +547,11 @@ function setVaga(v, btn) {
   ddSelect('[id^="vaga-opt-"]', 'vaga-val', btn);
   renderUnits();
 }
+function setStatus(v, btn) {
+  activeStatus = v;
+  ddSelect('[id^="status-opt-"]', 'status-val', btn);
+  renderUnits();
+}
 function setPremio(p, btn) {
   activePremio = p;
   ddSelect('[id^="premio-opt-"]', 'premio-val', btn);
@@ -574,6 +593,10 @@ function clearTorre() {
 function clearVaga() {
   var opt = document.getElementById('vaga-opt-todos');
   if (opt) setVaga('todos', opt);
+}
+function clearStatus() {
+  var opt = document.getElementById('status-opt-todos');
+  if (opt) setStatus('todos', opt);
 }
 function clearPromo() {
   var opt = document.getElementById('promo-opt-todos');
@@ -637,6 +660,8 @@ function unidadesFiltradas(sortVal) {
       if (activeVaga === 'sem' && u.vagas > 0) continue;
     }
     if (activePromo === 'promo' && !isPromo(u)) continue;
+    if (activeStatus === 'mirror' && !isMirror(u)) continue;
+    if (activeStatus === 'disponivel' && isMirror(u)) continue;
     list.push(u);
   }
 
@@ -906,6 +931,79 @@ function exportarUnidadesPdf(comValores) {
   doc.save('unidades-disponiveis-' + slug + (comValores ? '' : '-sem-valores') + '.pdf');
 }
 
+/* ---------- export Excel (mesmas unidades e colunas do PDF) ----------
+   A SheetJS so e baixada no primeiro clique, para nao pesar a pagina. */
+var XLSX_SRC = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+var xlsxCarregando = null;
+function carregaXlsx() {
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  if (xlsxCarregando) return xlsxCarregando;
+  xlsxCarregando = new Promise(function (ok, falha) {
+    var s = document.createElement('script');
+    s.src = XLSX_SRC;
+    s.onload = function () { window.XLSX ? ok(window.XLSX) : falha(); };
+    s.onerror = function () { xlsxCarregando = null; falha(); };
+    document.head.appendChild(s);
+  });
+  return xlsxCarregando;
+}
+
+function exportarUnidadesExcel(comValores) {
+  comValores = comValores !== false;
+  var emp = window.CURRENT_EMP;
+  if (!emp) return;
+  if (!units.length) {
+    alert('Nenhuma unidade disponivel para exportar.');
+    return;
+  }
+  var sortEl = document.getElementById('sort');
+  var list = unidadesFiltradas(sortEl ? sortEl.value : 'num-asc');
+  if (!list.length) {
+    alert('Nenhuma unidade para os filtros selecionados.');
+    return;
+  }
+
+  carregaXlsx().then(function (XLSX) {
+    var hideSol = !!emp.hideSol;
+    var head = ['Tipologia', 'Bloco', 'Andar', 'Final', 'Área Privativa (m²)'];
+    if (!hideSol) head.push('Sol');
+    if (comValores) head.push('Valor Tabela Direta', 'Valor de Avaliação', 'Valor Associativo/Investidor');
+
+    var rows = list.map(function (u) {
+      var d = unitDisplayData(u);
+      var row = [u.tipoLabel, u.identificador || u.bl, u.andar === 0 ? 'Térreo' : u.andar + 'º andar', u.f, u.area];
+      if (!hideSol) row.push(d.sol);
+      if (comValores) row.push(d.vTabela, (u.avaliacao && u.avaliacao > 0) ? u.avaliacao : null, d.vAssoc);
+      return row;
+    });
+
+    var ws = XLSX.utils.aoa_to_sheet([head].concat(rows));
+    // colunas de valor como numero com mascara de real (somam e ordenam no Excel)
+    if (comValores) {
+      var c0 = head.length - 3;
+      for (var r = 1; r <= rows.length; r++) {
+        for (var c = c0; c < head.length; c++) {
+          var cell = ws[XLSX.utils.encode_cell({ r: r, c: c })];
+          if (cell && cell.t === 'n') cell.z = '"R$" #,##0.00';
+        }
+      }
+    }
+    ws['!cols'] = head.map(function (h, i) {
+      var w = h.length;
+      rows.forEach(function (row) { var v = row[i]; if (v != null) w = Math.max(w, String(v).length); });
+      return { wch: Math.min(w + 3, 40) };
+    });
+    ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length, c: head.length - 1 } }) };
+
+    var wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Unidades');
+    var slug = (emp.id || emp.nome).toString().trim().replace(/[^\w\s-]/g, '').replace(/\s+/g, '-').toLowerCase();
+    XLSX.writeFile(wb, 'unidades-disponiveis-' + slug + (comValores ? '' : '-sem-valores') + '.xlsx');
+  }).catch(function () {
+    alert('Nao foi possivel carregar o gerador de Excel. Verifique a conexao e tente novamente.');
+  });
+}
+
 /* ---------- tabs + zoom ---------- */
 function switchTab(id, btn) {
   var secs = document.querySelectorAll('.sec');
@@ -978,8 +1076,17 @@ function doUpdate() {
   function processCSV(text) {
     if (finished) return;
     var rows = parseCSV(text);
-    if (!rows || rows.length === 0) { fail('planilha vazia ou formato inesperado.'); return; }
+    // aba propria so com o cabecalho: o empreendimento esta sem unidade a venda (nao e erro)
+    var abaLida = !!emp.abaGid && text.indexOf(window.EMP_COLUMN) >= 0;
+    if (abaLida && !rows) rows = [];
+    if (!rows || (rows.length === 0 && !abaLida)) { fail('planilha vazia ou formato inesperado.'); return; }
     var newUnits = rowsToUnits(rows, emp.sheetName);
+    if (newUnits.length === 0 && abaLida) {
+      finished = true;
+      document.getElementById('units-grid').innerHTML =
+        '<div class="uempty lg"><strong>Nenhuma unidade dispon&iacute;vel no momento</strong><span>A lista acompanha o Salesforce.</span></div>';
+      return;
+    }
     if (newUnits.length === 0) {
       var sampleHeaders = rows.length ? Object.keys(rows[0]).join(' | ') : 'nenhum';
       fail('0 unidades para "' + emp.sheetName + '" (de ' + rows.length + ' linhas). Colunas: ' + sampleHeaders);
@@ -992,5 +1099,5 @@ function doUpdate() {
     renderUnits();
     focaUnidadeAlvo();
   }
-  fetchSheetCsv(processCSV, fail);
+  fetchSheetCsv(window.csvUnidadesUrl(emp), processCSV, fail);
 }
