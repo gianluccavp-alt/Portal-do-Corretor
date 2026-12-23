@@ -83,3 +83,24 @@ test('I2: nome e endereco saem de PDF digital quando o texto traz as quebras', (
   assert.equal(c.nome, 'MARIA DA SILVA SOUZA');
   assert.equal(c.endereco, 'RUA DAS FLORES 100 CENTRO');
 });
+
+// ---------- letra trocada pela leitura ----------
+test('letra trocada nao impede reconhecer', () => {
+  assert.equal(L.classificar('CARTE1RA NACI0NAL DE HABILITACA0').tipo, 'cnh');
+  assert.equal(L.classificar('DEM0NSTRATIVO DE PAGAMENT0').tipo, 'holerite');
+  assert.equal(L.classificar('CERTIDAO DE CASAMENT').tipo, 'cert_casamento');
+});
+test('nascimento e casamento nao se confundem', () => { assert.equal(L.classificar('CERTIDA0 DE NASCIMENT0').tipo, 'cert_nascimento'); assert.equal(L.classificar('CERTIDA0 DE CASAMENT0').tipo, 'cert_casamento'); });
+test('sigla curta continua exata', () => { assert.equal(L.classificar('CNN').tipo, null); assert.equal(L.classificar('RNF').tipo, null); });
+test('acento decomposto do PDF e lido igual', () => assert.equal(L.classificar('Certidão de Óbito'.normalize('NFD')).tipo, 'cert_obito'));
+test('tolerancia nao conta o mesmo trecho duas vezes nem acha termo no meio da palavra', () => {
+  assert.equal(L.classificar('CONTRACHEQUE').confianca, 0.6);
+  assert.equal(L.classificar('CONTRACHEQU3').confianca, 0.6);
+  assert.equal(L.classificar('XXCONTRATO SOCIALXX').tipo, null);
+});
+test('acento decomposto tambem nao atrapalha os campos', () => {
+  assert.equal(L.extrairCampos('ENDEREÇO: Rua São João, 100'.normalize('NFD'), 'resid', HOJE).endereco, 'Rua São João, 100');
+});
+test('texto longo e classificado rapido', () => {
+  const t0 = Date.now(); L.classificar('SALDO ANTERIOR 1.250,00 COMPRA NO MERCADO EXEMPLO '.repeat(2000)); assert.ok(Date.now() - t0 < 400);
+});

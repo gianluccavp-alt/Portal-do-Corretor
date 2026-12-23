@@ -27,15 +27,21 @@
     return out.toUpperCase();
   }
 
+  // o PDF pode trazer a letra e o acento separados; juntos, cada letra ocupa uma posicao
+  function juntarAcentos(texto) {
+    var t = String(texto || '');
+    return t.normalize ? t.normalize('NFC') : t;
+  }
+
   // so letras e digitos, espacos simples, com um espaco em cada ponta
   function paraClassificar(texto) {
-    var t = semAcento(String(texto || '')).replace(/[^A-Z0-9]+/g, ' ').trim();
+    var t = semAcento(juntarAcentos(texto)).replace(/[^A-Z0-9]+/g, ' ').trim();
     return ' ' + t + ' ';
   }
 
   // linhas com espacos colapsados; up = versao maiuscula sem acento (mesmo tamanho)
   function prepararLinhas(texto) {
-    var brutas = String(texto || '').split(/\r?\n/);
+    var brutas = juntarAcentos(texto).split(/\r?\n/);
     var orig = [], up = [];
     for (var i = 0; i < brutas.length; i++) {
       var l = brutas[i].replace(/[ \t\u00a0]+/g, ' ').trim();
@@ -110,12 +116,65 @@
       fracos: ['CNPJ', 'FATURAMENTO', 'RECEITA BRUTA', 'DAS', 'MICROEMPREENDEDOR'] }
   ];
 
-  function contar(norm, termos) {
-    var n = 0;
-    for (var i = 0; i < termos.length; i++) {
-      if (norm.indexOf(' ' + termos[i] + ' ') !== -1) n++;
+  // quantas letras podem vir trocadas: termo curto continua exato
+  function tolerancia(termo) {
+    var n = termo.replace(/ /g, '').length;
+    return n < 10 ? 0 : (n < 18 ? 1 : 2);
+  }
+
+  var PARECE_LETRA = { '0': 'O', '1': 'I', '5': 'S', '8': 'B' };
+  function digitosComoLetras(t) { return t.replace(/[0158]/g, function (d) { return PARECE_LETRA[d]; }); }
+
+  // onde termina o trecho de palavras inteiras mais parecido com o termo, ou -1.
+  // Distancia de edicao com inicio livre: o trecho pode comecar em qualquer palavra
+  function compararTrecho(texto, termo, max) {
+    var m = termo.length, col = [], i, melhor = max + 1, fim = -1;
+    for (i = 0; i <= m; i++) col[i] = max + 1;
+    for (var j = 0; j < texto.length; j++) {
+      var c = texto.charAt(j), limite = c === ' ';
+      if (limite && col[m] < melhor) { melhor = col[m]; fim = j; }
+      var diag = col[0];
+      // so comeca logo depois de um espaco; o proprio espaco inicial nao faz parte do trecho
+      col[0] = limite ? 0 : max + 1;
+      for (i = 1; i <= m; i++) {
+        var acima = col[i];
+        var v = Math.min(diag + (termo.charAt(i - 1) === c ? 0 : 1), acima + 1, col[i - 1] + 1);
+        col[i] = v > max ? max + 1 : v;
+        diag = acima;
+      }
     }
-    return n;
+    return { fim: fim, erros: melhor };
+  }
+
+  // com ate `max` erros, uma das max + 1 fatias do termo aparece igual: so compara em volta delas
+  function acharParecido(texto, termo, max) {
+    var m = termo.length, tam = Math.floor(m / (max + 1)), melhor = max + 1, fim = -1;
+    for (var k = 0; k <= max; k++) {
+      var ini = k * tam, fatia = termo.slice(ini, k === max ? m : ini + tam);
+      for (var q = texto.indexOf(fatia); q !== -1; q = texto.indexOf(fatia, q + 1)) {
+        var de = Math.max(0, q - ini - 1 - max);
+        var r = compararTrecho(texto.slice(de, q - ini + m + max + 1), termo, max);
+        if (r.erros < melhor) { melhor = r.erros; fim = de + r.fim; }
+      }
+    }
+    return fim;
+  }
+
+  // primeiro o que esta escrito certo; depois, o parecido, sem contar o mesmo trecho duas vezes
+  function contar(norm, termos) {
+    var fins = [], resto = [], i;
+    for (i = 0; i < termos.length; i++) {
+      var p = norm.indexOf(' ' + termos[i] + ' ');
+      if (p !== -1) fins.push(p + termos[i].length + 1);
+      else if (tolerancia(termos[i])) resto.push(termos[i]);
+    }
+    if (!resto.length) return fins.length;
+    var letras = digitosComoLetras(norm);
+    resto.forEach(function (termo) {
+      var fim = acharParecido(letras, termo, tolerancia(termo));
+      if (fim !== -1 && !fins.some(function (f) { return Math.abs(f - fim) <= 2; })) fins.push(fim);
+    });
+    return fins.length;
   }
 
   function pontuar(norm, regra) {
