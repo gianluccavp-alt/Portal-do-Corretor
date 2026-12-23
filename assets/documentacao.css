@@ -263,6 +263,7 @@ body.dc .dc-fila .aviso{align-items:flex-start;flex-wrap:wrap;gap:4px 12px;paddi
 body.dc .dc-fila .aviso>img{width:32px;height:32px}
 body.dc .dc-fila .aviso>div{flex:1 1 calc(100% - 60px)!important}
 body.dc .dc-fila .aviso .gho{margin-left:auto}
+body.dc .dc-fila .aviso .gho+.gho{margin-left:0}
 body.dc .dc-comp{margin-top:22px}
 body.dc .dc-comp-t{font-size:20px}
 body.dc .dc-comp-t span{font-weight:600;color:var(--dc-sub)}

@@ -465,11 +465,32 @@
     return out;
   }
 
+  function lista(ns) { return ns.length > 1 ? ns.slice(0, -1).join(', ') + ' e ' + ns[ns.length - 1] : String(ns[0]); }
+
+  // o que a leitura nao resolveu sozinha: paginas nao lidas e paginas giradas
+  function avisosDaLeitura(r, nome) {
+    var out = [], n = r.paginas.length, nao = r.paginasNaoLidas || 0;
+    if (nao) out.push({ nome: nome, titulo: 'Li ' + (n - nao) + ' de ' + n + ' páginas. Confira o restante.', texto: 'As outras páginas estão na pasta, só não foram lidas.' });
+    [[false, 'deitada'], [true, 'de cabeça para baixo']].forEach(function (g) {
+      var meus = (r.giroSugerido || []).filter(function (x) { return (x.rotacao === 180) === g[0]; });
+      if (!meus.length) return;
+      var varias = meus.length > 1, nums = lista(meus.map(function (x) { return x.pagina + 1; }));
+      out.push({
+        nome: nome,
+        titulo: (varias ? 'As páginas ' + nums + ' parecem ' : 'A página ' + nums + ' parece ') + g[1] + (varias && !g[0] ? 's' : ''),
+        texto: 'Endireite para o correspondente ler sem girar.',
+        giros: meus.map(function (x) { var p = r.paginas[x.pagina]; return { arquivo: p.arquivo, indice: p.indice, rotacao: x.rotacao }; })
+      });
+    });
+    return out;
+  }
+
   function avisoQualidade(a, i) {
     var titulo = String(a.titulo || ''), nome = String(a.nome || '');
     var texto = titulo.indexOf(nome) >= 0 || !nome ? a.texto : nome + ': ' + a.texto;
     return '<div class="aviso' + (a.erro ? ' aviso-e' : '') + ' entra">' + ico('alerta', 40) +
       '<div style="flex:1 1 auto;min-width:0"><b>' + esc(titulo) + '</b><span>' + esc(texto) + '</span></div>' +
+      (a.giros ? '<button type="button" class="gho" style="flex:none" data-a="girar-sugerido" data-i="' + i + '">Girar no PDF</button>' : '') +
       '<button type="button" class="gho" style="flex:none" data-a="usar-assim" data-i="' + i + '">' + (a.erro ? 'Entendi' : 'Usar assim') + '</button></div>';
   }
 
@@ -1043,7 +1064,7 @@
     origemCampo: origemCampo,
     pastaEmAndamento: pastaEmAndamento,
     decidirRetomada: decidirRetomada,
-    mensagemErro: mensagemErro,
+    avisosDaLeitura: avisosDaLeitura, mensagemErro: mensagemErro,
     textoLendo: textoLendo,
     telaFerramentas: telaFerramentas,
     telaEmBreve: telaEmBreve

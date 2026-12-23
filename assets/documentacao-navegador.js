@@ -2,7 +2,7 @@
    DOCUMENTACAO DO CLIENTE - ponte com o navegador
    ------------------------------------------------------------
    Imagem (createImageBitmap + canvas), PDF (pdf.js), OCR
-   (Tesseract), conversao de Office e download. Tudo local: nada
+   (PaddleOCR num worker), conversao de Office e download. Tudo local: nada
    sai do navegador, nenhum cache (Cache API/IndexedDB) e nenhum CDN.
    Bibliotecas pesadas so carregam quando usadas.
    So roda no navegador; a logica testavel esta em documentacao-arquivos.js.
@@ -180,48 +180,63 @@
 
   // ---------- OCR ----------
 
-  var trabalhador = null, timerOcioso = null;
+  // {w, espera, pronto}: um worker por vez; `espera` guarda quem aguarda resposta
+  var leitor = null, seqLeitor = 0, timerOcioso = null;
 
-  // o Tesseract 7 escolheria a variante relaxedsimd, que nao esta em vendor; apontamos direto para o arquivo
-  function nucleoOcr() {
-    var simd = false;
-    try {
-      simd = raiz.WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
-    } catch (e) { simd = false; }
-    return url('assets/vendor/tesseract/core/' + (simd ? 'tesseract-core-simd-lstm.wasm.js' : 'tesseract-core-lstm.wasm.js'));
+  function pedir(l, img) {
+    return new Promise(function (resolve, reject) {
+      var id = ++seqLeitor;
+      l.espera[id] = [resolve, reject];
+      l.w.postMessage({ id: id, img: img }, img ? [img.cinza.buffer] : []);
+    });
+  }
+  function encerrar(l, motivo) {
+    if (leitor === l) leitor = null; // nao derruba um worker novo criado depois do cancelamento
+    l.w.terminate();
+    var e = l.espera;
+    l.espera = {};
+    Object.keys(e).forEach(function (id) { e[id][1](new Error(motivo)); });
+  }
+  function encerrarOcr() { clearTimeout(timerOcioso); if (leitor) encerrar(leitor, 'cancelado'); }
+
+  function obterLeitor() {
+    if (leitor) return leitor;
+    var l = { w: new Worker(url('assets/documentacao-leitor.js'), { type: 'module' }), espera: {} };
+    l.w.onmessage = function (ev) {
+      var r = ev.data, p = l.espera[r.id];
+      delete l.espera[r.id];
+      if (p) { if (r.ok) p[0](r); else p[1](new Error(r.erro)); }
+    };
+    l.w.onerror = function () { encerrar(l, 'leitor'); };
+    leitor = l;
+    l.pronto = pedir(l, null);
+    l.pronto.catch(function () { if (leitor === l) encerrar(l, 'leitor'); });
+    return l;
   }
 
-  function obterTrabalhador() {
-    if (!trabalhador) {
-      trabalhador = lib('assets/vendor/tesseract/tesseract.min.js', 'Tesseract').then(function (T) {
-        return T.createWorker('por', 1, {
-          workerPath: url('assets/vendor/tesseract/worker.min.js'),
-          corePath: nucleoOcr(),
-          langPath: url('assets/vendor/tesseract/lang'),
-          workerBlobURL: false,
-          cacheMethod: 'none'
-        });
-      });
-      trabalhador.catch(function () { trabalhador = null; });
-    }
-    return trabalhador;
-  }
-  function encerrarOcr() {
-    var t = trabalhador;
-    trabalhador = null;
-    if (t) t.then(function (w) { return w.terminate(); }).catch(function () {});
+  // a copia que vai ao leitor e girada, endireitada e sem sombra; a pagina guardada nao muda
+  function imagemParaLer(jpegBytes, opcoes) {
+    return raiz.createImageBitmap(new Blob([jpegBytes], { type: 'image/jpeg' })).then(function (bmp) {
+      var img = cinzaDoCanvas(bitmapParaCanvas(bmp, MAX_LADO)), I = raiz.DocImagem;
+      if (bmp.close) bmp.close();
+      if (opcoes.rotacao) img = I.girar(img, opcoes.rotacao);
+      if (!opcoes.tratar) return img;
+      var graus = I.estimarInclinacao(img);
+      return I.equilibrar(graus ? I.girar(img, graus) : img);
+    });
   }
 
-  function ocr(jpegBytes) {
+  // -> Linha[] {texto, confianca}, com `giro` se a folha estava deitada
+  function ocr(jpegBytes, opcoes) {
     clearTimeout(timerOcioso);
-    var meu = obterTrabalhador();
-    return meu.then(function (w) {
-      return w.recognize(new Blob([jpegBytes], { type: 'image/jpeg' }));
-    }).then(function (r) {
+    var l = obterLeitor();
+    return Promise.all([imagemParaLer(jpegBytes, opcoes || {}), l.pronto]).then(function (r) { return pedir(l, r[0]); }).then(function (r) {
+      clearTimeout(timerOcioso);
       timerOcioso = setTimeout(encerrarOcr, OCIOSO_MS);
-      return r.data.text;
+      r.linhas.giro = r.giro;
+      return r.linhas;
     }, function (e) {
-      if (trabalhador === meu) encerrarOcr(); // nao derruba um worker novo criado depois do cancelamento
+      if (leitor === l) encerrar(l, 'leitor');
       throw e;
     });
   }
@@ -329,7 +344,7 @@
     abrirPdf: abrirPdf,
     converter: converter,
     ocr: ocr,
-    prepararOcr: function () { return obterTrabalhador(); },
+    prepararOcr: function () { return obterLeitor().pronto; },
     cancelarOcr: encerrarOcr,
     carregarScript: carregarScript,
     baixar: baixar,

@@ -4,8 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const VENDOR = ['pdf-lib/pdf-lib.min.js','pdfjs/pdf.min.mjs','pdfjs/pdf.worker.min.mjs','pdfjs/wasm/openjpeg.wasm','pdfjs/wasm/jbig2.wasm',
-  'tesseract/tesseract.min.js','tesseract/worker.min.js','tesseract/core/tesseract-core.wasm.js','tesseract/core/tesseract-core-simd.wasm.js',
-  'tesseract/core/tesseract-core-lstm.wasm.js','tesseract/core/tesseract-core-simd-lstm.wasm.js','tesseract/lang/por.traineddata.gz',
+  'paddleocr/ort.wasm.min.mjs','paddleocr/ort-wasm-simd-threaded.mjs','paddleocr/ort-wasm-simd-threaded.wasm','paddleocr/det.onnx','paddleocr/rec.onnx',
+  'paddleocr/dicionario.json','paddleocr/LICENSE-PaddleOCR','paddleocr/LICENSE-onnxruntime',
   'mammoth/mammoth.browser.min.js','jszip/jszip.min.js','sheetjs/xlsx.full.min.js'];
 
 test('bibliotecas locais existem', () => {
@@ -31,7 +31,7 @@ test('scripts so locais', () => {
   for (const m of ler('documentacao-cliente.html').matchAll(/<script[^>]+src="([^"]+)"/g)) assert.ok(m[1].startsWith('assets/'), m[1]);
 });
 test('nada persiste nem sai', () => {
-  for (const f of ['regras', 'leitura', 'pasta', 'pdf', 'conversao', 'arquivos', 'navegador', 'ferramentas', 'ui', 'app']) {
+  for (const f of ['regras', 'imagem', 'ocr', 'leitor', 'leitura', 'pasta', 'pdf', 'conversao', 'arquivos', 'navegador', 'ferramentas', 'ui', 'app']) {
     const s = ler(`assets/documentacao-${f}.js`);
     assert.equal(/localStorage|sessionStorage|indexedDB|caches\.open|sendBeacon|XMLHttpRequest/.test(s), false, f);
     assert.equal(/fetch\(\s*['"`]http/.test(s), false, f);
@@ -53,4 +53,21 @@ test('pagina usa o tema e o visual do portal', () => {
 test('tema escuro cobre as pecas da ferramenta', () => {
   const c = ler('assets/documentacao-glass.css');
   for (const s of ['.item', '.card', '.dc-modal', '.drop', '.aviso', '.campo', '.dc-pe']) assert.ok(new RegExp('data-tema="escuro"[^{]*\\' + s + '\\b').test(c), s);
+});
+
+test('bibliotecas pesadas vem so de vendor', () => {
+  for (const f of ['navegador', 'leitor']) {
+    const s = ler(`assets/documentacao-${f}.js`);
+    for (const m of s.matchAll(/['"`]([^'"`]*vendor\/[^'"`]*)['"`]/g)) assert.match(m[1], /^(assets|\.)\/vendor\//, f + ': ' + m[1]);
+    assert.equal(/https?:\/\//.test(s), false, f);
+  }
+});
+test('o leitor roda sob politica propria: worker nao herda a da pagina', () => {
+  const regra = JSON.parse(ler('vercel.json')).headers.find((h) => h.source === '/assets/documentacao-leitor.js');
+  const csp = regra.headers.find((h) => h.key === 'Content-Security-Policy').value;
+  assert.match(csp, /connect-src 'self'/); assert.match(csp, /default-src 'none'/); assert.equal(csp.includes("'unsafe-eval'"), false);
+});
+test('pagina carrega imagem e leitura antes do navegador', () => {
+  const h = ler('documentacao-cliente.html');
+  assert.ok(h.indexOf('documentacao-imagem.js') > 0 && h.indexOf('documentacao-imagem.js') < h.indexOf('documentacao-navegador.js'));
 });

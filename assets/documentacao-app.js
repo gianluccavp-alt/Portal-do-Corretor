@@ -289,6 +289,7 @@
     if (r.qualidade.mensagem) {
       App.avisos.push({ nome: nome, titulo: r.qualidade.mensagem.titulo, texto: r.qualidade.mensagem.texto });
     }
+    App.avisos = App.avisos.concat(Ui.avisosDaLeitura(r, nome));
     limparArquivos(); render();
   }
 
@@ -1041,6 +1042,11 @@
     'usar-assim': function (el) {
       var i = parseInt(el.getAttribute('data-i'), 10);
       if (i >= 0 && i < App.avisos.length) App.avisos.splice(i, 1);
+      render();
+    },
+    'girar-sugerido': function (el) {
+      var a = App.avisos.splice(parseInt(el.getAttribute('data-i'), 10), 1)[0];
+      if (a && a.giros) App.estado.pasta = Pasta.girarSugerido(App.estado.pasta, a.giros);
       render();
     },
     baixar: function () { ir('baixar'); },

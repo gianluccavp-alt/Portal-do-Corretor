@@ -266,3 +266,23 @@ test('resposta pela metade e erro continuam na tela', () => {
   const h = U.telaDocumentos(e, { ...opts, respostas: { x: { de: '2026-05', erro: 'O fim vem antes do começo.' } } });
   assert.match(h, /value="2026-05" selected/); assert.match(h, /role="alert">O fim vem antes do começo\./);
 });
+
+test('aviso de paginas nao lidas', () => {
+  assert.deepEqual(U.avisosDaLeitura({ paginas: new Array(9), paginasNaoLidas: 3, giroSugerido: [] }, 'x.pdf'),
+    [{ nome: 'x.pdf', titulo: 'Li 6 de 9 páginas. Confira o restante.', texto: 'As outras páginas estão na pasta, só não foram lidas.' }]);
+});
+test('aviso de pagina deitada leva a pagina, nao a posicao', () => {
+  const pg = (i) => ({ arquivo: 'a1', indice: i });
+  const [a] = U.avisosDaLeitura({ paginas: [pg(0), pg(1)], paginasNaoLidas: 0, giroSugerido: [{ pagina: 1, rotacao: 90 }] }, 'x.pdf');
+  assert.equal(a.titulo, 'A página 2 parece deitada');
+  assert.deepEqual(a.giros, [{ arquivo: 'a1', indice: 1, rotacao: 90 }]);
+  const [b] = U.avisosDaLeitura({ paginas: [pg(0)], paginasNaoLidas: 0, giroSugerido: [{ pagina: 0, rotacao: 180 }] }, 'x.jpg');
+  assert.equal(b.titulo, 'A página 1 parece de cabeça para baixo');
+  const [c] = U.avisosDaLeitura({ paginas: [pg(0), pg(1), pg(2)], paginasNaoLidas: 0, giroSugerido: [0, 1, 2].map((pagina) => ({ pagina, rotacao: 270 })) }, 'x.pdf');
+  assert.equal(c.titulo, 'As páginas 1, 2 e 3 parecem deitadas');
+});
+test('leitura sem novidade nao gera aviso', () => assert.deepEqual(U.avisosDaLeitura({ paginas: [{}], paginasNaoLidas: 0, giroSugerido: [] }, 'x'), []));
+test('aviso de giro mostra o botao', () => {
+  const h = U.telaDocumentos(P.novaPasta(CFG), { ...opts, avisos: [{ nome: 'x.pdf', titulo: 'A página 1 parece deitada', texto: 't', giros: [{ arquivo: 'a1', indice: 0, rotacao: 90 }] }] });
+  assert.match(h, /data-a="girar-sugerido" data-i="0">Girar no PDF</); assert.match(h, /data-a="usar-assim"/);
+});

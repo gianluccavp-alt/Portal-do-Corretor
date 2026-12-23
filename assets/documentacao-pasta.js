@@ -450,6 +450,19 @@
     return e;
   }
 
+  // giros: [{arquivo, indice, rotacao}]; a pagina pode ter mudado de documento desde o aviso
+  function girarSugerido(estado, giros) {
+    var e = clonar(estado);
+    giros.forEach(function (g) {
+      e.documentos.forEach(function (d) {
+        d.paginas.forEach(function (p) {
+          if (p.arquivo === g.arquivo && p.indice === g.indice) p.rotacao = ((p.rotacao || 0) + g.rotacao) % 360;
+        });
+      });
+    });
+    return e;
+  }
+
   // sem paginas o documento deixa de existir (e desfaz o que ele preencheu)
   function tirarPagina(estado, docId, indice) {
     var e = clonar(estado);
@@ -836,7 +849,7 @@
     editarCampo: editarCampo, editarVenda: editarVenda, estadoItem: estadoItem,
     checklist: checklist, progresso: progresso, pendencias: pendencias,
     linhasPendencias: linhasPendencias, aClassificar: aClassificar,
-    totalPaginas: totalPaginas, girarPagina: girarPagina, tirarPagina: tirarPagina,
+    totalPaginas: totalPaginas, girarPagina: girarPagina, girarSugerido: girarSugerido, tirarPagina: tirarPagina,
     dividirDocumento: dividirDocumento, definirTipo: definirTipo, rotuloNaoClassificado: rotuloNaoClassificado,
     faltaData: faltaData, resolverDivergencia: resolverDivergencia, sugestoes: sugestoes,
     concluirLeitura: concluirLeitura, aceitarSugestao: aceitarSugestao, aceitarSeguras: aceitarSeguras, informar: informar, oQueFalta: oQueFalta

@@ -367,3 +367,11 @@ test('trocar o comprador no mesmo item mantem o aviso de divergencia', () => {
   assert.equal(doc(e, 'd').divergencia, 'cnh'); assert.equal(doc(e, 'd').itemId, '1:resid');
 });
 test('conclusao de documento que ja foi tirado nao muda a pasta', () => { const e = P.novaPasta(CFG); assert.deepEqual(P.concluirLeitura(e, 'x', lido, HOJE), e); });
+
+test('girar sugerido acha a pagina mesmo depois de dividir ou remover', () => {
+  const pg = (i) => ({ arquivo: 'g', formato: 'pdf', indice: i, rotacao: 90 * i, envolvida: false, somenteImagem: true });
+  const e = P.adicionarDocumento(P.novaPasta(CFG), { id: 'g1', nome: 'g.pdf', paginas: [pg(1)], qualidade: [] });
+  const r = P.girarSugerido(e, [{ arquivo: 'g', indice: 1, rotacao: 270 }, { arquivo: 'g', indice: 0, rotacao: 90 }]);
+  assert.equal(r.documentos[0].paginas[0].rotacao, 0);
+  assert.equal(e.documentos[0].paginas[0].rotacao, 90);
+});
