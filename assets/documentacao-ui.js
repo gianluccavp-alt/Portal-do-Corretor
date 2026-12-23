@@ -182,7 +182,7 @@
       var on = p.id === c.perfil;
       var cls = 'tile' + (pequeno ? '' : ' tile-v') + (on ? ' on' : '');
       return '<button type="button" class="' + cls + '" data-a="perfil" data-i="' + i + '" data-v="' + esc(p.id) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
-        ico(p.icone, 36) + '<span class="tile-t">' + esc(p.titulo) + '</span></button>';
+        ico(p.icone, 36) + '<span><span class="tile-t">' + esc(p.titulo) + '</span>' + (p.detalhe ? '<span class="tile-d">' + esc(p.detalhe) + '</span>' : '') + '</span></button>';
     }).join('');
   }
 
@@ -336,13 +336,22 @@
     var d = docs[0];
     var l = d.leitura;
     if (l && l.tipo) {
-      var base = maiuscula(Leitura.rotuloOrigem(l.tipo));
+      var base = nomeComMes(d);
       return l.nomeLido ? base + ' de ' + l.nomeLido : base;
     }
     return d.nome;
   }
 
   var MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+
+  function mesPorExtenso(c) { var m = /^(\d{4})-(\d{2})/.exec(c); return m ? MESES[+m[2] - 1] + ' de ' + m[1] : c; }
+
+  // "Extrato de abril de 2026", "Extrato de abril de 2026 a junho de 2026"
+  function nomeComMes(d) {
+    var base = rotulo(d.leitura.tipo), cs = (d.leitura.competencias || []).slice().sort();
+    if (d.leitura.tipo !== 'extrato' || !cs.length) return base;
+    return base + ' de ' + mesPorExtenso(cs[0]) + (cs.length > 1 ? ' a ' + mesPorExtenso(cs[cs.length - 1]) : '');
+  }
 
   // opcoes de mes, do atual para tras
   function opcoesMes(hojeISO, n, atual) {
@@ -388,6 +397,11 @@
       } else if (falta === 'periodo') {
         titulo = 'Não consegui ler o período do extrato.';
         corpo = '<div class="dc-perg-dois">' + campoResposta(d, 'de', 'De', opcoesMes(hojeISO, 18, resp.de)) + campoResposta(d, 'ate', 'Até', opcoesMes(hojeISO, 18, resp.ate)) + '</div>';
+      } else if (falta === 'atualizada') {
+        titulo = 'A certidão está atualizada?';
+        corpo = '<p class="mini">' + (d.leitura.dataEmissao ? 'Data que li no documento: ' + fmtDataBR(d.leitura.dataEmissao) + '.' : 'Não achei a data de emissão. Abra e confira.') + '</p>' +
+          '<div class="chips"><button type="button" class="sec" data-a="confirmar-lista"' + dd + '>Sim, está</button>' +
+          '<button type="button" class="sec" data-a="abrir"' + dd + '>Ver documento</button></div>';
       } else {
         titulo = 'Não consegui ler a data.';
         corpo = campoResposta(d, 'data', 'Data de emissão', '', resp.data);
@@ -428,11 +442,11 @@
     function linha(s) {
       var d = s.doc, dono = d.compradores.length;
       var quem = !dois ? '' : (!dono ? '. Falta dizer de quem é' : (dono > 1 ? ' dos dois compradores' : ' do comprador ' + (d.compradores[0] + 1)));
-      var corpo = ico(s.item.icone, 40) + '<span class="item-c"><span class="item-t">' + esc(rotulo(d.leitura.tipo)) + '</span>' +
-        '<span class="item-d">' + esc(s.item.titulo + quem) + '</span><span class="item-d dc-arq-nome">' + esc(d.nome) + '</span></span>';
+      var corpo = ico(s.item.icone, 40) + '<span class="item-c"><span class="item-t">' + esc(nomeComMes(d)) + '</span>' +
+        '<span class="item-d">' + esc('Vai para: ' + s.item.titulo + quem) + '</span><span class="item-d dc-arq-nome">' + esc(d.nome) + '</span></span>';
       return '<div class="item"><button type="button" class="item-abre" data-a="abrir" data-d="' + esc(d.id) + '">' + corpo +
         (s.segura || dono ? '' : '<span class="tag t-duv">Escolher</span>') + '</button>' +
-        (!s.segura && dono ? '<button type="button" class="sec dc-anexa" data-a="aceitar" data-d="' + esc(d.id) + '" aria-label="Confirmar ' + esc(rotulo(d.leitura.tipo)) + '">Confirmar</button>' : '') + '</div>';
+        (!s.segura && dono ? '<button type="button" class="sec dc-anexa" data-a="aceitar" data-d="' + esc(d.id) + '" aria-label="Confirmar ' + esc(nomeComMes(d)) + '">Confirmar</button>' : '') + '</div>';
     }
     var seguras = lista.filter(function (s) { return s.segura; }), outras = lista.filter(function (s) { return !s.segura; });
     return '<section class="dc-sug" aria-labelledby="dc-sug-t"><h2 class="h3" id="dc-sug-t">Confira onde cada arquivo entra</h2>' +
@@ -470,6 +484,11 @@
   // o que a leitura nao resolveu sozinha: paginas nao lidas e paginas giradas
   function avisosDaLeitura(r, nome) {
     var out = [], n = r.paginas.length, nao = r.paginasNaoLidas || 0;
+    if (r.mistura && r.mistura.length) {
+      var umPdf = r.paginas.every(function (p) { return p.formato === 'pdf' && p.arquivo === r.paginas[0].arquivo; });
+      out.push({ nome: nome, titulo: 'Este PDF tem vários documentos juntos', separar: umPdf ? r.paginas[0].arquivo : null,
+        texto: 'Achei pelo menos ' + lista(r.mistura.map(function (t) { return Leitura.rotuloOrigem(t); })) + '. Separe em partes, anexe cada uma aqui e remova o arquivo misturado.' });
+    }
     if (nao && nao >= n) out.push({ nome: nome, titulo: 'Arquivo guardado sem leitura', texto: 'Ele está na pasta. Escolha o tipo do documento e preencha os dados que faltarem.' });
     else if (nao) out.push({ nome: nome, titulo: 'Li ' + (n - nao) + ' de ' + n + ' páginas. Confira o restante.', texto: 'As outras páginas estão na pasta, só não foram lidas.' });
     [[false, 'deitada'], [true, 'de cabeça para baixo']].forEach(function (g) {
@@ -492,6 +511,7 @@
     return '<div class="aviso' + (a.erro ? ' aviso-e' : '') + ' entra">' + ico('alerta', 40) +
       '<div style="flex:1 1 auto;min-width:0"><b>' + esc(titulo) + '</b><span>' + esc(texto) + '</span></div>' +
       (a.giros ? '<button type="button" class="gho" style="flex:none" data-a="girar-sugerido" data-i="' + i + '">Girar no PDF</button>' : '') +
+      (a.separar ? '<button type="button" class="gho" style="flex:none" data-a="separar-misto" data-i="' + i + '">Separar agora</button>' : '') +
       '<button type="button" class="gho" style="flex:none" data-a="usar-assim" data-i="' + i + '">' + (a.erro ? 'Entendi' : 'Usar assim') + '</button></div>';
   }
 
@@ -514,6 +534,17 @@
         '<span class="tag t-duv">Escolher</span></button>';
     }).join('');
   }
+
+  function blocoOutros(estado) {
+    var outros = Pasta.outrosDocumentos(estado);
+    if (!outros.length) return '';
+    return '<section class="dc-comp"><div class="grupo-t"><h2 class="h3">Outros documentos</h2><span class="mini">No fim da pasta</span></div>' + outros.map(function (d) {
+      return '<button type="button" class="item" data-a="abrir" data-d="' + esc(d.id) + '">' + ico('documento', 40) +
+        '<div class="item-c"><span class="item-t">' + esc(rotulo(tipoLido(d))) + '</span><span class="item-d">' + esc(d.nome) + '</span></div></button>';
+    }).join('') + '</section>';
+  }
+
+  function tipoLido(d) { return d.leitura ? d.leitura.tipo : null; }
 
   function cartaoTamanho(bytes) {
     var pct = Math.max(0, Math.min(100, Math.round(bytes / LIMITE_PDF_BYTES * 100)));
@@ -560,7 +591,7 @@
             '<input type="file" id="dc-arquivo" multiple accept="' + ACEITA + '" hidden>' +
             (provisorio ? '<p class="mini dc-prov">Regra do Associativo em validação. Esta lista ainda é uma proposta.</p>' : '') +
             (fila ? '<div class="dc-fila" aria-live="polite">' + fila + '</div>' : '<div class="dc-fila" aria-live="polite"></div>') +
-            blocosChecklist(estado, { hojeISO: hojeISO, respostas: o.respostas }) +
+            blocosChecklist(estado, { hojeISO: hojeISO, respostas: o.respostas }) + blocoOutros(estado) +
             '<h2 class="h3 dc-varios">Recebeu tudo junto?</h2>' +
             '<button type="button" class="drop" data-a="anexar" id="dc-drop">' + ico('anexar', 48, ' class="dc-drop-ico"') +
               '<span><span class="tile-t dc-drop-t">Soltar vários arquivos</span>' +
@@ -587,7 +618,7 @@
   // ---------- conferir documento ----------
 
   var TIPOS_CONFERIR = ['cnh', 'rg', 'cpf', 'passaporte', 'rne', 'ctps', 'cert_nascimento', 'cert_casamento', 'cert_uniao', 'cert_obito',
-    'resid', 'decl_resid', 'holerite', 'prolabore', 'extrato', 'fgts', 'ir', 'contrato_social', 'simples'];
+    'resid', 'decl_resid', 'holerite', 'prolabore', 'extrato', 'fgts', 'ir', 'contrato_social', 'cartao_cnpj', 'simples'];
   var FEMININOS = { cnh: 1, ctps: 1, cert_nascimento: 1, cert_casamento: 1, cert_uniao: 0, cert_obito: 1, decl_resid: 1, simples: 1 };
 
   function previaSegura(url) { return /^blob:/.test(String(url || '')) ? String(url) : ''; }
@@ -635,8 +666,9 @@
 
     var titulo, sub;
     if (!tipo) {
-      titulo = 'Não consegui identificar este documento';
-      sub = 'Escolha o tipo abaixo' + (estado.compradores.length > 1 ? ' e de quem é.' : '.');
+      titulo = doc.confirmado ? 'Outro documento' : 'Não consegui identificar este documento';
+      sub = item ? 'Escolha o tipo abaixo.'
+        : 'Escolha o tipo abaixo' + (estado.compradores.length > 1 ? ' e de quem é' : '') + '. Se não estiver na lista, confirme como Outro documento: ele entra no fim da pasta.';
     } else {
       var art = FEMININOS[tipo] ? 'uma ' : 'um ';
       titulo = doc.confirmado || doc.tipoDefinido ? rotulo(tipo) : 'Parece ' + art + Leitura.rotuloOrigem(tipo);
@@ -664,9 +696,19 @@
     var campoData = pedeData ?
       '<div class="campo"><label for="dc-data">Data de emissão</label><input id="dc-data" name="data" placeholder="dd/mm/aaaa" inputmode="numeric" autocomplete="off" value="' + esc(dataVal) + '"></div>' : '';
 
+    // o mes lido decide se os extratos cobrem o periodo: precisa aparecer e poder ser corrigido
+    var periodo = '';
+    if (tipo === 'extrato') {
+      var cs2 = (doc.leitura.competencias || []).slice().sort();
+      var de = ui.de != null ? ui.de : cs2[0] || '', ate = ui.ate != null ? ui.ate : cs2[cs2.length - 1] || '';
+      periodo = '<div class="dc-perg-dois">' +
+        '<div class="campo"><label for="dc-de">Extrato de</label><select id="dc-de">' + opcoesMes(hojeISO, 36, de) + '</select></div>' +
+        '<div class="campo"><label for="dc-ate">Até</label><select id="dc-ate">' + opcoesMes(hojeISO, 36, ate) + '</select></div></div>';
+    }
+
     var irmaos = estado.documentos.filter(function (d) { return d.id !== doc.id && !d.processando && doc.itemId != null && d.itemId === doc.itemId; });
     var outros = irmaos.length ? '<div><p class="rot" style="margin-bottom:8px">Outros arquivos deste item</p><div class="chips">' +
-      irmaos.map(function (d) { return '<button type="button" class="chip" data-a="abrir" data-d="' + esc(d.id) + '">' + esc(d.nome) + '</button>'; }).join('') + '</div></div>' : '';
+      irmaos.map(function (d) { return '<button type="button" class="chip" data-a="abrir" data-d="' + esc(d.id) + '">' + esc(tipoLido(d) === 'extrato' && d.leitura.competencias.length ? nomeComMes(d) : d.nome) + '</button>'; }).join('') + '</div></div>' : '';
 
     return '<div class="dc-modal-fundo" data-a="fundo">' +
       '<div class="dc-modal" role="dialog" aria-modal="true" aria-labelledby="dc-conf-t">' +
@@ -679,7 +721,7 @@
               '<p class="mini dc-arq-nome">' + esc(doc.nome) + '</p></div>' +
             '<button type="button" class="ico-btn" data-a="fechar-conf" aria-label="Fechar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>' +
           '<div class="campo"><label for="dc-tipo">Tipo de documento</label><select id="dc-tipo" data-a="tipo">' + opcoesTipo + '</select></div>' +
-          dono + campoData + outros +
+          dono + campoData + periodo + outros +
           (ui.info ? '<p class="mini dc-info" role="status">' + esc(ui.info) + '</p>' : '') +
           (ui.erro ? '<p class="dc-erro" role="alert">' + esc(ui.erro) + '</p>' : '') +
           '<div class="dc-modal-pe">' +
@@ -942,10 +984,14 @@
     grupos.forEach(function (g, i) { if (i > 0) set[g[0]] = 1; });
     var fios = '';
     for (var p = 1; p <= total; p++) {
-      fios += '<div class="folha dc-ferr-folha"><i style="width:70%"></i><i></i><i style="width:55%"></i><span class="num">' + p + '</span></div>';
+      var previa = (ui.previas || [])[p - 1];
+      fios += '<div class="dc-ferr-par"><div class="folha dc-ferr-folha" data-p="' + (p - 1) + '">' + (previa
+        ? '<img src="' + esc(previa) + '" alt="Prévia da página ' + p + '" draggable="false">'
+        : '<i style="width:70%"></i><i></i><i style="width:55%"></i>') + '<span class="num">' + p + '</span></div>';
       if (p < total) {
         fios += '<button type="button" class="dc-ferr-corte' + (set[p] ? ' on' : '') + '" data-a="ferr-corte" data-v="' + p + '" aria-pressed="' + (set[p] ? 'true' : 'false') + '" aria-label="Cortar depois da página ' + p + '"><span></span></button>';
       }
+      fios += '</div>';
     }
     var resumo = grupos.length > 1
       ? 'Vai gerar ' + grupos.length + ' arquivos: ' + grupos.map(textoGrupo).join(', ') + '.'

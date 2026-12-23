@@ -115,8 +115,12 @@
       fracos: ['CLAUSULA PRIMEIRA', 'CLAUSULA', 'SOCIOS', 'CAPITAL SOCIAL', 'LTDA', 'OBJETO SOCIAL', 'JUNTA COMERCIAL'] },
     { tipo: 'simples',
       fortes: ['SIMPLES NACIONAL', 'DECLARACAO DO SIMPLES', 'DASN SIMEI', 'DEFIS', 'PGDAS D'],
-      fracos: ['CNPJ', 'FATURAMENTO', 'RECEITA BRUTA', 'DAS', 'MICROEMPREENDEDOR'] }
+      fracos: ['CNPJ', 'FATURAMENTO', 'RECEITA BRUTA', 'DAS', 'MICROEMPREENDEDOR'] },
+    { tipo: 'cartao_cnpj',
+      fortes: ['COMPROVANTE DE INSCRICAO E DE SITUACAO CADASTRAL', 'CADASTRO NACIONAL DA PESSOA JURIDICA'],
+      fracos: ['CNPJ', 'NOME EMPRESARIAL', 'NATUREZA JURIDICA', 'TITULO DO ESTABELECIMENTO', 'MATRIZ'] }
   ];
+  var CONFIANCA_PERIODO = 0.85; // "extrato" com o periodo escrito nao deixa duvida
 
   // quantas letras podem vir trocadas: termo curto continua exato
   function tolerancia(termo) {
@@ -194,8 +198,27 @@
       if (pt > melhorPt + 1e-9) { melhorPt = pt; melhor = REGRAS[i].tipo; }
     }
     var conf = Math.round(melhorPt * 100) / 100;
+    if (melhor === 'extrato' && norm.indexOf(' EXTRATO ') >= 0 && periodosEscritos(semAcento(juntarAcentos(texto))).length) conf = Math.max(conf, CONFIANCA_PERIODO);
     if (!melhor || conf < LIMIAR_MINIMO) return { tipo: null, confianca: conf };
     return { tipo: melhor, confianca: conf };
+  }
+
+  // documentos que costumam vir no mesmo arquivo contam como um so
+  var FAMILIA = { cnh: 'id', rg: 'id', cpf: 'id', passaporte: 'id', rne: 'id', decl_resid: 'resid' };
+  var CONFIANCA_MISTURA = 0.85;
+  var LETRAS_DE_IDENTIDADE = 1200; // contrato e escritura citam RG e CPF em paginas cheias de texto
+
+  // tipos encontrados quando o PDF junta documentos diferentes; [] quando e um documento so
+  function mistura(paginas) {
+    var tipos = [], familias = {}, n = 0;
+    paginas.forEach(function (t) {
+      var c = classificar(t);
+      if (!c.tipo || c.confianca < CONFIANCA_MISTURA) return;
+      var f = FAMILIA[c.tipo] || c.tipo;
+      if (f === 'id' && t.replace(/\s/g, '').length > LETRAS_DE_IDENTIDADE) return;
+      if (!familias[f]) { familias[f] = 1; n++; tipos.push(c.tipo); }
+    });
+    return n > 1 ? tipos : [];
   }
 
   var ROTULOS = {
@@ -204,7 +227,7 @@
     cert_uniao: 'documento de união estável', cert_obito: 'certidão de óbito',
     resid: 'comprovante de residência', decl_resid: 'declaração de residência',
     holerite: 'holerite', prolabore: 'pró-labore', extrato: 'extrato', fgts: 'extrato do FGTS',
-    ir: 'Imposto de Renda', contrato_social: 'contrato social', simples: 'declaração do Simples'
+    ir: 'Imposto de Renda', contrato_social: 'contrato social', simples: 'declaração do Simples', cartao_cnpj: 'cartão CNPJ'
   };
   function rotuloOrigem(tipo) {
     return Object.prototype.hasOwnProperty.call(ROTULOS, tipo) ? ROTULOS[tipo] : 'documento';
@@ -372,6 +395,29 @@
   // datas com rotulo de cadastro ou de impressao nao sao lancamento (ex.: "Cliente desde 03/05/2019")
   var RE_FORA_DE_LANCAMENTO = /(?:DESDE|ABERTURA|NASCIMENTO|NASC|EMISSAO|EMITID[OA]|EXPEDICAO|GERAD[OA]|IMPRESS[OA]|ADMISSAO|VENCIMENTO|VALIDADE|ATUALIZAD[OA]|CONSULTA)[^0-9\n]{0,12}$/;
 
+  // "Movimentacao entre: 01/04/2026 e 30/04/2026", "Periodo de 01/04/2026 a 30/04/2026"
+  function periodosEscritos(up) {
+    var re = /(?:MOVIMENTACAO|MOVIMENTACOES|PERIODO|LANCAMENTOS|EXTRATO)[^0-9\n]{0,30}(\d{1,2})\/(\d{1,2})\/(\d{4})\s*(?:E|A|ATE|-|\u2013)\s*(\d{1,2})\/(\d{1,2})\/(\d{4})(?!\d)/g;
+    var out = [], m;
+    while ((m = re.exec(up))) {
+      var de = montarData(m[1], m[2], m[3]), ate = montarData(m[4], m[5], m[6]);
+      if (de && ate && de <= ate) out.push({ de: de, ate: ate });
+    }
+    return out;
+  }
+
+  // o periodo escrito manda: saldo anterior e "ultimos lancamentos" trazem datas de outros meses
+  function competenciasExtrato(up, hoje) {
+    var set = {};
+    periodosEscritos(up).forEach(function (p) {
+      for (var t = +p.de.slice(0, 4) * 12 + +p.de.slice(5, 7) - 1, fim = +p.ate.slice(0, 4) * 12 + +p.ate.slice(5, 7) - 1; t <= fim; t++) {
+        set[Math.floor(t / 12) + '-' + p2(t % 12 + 1)] = 1;
+      }
+    });
+    var escritos = filtrarCompetencias(set, hoje);
+    return escritos.length ? escritos : competenciasDasDatas(up, hoje);
+  }
+
   function competenciasDasDatas(up, hoje) {
     var set = {}, l = varrerDatas(up);
     for (var i = 0; i < l.length; i++) {
@@ -446,6 +492,13 @@
     return undefined;
   }
 
+  // "Endereco de devolucao", "Endereco insuficiente" (verso da conta) nao sao o endereco do cliente
+  var RE_LOGRADOURO = /(^|[^A-Z])(RUA|R|AV|AVENIDA|TRAVESSA|TV|ALAMEDA|AL|RODOVIA|ROD|ESTRADA|ESTR|PRACA|LARGO|QUADRA|QD|SITIO|FAZENDA|CONDOMINIO|VILA)(?![A-Z])|\d/;
+  function validarEndereco(orig, up) {
+    if (/^(DE|DA|DO|DOS|DAS|PARA|ELETRONICO)( |$)/.test(up) || !RE_LOGRADOURO.test(up)) return null;
+    return validarTextoLivre(8, 120)(orig);
+  }
+
   function validarTextoLivre(min, max, cortar) {
     return function (orig) {
       var v = cortar ? orig.split(cortar)[0] : orig;
@@ -493,6 +546,8 @@
 
   function extrairCampos(texto, tipo, hojeISO) {
     var hoje = hojeDe(hojeISO);
+    // identidade: a data por extenso e a do decreto ou da lei, que o leitor pode juntar a linha da emissao
+    if (tipo === 'rg' && /DECRETO|(^|[^A-Z])LEI N/.test(semAcento(juntarAcentos(texto)))) texto = texto.replace(/(?:DE )?\d{1,2} DE [A-Z\u00c0-\u00ff]{4,9} DE \d{4}\.?/gi, '');
     var linhas = prepararLinhas(texto);
     var todo = linhas.up_todo;
     var c = { competencias: [] };
@@ -501,6 +556,8 @@
     if (cpf) c.cpf = cpf;
 
     var rg = acharRg(todo);
+    // na identidade nova o numero do registro geral e o proprio CPF
+    if (!rg && tipo === 'rg' && cpf && /REGISTRO GERAL\s*[-\u2013]\s*CPF/.test(todo)) rg = cpf;
     if (rg) c.rg = rg;
 
     var nome = valorPorRotulo(linhas,
@@ -510,7 +567,7 @@
     var nasc = dataAposRotulo(todo, 'NASCIMENTO', hoje) || dataAbaixoDoRotulo(linhas, 'NASCIMENTO', hoje);
     if (nasc) c.nascimento = nasc;
 
-    var end = valorPorRotulo(linhas, 'ENDERECO DO IMOVEL|ENDERECO|LOGRADOURO', validarTextoLivre(8, 120));
+    var end = valorPorRotulo(linhas, 'ENDERECO(?: D[AEO] (?:IMOVEL|INSTALACAO|ENTREGA|UNIDADE CONSUMIDORA))?|LOGRADOURO', validarEndereco);
     if (end) c.endereco = end;
 
     if (TIPOS_EMPREGADOR[tipo]) {
@@ -541,7 +598,7 @@
     if (emi) c.dataEmissao = emi;
 
     if (tipo === 'holerite' || tipo === 'prolabore') c.competencias = competenciasHolerite(linhas, hoje);
-    else if (tipo === 'extrato') c.competencias = competenciasDasDatas(todo, hoje);
+    else if (tipo === 'extrato') c.competencias = competenciasExtrato(todo, hoje);
 
     return c;
   }
@@ -566,6 +623,7 @@
     LIMIAR_LINHA: LIMIAR_LINHA,
     lerLinhas: lerLinhas,
     classificar: classificar,
+    mistura: mistura,
     validarCpf: validarCpf,
     extrairCampos: extrairCampos,
     rotuloOrigem: rotuloOrigem

@@ -118,7 +118,7 @@ test('com a senha, segue em imagem', async () => {
 });
 test('PDF com texto nao chama OCR e fica como pdf', async () => {
   let ocr = 0;
-  const r = await A.processar(entradaPdf, depsPdfAberto({ texto: 'CARTEIRA NACIONAL DE HABILITACAO', ocr: () => ocr++ }), HOJE);
+  const r = await A.processar(entradaPdf, depsPdfAberto({ texto: 'CARTEIRA NACIONAL DE HABILITACAO\nNOME: MARINA EXEMPLO SOUZA\nCPF 529.982.247-25', ocr: () => ocr++ }), HOJE);
   assert.equal(ocr, 0);
   assert.equal(r.leitura.tipo, 'cnh');
   assert.ok(r.paginas.every(p => p.formato === 'pdf' && p.somenteImagem === false));

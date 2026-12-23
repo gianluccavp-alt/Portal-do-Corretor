@@ -304,6 +304,22 @@
     return previaPdf.doc;
   }
 
+  // miniaturas de um PDF, uma por vez; aoPronta(i, url) recebe uma URL blob: que quem chama revoga
+  function miniaturas(bytes, lado, vivo, aoPronta) {
+    return pdfjs().then(function (m) {
+      return m.getDocument({ data: bytes.slice(), wasmUrl: url('assets/vendor/pdfjs/wasm/'), isEvalSupported: false }).promise;
+    }).then(function (doc) {
+      function fechar() { try { if (doc.loadingTask) doc.loadingTask.destroy(); } catch (e) { /* so libera memoria */ } }
+      function proxima(i) {
+        if (i === doc.numPages || !vivo()) return;
+        return renderizarPagina(doc, i, lado).then(function (c) { return canvasParaJpeg(c, 0.8); }).then(function (j) {
+          if (vivo()) aoPronta(i, URL.createObjectURL(new Blob([j], { type: 'image/jpeg' })));
+        }).catch(function () { /* pagina com defeito fica com o desenho de folha */ }).then(function () { return proxima(i + 1); });
+      }
+      return Promise.resolve(proxima(0)).then(fechar, fechar);
+    });
+  }
+
   function girarCanvas(canvas, graus) {
     graus = ((graus % 360) + 360) % 360;
     if (!graus) return canvas;
@@ -345,7 +361,7 @@
     converter: converter,
     ocr: ocr,
     prepararOcr: function () { return obterLeitor().pronto; },
-    cancelarOcr: encerrarOcr,
+    cancelarOcr: encerrarOcr, miniaturas: miniaturas,
     carregarScript: carregarScript,
     baixar: baixar,
     recomprimir: recomprimir,

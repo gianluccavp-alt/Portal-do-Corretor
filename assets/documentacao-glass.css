@@ -38,12 +38,13 @@ body.dc .dc-ab-comp .anel-2,body.dc .dc-hero-comp .anel-3{background:var(--gl-bg
 html[data-tema="escuro"] body.dc .item,html[data-tema="escuro"] body.dc .tile,html[data-tema="escuro"] body.dc .chip:not(.on),
 html[data-tema="escuro"] body.dc .sec{background:#1F2326;border-color:var(--dc-line)}
 html[data-tema="escuro"] body.dc .tile.on{background:var(--dc-rosa);border-color:#E4032B}
-html[data-tema="escuro"] body.dc .item:hover,html[data-tema="escuro"] body.dc .tile:hover,html[data-tema="escuro"] body.dc .sec:hover{border-color:#FF5C74}
+html[data-tema="escuro"] body.dc .item:hover,html[data-tema="escuro"] body.dc .sec:hover{border-color:#FF5C74}
 html[data-tema="escuro"] body.dc .card{background:rgba(26,29,32,.86)}
 html[data-tema="escuro"] body.dc .drop{background:rgba(255,255,255,.04);border-color:var(--dc-line2)}
 html[data-tema="escuro"] body.dc .aviso:not(.aviso-e):not(.dc-ferr-ok){background:var(--dc-warn-bg)}
 html[data-tema="escuro"] body.dc .campo input,html[data-tema="escuro"] body.dc .campo select{background:#24282B;border-color:rgba(255,255,255,.16)}
 html[data-tema="escuro"] body.dc .campo option{background:#1A1D20;color:#F2F4F5}
+html[data-tema="escuro"] body.dc .tile:not(.on):hover{border-color:rgba(255,255,255,.34)}
 html[data-tema="escuro"] body.dc .dc-pe{background:#14171A}
 html[data-tema="escuro"] body.dc .dc-modal{background:#1A1D20;box-shadow:0 0 0 1px var(--dc-line),0 30px 80px -20px rgba(0,0,0,.8)}
 html[data-tema="escuro"] body.dc .dc-nav a[aria-current="page"]{color:#FF9AAB}
@@ -61,4 +62,9 @@ html[data-tema="escuro"] body.dc .dc-modal-fundo{background:rgba(0,0,0,.7)}
   body.dc .dc-nav a[aria-current="page"]{font-weight:600;color:var(--red-soft);background:var(--chip-on);box-shadow:var(--chip-on-sh)}
   body.dc .dc-barra{margin:8px 26px 0;border-radius:99px;background:var(--dc-soft)}
   body.dc .dc-docs-lat,body.dc .dc-lat{top:120px}
+
+  /* rodape de acoes: vidro flutuante, como o cabecalho */
+  body.dc .dc-pe-linha,html[data-tema="escuro"] body.dc .dc-pe-linha{bottom:16px;width:calc(100% - 64px);max-width:1216px;margin:0 auto 20px;padding:12px 16px;
+    border:1px solid var(--gl-bd);border-radius:26px;background:var(--gl-bg);-webkit-backdrop-filter:var(--gl-blur);backdrop-filter:var(--gl-blur);box-shadow:var(--gl-hi),var(--gl-sh)}
+  body.dc .dc-baixar-pe.dc-pe-linha{max-width:652px}
 }

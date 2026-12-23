@@ -16,6 +16,7 @@
   var LIMITES = { arquivoBytes: 41943040, paginasPorPasta: 150, paginasOcr: 6 };
   var TEXTO_CURTO = 1000; // a CNH digital traz ~440 letras genericas e os dados so na imagem
   var GIROS = [0, 90, 270, 180];
+  var IDENTIDADES = { cnh: 1, rg: 1 };
   var LER_TUDO = { extrato: 1, holerite: 1, prolabore: 1 }; // o periodo pode estar em qualquer pagina
   var OCR_TIMEOUT_MS = 60000;
   var OCR_PARTIDA_MS = 180000; // baixar motor e idioma pode demorar no celular: conta a parte
@@ -160,6 +161,12 @@
     return null;
   }
 
+  // o texto do PDF dispensa ler a imagem? Identidade digital traz so frases gerais no texto e os dados na imagem
+  function textoBasta(l) {
+    if (!l.tipo) return false;
+    return IDENTIDADES[l.tipo] ? !!(l.campos.nome && l.campos.cpf) : true;
+  }
+
   // false sugere que a foto cortou parte do documento
   function camposEsperados(tipo, campos) {
     campos = campos || {};
@@ -295,6 +302,9 @@
         aLer.push({ pagina: i, jpeg: jpeg, temTexto: temTexto, curta: t.length < TEXTO_CURTO });
       }
       function linhasAteAqui() { return [].concat.apply([], porPagina); }
+      function tiposMisturados() {
+        return Leitura.mistura(porPagina.map(function (p) { return p.map(function (l) { return l.texto; }).join('\n'); }));
+      }
       function completo() {
         var l = Leitura.lerLinhas(linhasAteAqui(), hojeISO);
         return l.confianca >= Leitura.LIMIAR_SEGURO && !LER_TUDO[l.tipo] && camposEsperados(l.tipo, l.campos);
@@ -317,9 +327,9 @@
       for (var i = 0; i < n; i++) (function (k) { seq = seq.then(function () { return paginaI(k); }); })(i);
 
       return seq.then(function () {
-        // o texto do PDF so basta se disser que documento e
-        var textoDizOTipo = Leitura.classificar(linhasAteAqui().map(function (l) { return l.texto; }).join('\n')).tipo !== null;
-        var fila = aLer.filter(function (x) { return !x.temTexto || (!textoDizOTipo && x.curta); });
+        var basta = textoBasta(Leitura.lerLinhas(linhasAteAqui(), hojeISO));
+        // varios documentos juntos: o corretor vai separar, e cada parte e lida depois
+        var fila = tiposMisturados().length ? [] : aLer.filter(function (x) { return !x.temTexto || (!basta && x.curta); });
         var preferida = 0;
         function proxima(k) {
           if (k === fila.length) return;
@@ -345,7 +355,13 @@
         if (primeiraImagem < 0) return null;
         return Promise.resolve(pdf.cinza(primeiraImagem)).catch(function () { return null; });
       }).then(function (cinza) {
-        return fechar(entrada, paginas, linhasAteAqui(), cinza, hojeISO, { paginaPdf: true, leituras: leituras, naoLidas: naoLidas });
+        var r = fechar(entrada, paginas, linhasAteAqui(), cinza, hojeISO, { paginaPdf: true, leituras: leituras, naoLidas: naoLidas });
+        r.mistura = tiposMisturados();
+        if (r.mistura.length) { // dados de um documento nao podem valer para a pasta inteira
+          r.leitura = { tipo: null, confianca: 0, campos: {} };
+          r.qualidade.corteProvavel = false;
+        }
+        return r;
       });
     }).catch(function (e) {
       return resultado(e && (e.codigo === 'senha' || e.name === 'PasswordException') ? 'senha' : 'corrompido');

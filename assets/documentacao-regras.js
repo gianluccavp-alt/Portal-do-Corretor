@@ -21,9 +21,9 @@
   var PERFIS = [
     { id: 'assal', titulo: 'Assalariado', icone: 'holerite' },
     { id: 'serv', titulo: 'Servidor público', icone: 'maleta' },
-    { id: 'emp', titulo: 'Empresário', icone: 'contrato' },
+    { id: 'emp', titulo: 'Empresário', detalhe: 'Renda na conta pessoal', icone: 'contrato' },
     { id: 'aut', titulo: 'Autônomo', icone: 'carteira' },
-    { id: 'pj', titulo: 'Pessoa Jurídica', icone: 'predio' }
+    { id: 'pj', titulo: 'Pessoa Jurídica', detalhe: 'Renda na conta da empresa', icone: 'predio' }
   ];
 
   var CIVIS = [
@@ -59,7 +59,7 @@
   }
 
   function contrato(chave) {
-    return renda(chave, 'contrato', 'Contrato Social e última alteração', 'Da empresa do cliente', ['contrato_social']);
+    return renda(chave, 'contrato', 'Contrato Social e última alteração', 'Da empresa do cliente. O cartão CNPJ pode ir junto', ['contrato_social', 'cartao_cnpj']);
   }
 
   function rendaAssociativo(p) {
