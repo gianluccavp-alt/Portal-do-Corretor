@@ -402,6 +402,11 @@
         corpo = '<p class="mini">' + (d.leitura.dataEmissao ? 'Data que li no documento: ' + fmtDataBR(d.leitura.dataEmissao) + '.' : 'Não achei a data de emissão. Abra e confira.') + '</p>' +
           '<div class="chips"><button type="button" class="sec" data-a="confirmar-lista"' + dd + '>Sim, está</button>' +
           '<button type="button" class="sec" data-a="abrir"' + dd + '>Ver documento</button></div>';
+      } else if (falta === 'pessoa') {
+        titulo = 'Este documento está no nome de outra pessoa.';
+        corpo = '<p class="mini">' + (d.leitura.nomeLido ? 'Nome que li: ' + esc(d.leitura.nomeLido) + '.' : 'O CPF é diferente do CPF do cliente.') + '</p>' +
+          '<div class="chips"><button type="button" class="sec" data-a="confirmar-lista"' + dd + '>Está certo, manter</button>' +
+          '<button type="button" class="sec" data-a="abrir"' + dd + '>Ver documento</button></div>';
       } else {
         titulo = 'Não consegui ler a data.';
         corpo = campoResposta(d, 'data', 'Data de emissão', '', resp.data);
@@ -442,7 +447,7 @@
     function linha(s) {
       var d = s.doc, dono = d.compradores.length;
       var quem = !dois ? '' : (!dono ? '. Falta dizer de quem é' : (dono > 1 ? ' dos dois compradores' : ' do comprador ' + (d.compradores[0] + 1)));
-      var corpo = ico(s.item.icone, 40) + '<span class="item-c"><span class="item-t">' + esc(nomeComMes(d)) + '</span>' +
+      var corpo = ico(s.item.icone, 40) + '<span class="item-c"><span class="item-t">' + esc(nomeComMes(d) + (dois && d.leitura.nomeLido ? ' de ' + d.leitura.nomeLido : '')) + '</span>' +
         '<span class="item-d">' + esc('Vai para: ' + s.item.titulo + quem) + '</span><span class="item-d dc-arq-nome">' + esc(d.nome) + '</span></span>';
       return '<div class="item"><button type="button" class="item-abre" data-a="abrir" data-d="' + esc(d.id) + '">' + corpo +
         (s.segura || dono ? '' : '<span class="tag t-duv">Escolher</span>') + '</button>' +
@@ -505,6 +510,10 @@
     return out;
   }
 
+  function avisoRepetido(nome, docId) {
+    return { nome: nome, titulo: 'Este arquivo já está na pasta', texto: 'O conteúdo é igual ao de outro arquivo que você já anexou.', doc: docId, repetido: true };
+  }
+
   function avisoQualidade(a, i) {
     var titulo = String(a.titulo || ''), nome = String(a.nome || '');
     var texto = titulo.indexOf(nome) >= 0 || !nome ? a.texto : nome + ': ' + a.texto;
@@ -512,7 +521,8 @@
       '<div style="flex:1 1 auto;min-width:0"><b>' + esc(titulo) + '</b><span>' + esc(texto) + '</span></div>' +
       (a.giros ? '<button type="button" class="gho" style="flex:none" data-a="girar-sugerido" data-i="' + i + '">Girar no PDF</button>' : '') +
       (a.separar ? '<button type="button" class="gho" style="flex:none" data-a="separar-misto" data-i="' + i + '">Separar agora</button>' : '') +
-      '<button type="button" class="gho" style="flex:none" data-a="usar-assim" data-i="' + i + '">' + (a.erro ? 'Entendi' : 'Usar assim') + '</button></div>';
+      (a.repetido ? '<button type="button" class="gho" style="flex:none" data-a="remover-repetido" data-i="' + i + '">Tirar o repetido</button>' : '') +
+      '<button type="button" class="gho" style="flex:none" data-a="usar-assim" data-i="' + i + '">' + (a.erro ? 'Entendi' : a.repetido ? 'Manter os dois' : 'Usar assim') + '</button></div>';
   }
 
   function itemLendo(estado, lendo) {
@@ -1111,7 +1121,7 @@
     origemCampo: origemCampo,
     pastaEmAndamento: pastaEmAndamento,
     decidirRetomada: decidirRetomada,
-    avisosDaLeitura: avisosDaLeitura, mensagemErro: mensagemErro,
+    avisosDaLeitura: avisosDaLeitura, avisoRepetido: avisoRepetido, mensagemErro: mensagemErro,
     textoLendo: textoLendo,
     telaFerramentas: telaFerramentas,
     telaEmBreve: telaEmBreve

@@ -100,6 +100,16 @@
 
   // ---------- ordem dos documentos ----------
 
+  function mesBR(c) { var m = /^(\d{4})-(\d{2})/.exec(c); return m ? m[2] + '/' + m[1] : c; }
+
+  // holerite e extrato dizem o mes; os demais, o nome do item
+  function rotuloNoItem(d, item) {
+    var t = d.leitura && d.leitura.tipo, cs = ((d.leitura && d.leitura.competencias) || []).slice().sort();
+    if (!cs.length || (t !== 'holerite' && t !== 'prolabore' && t !== 'extrato')) return item.titulo;
+    var r = Leitura.rotuloOrigem(t);
+    return r.charAt(0).toUpperCase() + r.slice(1) + ' de ' + mesBR(cs[0]) + (cs.length > 1 ? ' a ' + mesBR(cs[cs.length - 1]) : '');
+  }
+
   // entradas {doc, rotulo} na ordem do PDF; compartilhado so uma vez, sem item por ultimo.
   // Nenhum documento com paginas fica de fora, mesmo que o item dele nao exista no checklist
   function entradasOrdenadas(estado, hojeISO) {
@@ -118,7 +128,7 @@
           var quem = d.compradores.length > 1
             ? 'Comprador ' + d.compradores.map(function (i) { return i + 1; }).join(' e ')
             : 'Comprador ' + (g.comprador + 1);
-          lista.push({ doc: d, rotulo: quem + ' · ' + it.item.titulo });
+          lista.push({ doc: d, rotulo: quem + ' · ' + rotuloNoItem(d, it.item) });
         });
       });
     });
@@ -696,7 +706,7 @@
   var API = {
     A4: A4, FAIXA_RODAPE: FAIXA_RODAPE, LIMITE_BYTES: LIMITE_BYTES,
     seguroWinAnsi: seguroWinAnsi, nomeArquivo: nomeArquivo,
-    ordemDocumentos: ordemDocumentos, posicionar: posicionar, montar: montar, quebrarValor: quebrarValor,
+    ordemDocumentos: ordemDocumentos, entradasOrdenadas: entradasOrdenadas, posicionar: posicionar, montar: montar, quebrarValor: quebrarValor,
     NIVEIS: NIVEIS, restaurar: restaurar, comprimirAteCaber: comprimirAteCaber, estimarBytes: estimarBytes, formatarMB: formatarMB
   };
 

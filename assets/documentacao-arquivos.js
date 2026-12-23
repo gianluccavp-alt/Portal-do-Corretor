@@ -52,7 +52,19 @@
       var m = /\.(docx|xlsx|pptx)$/i.exec(String(nome || ''));
       return m ? m[1].toLowerCase() : 'desconhecido';
     }
-    return 'desconhecido';
+    if (!/\.pdf$/i.test(String(nome || ''))) return 'desconhecido';
+    for (var k = 1; k < Math.min(1024, bytes.length - 3); k++) if (comeca(bytes, ascii('%PDF'), k)) return 'pdf'; // sobra antes do cabecalho
+    return 'corrompido';
+  }
+
+  // resumo do conteudo, so para reconhecer o mesmo arquivo na mesma sessao
+  function impressao(bytes) {
+    var a = 2166136261, b = 5381;
+    for (var i = 0; i < bytes.length; i++) {
+      a = Math.imul(a ^ bytes[i], 16777619);
+      b = (Math.imul(b, 33) + bytes[i]) | 0;
+    }
+    return bytes.length + '-' + (a >>> 0) + '-' + (b >>> 0);
   }
 
   // ---------- texto do pdf.js ----------
@@ -373,7 +385,7 @@
     var tipo = detectarTipo(entrada.nome, bytes);
     if (tipo === 'vazio') return Promise.resolve(resultado(tipo));
     if (bytes.length > LIMITES.arquivoBytes) return Promise.resolve(resultado('grande'));
-    if (tipo === 'antigo' || tipo === 'desconhecido') return Promise.resolve(resultado(tipo));
+    if (tipo === 'antigo' || tipo === 'desconhecido' || tipo === 'corrompido') return Promise.resolve(resultado(tipo));
 
     if (tipo === 'pdf') return processarPdf(entrada, bytes, deps, hojeISO);
     if (tipo === 'docx' || tipo === 'xlsx' || tipo === 'pptx') {
@@ -387,6 +399,7 @@
   var API = {
     LIMITES: LIMITES,
     detectarTipo: detectarTipo,
+    impressao: impressao,
     textoDosItens: textoDosItens,
     ehPdf: ehPdf,
     separarLote: separarLote,
