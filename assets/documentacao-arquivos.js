@@ -13,11 +13,14 @@
   var noNode = typeof module !== 'undefined' && module.exports;
   var Leitura = noNode ? require('./documentacao-leitura.js') : raiz.DocLeitura;
 
-  var LIMITES = { arquivoBytes: 41943040, paginasPorPasta: 150 };
-  var OCR_PAGINAS = 2;
+  var LIMITES = { arquivoBytes: 41943040, paginasPorPasta: 150, paginasOcr: 6 };
+  var TEXTO_CURTO = 1000; // a CNH digital traz ~440 letras genericas e os dados so na imagem
+  var GIROS = [0, 90, 270, 180];
+  var LER_TUDO = { extrato: 1, holerite: 1, prolabore: 1 }; // o periodo pode estar em qualquer pagina
   var OCR_TIMEOUT_MS = 60000;
   var OCR_PARTIDA_MS = 180000; // baixar motor e idioma pode demorar no celular: conta a parte
   var CONFIANCA_BOA = 0.6;
+  var TRATAR = true; // endireitar e tirar sombra na copia que vai ao leitor (medido em 2026-12-23)
 
   // ---------- tipo pelos bytes ----------
 
@@ -174,7 +177,7 @@
     return { arquivo: arquivo, formato: formato, indice: indice, rotacao: 0, envolvida: false, somenteImagem: somenteImagem };
   }
   function resultado(erro, extra) {
-    var r = { paginas: [], leitura: { tipo: null, confianca: 0, campos: {} }, qualidade: { problemas: [], corteProvavel: false, mensagem: null }, erro: erro };
+    var r = { paginas: [], leitura: { tipo: null, confianca: 0, campos: {} }, qualidade: { problemas: [], corteProvavel: false, mensagem: null }, paginasNaoLidas: 0, giroSugerido: [], erro: erro };
     if (extra) for (var k in extra) r[k] = extra[k];
     return r;
   }
@@ -196,36 +199,66 @@
     });
   }
 
-  // falha ou tempo esgotado viram texto vazio; no tempo esgotado o trabalho e cancelado (deps.cancelarOcr)
-  // para nao deixar o reconhecimento preso no mesmo worker e travar as paginas seguintes.
+  function letras(linhas) { return linhas.reduce(function (n, l) { return n + l.texto.replace(/\s/g, '').length; }, 0); }
+  function peso(linhas) { return linhas.reduce(function (n, l) { return n + l.texto.replace(/\s/g, '').length * l.confianca; }, 0); }
+  function tipoSeguro(linhas) {
+    return Leitura.classificar(linhas.map(function (l) { return l.texto; }).join('\n')).confianca >= Leitura.LIMIAR_SEGURO;
+  }
+  function linhasDoTexto(t) { return t.split('\n').map(function (x) { return { texto: x, confianca: 1 }; }); }
+
+  // le a pagina e, se nada fez sentido, tenta girada; fica com a leitura de mais letras confiaveis.
+  // {linhas, rotacao, segura}
+  // deps.ocr devolve Linha[]; se o leitor ja se virou com a folha deitada, a lista traz `giro`, o que falta para endireitar
+  function lerGirando(deps, jpeg, preferida, parou, anotar) {
+    var ordem = [preferida].concat(GIROS.filter(function (g) { return g !== preferida; }));
+    var melhor = { linhas: [], rotacao: preferida, segura: false };
+    function tentar(k) {
+      if (k === ordem.length || parou()) return melhor;
+      return Promise.resolve(deps.ocr(jpeg, { rotacao: ordem[k], tratar: TRATAR })).then(function (ls) {
+        ls = ls || [];
+        var n = letras(ls), segura = tipoSeguro(ls);
+        if (!k || peso(ls) > peso(melhor.linhas)) {
+          melhor = { linhas: ls, rotacao: (ordem[k] + (ls.giro || 0)) % 360, segura: segura };
+          anotar(melhor);
+        }
+        return segura || (n && peso(ls) / n >= Leitura.LIMIAR_LINHA) ? melhor : tentar(k + 1);
+      });
+    }
+    return tentar(0);
+  }
+
+  // falha ou tempo esgotado viram leitura vazia; no tempo esgotado o trabalho e cancelado (deps.cancelarOcr)
+  // (vale a melhor rotacao ja lida) para nao deixar o reconhecimento preso no mesmo worker e travar as paginas seguintes.
   // A partida do worker tem tempo proprio: o limite de reconhecimento so comeca com ele pronto
-  function ocrSeguro(deps, jpeg) {
-    function cancelar() { if (deps.cancelarOcr) deps.cancelarOcr(); }
+  // e vale para a pagina inteira, com todas as rotacoes
+  function ocrSeguro(deps, jpeg, preferida) {
+    var acabou = false, vazia = { linhas: [], rotacao: preferida, segura: false }, parcial = vazia;
+    function cancelar() { acabou = true; if (deps.cancelarOcr) deps.cancelarOcr(); }
     var partida = deps.prepararOcr
       ? comTempo(function () { return deps.prepararOcr(); }, deps.tempoPartidaMs || OCR_PARTIDA_MS, cancelar)
       : Promise.resolve({ ok: true });
     return partida.then(function (p) {
-      if (!p.ok) return '';
-      return comTempo(function () { return deps.ocr(jpeg); }, deps.tempoOcrMs || OCR_TIMEOUT_MS, cancelar).then(function (r) {
-        return r.ok ? String(r.valor || '') : '';
-      });
+      if (!p.ok) return vazia;
+      return comTempo(function () {
+        return lerGirando(deps, jpeg, preferida, function () { return acabou; }, function (m) { if (!acabou) parcial = m; });
+      }, deps.tempoOcrMs || OCR_TIMEOUT_MS, cancelar).then(function (r) { return r.ok ? r.valor : parcial; });
     });
   }
 
-  function ler(texto, hojeISO) {
-    var cl = Leitura.classificar(texto);
-    var campos = cl.tipo ? Leitura.extrairCampos(texto, cl.tipo, hojeISO) : {};
-    return { tipo: cl.tipo, confianca: cl.confianca, campos: campos };
+  function girosDe(leituras) {
+    return leituras.filter(function (x) { return x.rotacao && x.segura; }).map(function (x) { return { pagina: x.pagina, rotacao: x.rotacao }; });
   }
 
-  function fechar(entrada, paginas, textos, imagemParaQualidade, hojeISO, opcoesQualidade) {
-    var leitura = ler(textos.join('\n'), hojeISO);
-    var problemas = imagemParaQualidade ? avaliarQualidade(imagemParaQualidade, opcoesQualidade) : [];
+  function fechar(entrada, paginas, linhas, imagemParaQualidade, hojeISO, extra) {
+    var leitura = Leitura.lerLinhas(linhas, hojeISO);
+    var problemas = imagemParaQualidade ? avaliarQualidade(imagemParaQualidade, extra) : [];
     var corte = !!(imagemParaQualidade && leitura.tipo && leitura.confianca >= CONFIANCA_BOA && !camposEsperados(leitura.tipo, leitura.campos));
     return resultado(null, {
       paginas: paginas,
       leitura: leitura,
-      qualidade: { problemas: problemas, corteProvavel: corte, mensagem: mensagemQualidade(problemas, entrada.nome, corte) }
+      qualidade: { problemas: problemas, corteProvavel: corte, mensagem: mensagemQualidade(problemas, entrada.nome, corte) },
+      paginasNaoLidas: extra.naoLidas || 0,
+      giroSugerido: girosDe(extra.leituras)
     });
   }
 
@@ -233,7 +266,10 @@
     return Promise.resolve().then(function () { return deps.normalizarImagem(entrada.bytes); }).then(function (img) {
       var id = deps.registrarArquivo(img.bytes);
       var paginas = [paginaBase(id, 'jpg', 0, true)];
-      return ocrSeguro(deps, img.bytes).then(function (texto) { return fechar(entrada, paginas, [texto], img, hojeISO); });
+      return ocrSeguro(deps, img.bytes, 0).then(function (l) {
+        l.pagina = 0;
+        return fechar(entrada, paginas, l.linhas, img, hojeISO, { leituras: [l] });
+      });
     }, function () {
       return resultado(tipo === 'heic' ? 'heic' : 'corrompido');
     });
@@ -251,8 +287,17 @@
       var n = pdf.paginas;
       var raster = !!pdf.criptografado;
       var idPdf = raster ? null : deps.registrarArquivo(bytes);
-      var paginas = [], textos = [], semTexto = [], seq = Promise.resolve();
-      var imagemQualidade = null;
+      var paginas = [], porPagina = [], aLer = [], leituras = [], naoLidas = 0, seq = Promise.resolve();
+
+      function anotar(i, t, temTexto, jpeg) {
+        porPagina[i] = temTexto ? linhasDoTexto(t) : [];
+        aLer.push({ pagina: i, jpeg: jpeg, temTexto: temTexto, curta: t.length < TEXTO_CURTO });
+      }
+      function linhasAteAqui() { return [].concat.apply([], porPagina); }
+      function completo() {
+        var l = Leitura.lerLinhas(linhasAteAqui(), hojeISO);
+        return l.confianca >= Leitura.LIMIAR_SEGURO && !LER_TUDO[l.tipo] && camposEsperados(l.tipo, l.campos);
+      }
 
       function paginaI(i) {
         return Promise.resolve(pdf.texto(i)).catch(function () { return ''; }).then(function (t) {
@@ -261,34 +306,43 @@
           if (raster) {
             return Promise.resolve(pdf.renderizar(i, 2000, 0.85)).then(function (jpeg) {
               paginas.push(paginaBase(deps.registrarArquivo(jpeg), 'jpg', 0, true));
-              if (temTexto) textos.push(t); else if (i < OCR_PAGINAS) semTexto.push(jpeg);
+              anotar(i, t, temTexto, jpeg);
             });
           }
           paginas.push(paginaBase(idPdf, 'pdf', i, !temTexto));
-          if (temTexto) textos.push(t);
-          else if (i < OCR_PAGINAS) semTexto.push(i);
+          anotar(i, t, temTexto, null);
         });
       }
       for (var i = 0; i < n; i++) (function (k) { seq = seq.then(function () { return paginaI(k); }); })(i);
 
       return seq.then(function () {
-        var ocrSeq = Promise.resolve();
-        semTexto.forEach(function (item) {
-          ocrSeq = ocrSeq.then(function () {
-            var jpeg = typeof item === 'number' ? Promise.resolve(pdf.renderizar(item, 2000, 0.85)) : Promise.resolve(item);
-            return jpeg.then(function (j) { return ocrSeguro(deps, j); }, function () { return ''; })
-              .then(function (t) { if (t) textos.push(t); });
+        // o texto do PDF so basta se disser que documento e
+        var textoDizOTipo = Leitura.classificar(linhasAteAqui().map(function (l) { return l.texto; }).join('\n')).tipo !== null;
+        var fila = aLer.filter(function (x) { return !x.temTexto || (!textoDizOTipo && x.curta); });
+        var preferida = 0;
+        function proxima(k) {
+          if (k === fila.length) return;
+          if (k > 0 && completo()) return;
+          if (k === LIMITES.paginasOcr) { naoLidas = fila.length - k; return; }
+          var x = fila[k];
+          return Promise.resolve(x.jpeg || pdf.renderizar(x.pagina, 2000, 0.85)).then(function (j) { return ocrSeguro(deps, j, preferida); }, function () { return null; }).then(function (l) {
+            if (l) {
+              if (l.segura) preferida = l.rotacao;
+              l.pagina = x.pagina;
+              leituras.push(l);
+              porPagina[x.pagina] = porPagina[x.pagina].concat(l.linhas);
+            }
+            return proxima(k + 1);
           });
-        });
-        return ocrSeq;
+        }
+        return proxima(0);
       }).then(function () {
         var primeiraImagem = -1;
         for (var k = 0; k < paginas.length; k++) if (paginas[k].somenteImagem) { primeiraImagem = k; break; }
         if (primeiraImagem < 0) return null;
         return Promise.resolve(pdf.cinza(primeiraImagem)).catch(function () { return null; });
       }).then(function (cinza) {
-        imagemQualidade = cinza;
-        return fechar(entrada, paginas, textos, imagemQualidade, hojeISO, { paginaPdf: true });
+        return fechar(entrada, paginas, linhasAteAqui(), cinza, hojeISO, { paginaPdf: true, leituras: leituras, naoLidas: naoLidas });
       });
     }).catch(function (e) {
       return resultado(e && (e.codigo === 'senha' || e.name === 'PasswordException') ? 'senha' : 'corrompido');

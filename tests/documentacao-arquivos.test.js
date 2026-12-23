@@ -24,6 +24,7 @@ const entradaDoc = { id: 'd1', nome: 'x.doc', bytes: b(0xD0, 0xCF, 0x11, 0xE0, 1
 const entradaVazia = { id: 'v1', nome: 'x.jpg', bytes: b() };
 const entradaGrande = { id: 'g1', nome: 'x.pdf', bytes: new Uint8Array(A.LIMITES.arquivoBytes + 1) };
 
+const linhasDe = (t, c = 1) => t.split('\n').map((texto) => ({ texto, confianca: c }));
 const JPEG_FAKE = b(0xFF, 0xD8, 0xFF, 0xE0, 9, 9);
 let seq;
 const novoRegistro = () => { seq = 0; const mapa = {}; return { mapa, registrarArquivo: (by) => { const id = 'arq' + (++seq); mapa[id] = by; return id; } }; };
@@ -43,14 +44,14 @@ function depsPdfAberto(o) {
     renderizar: async () => JPEG_FAKE,
     cinza: async () => img(150, 'xadrez')
   };
-  return depsBase({ abrirPdf: async () => pdf, ocr: async () => { if (o.ocr) o.ocr(); return ''; } });
+  return depsBase({ abrirPdf: async () => pdf, ocr: async () => { if (o.ocr) o.ocr(); return o.linhas ? o.linhas() : []; } });
 }
 const depsSenha = () => depsBase({ abrirPdf: async () => { const e = new Error('senha'); e.codigo = 'senha'; throw e; } });
 function depsImagem(o) {
   o = o || {};
   return depsBase({
     normalizarImagem: async () => Object.assign({ bytes: JPEG_FAKE }, img(150, 'xadrez')),
-    ocr: o.ocr || (async () => '')
+    ocr: o.ocr || (async () => [])
   });
 }
 const depsQueFalham = depsBase();
@@ -123,14 +124,18 @@ test('PDF com texto nao chama OCR e fica como pdf', async () => {
   assert.ok(r.paginas.every(p => p.formato === 'pdf' && p.somenteImagem === false));
   assert.deepEqual(r.paginas.map(p => p.indice), [0, 1]);
 });
-test('PDF sem texto vira pagina so de imagem e passa por OCR nas 2 primeiras', async () => {
-  let ocr = 0;
-  const r = await A.processar(entradaPdf, depsPdfAberto({ paginas: 4, ocr: () => ocr++ }), HOJE);
-  assert.equal(ocr, 2);
+test('PDF sem texto vira pagina so de imagem e passa por OCR nas 6 primeiras', async () => {
+  const lidas = new Set();
+  const d = depsPdfAberto({ paginas: 8 });
+  const abrir = d.abrirPdf;
+  d.abrirPdf = async () => Object.assign(await abrir(), { renderizar: async (i) => { lidas.add(i); return JPEG_FAKE; } });
+  const r = await A.processar(entradaPdf, d, HOJE);
+  assert.deepEqual([...lidas], [0, 1, 2, 3, 4, 5]);
+  assert.equal(r.paginasNaoLidas, 2);
   assert.ok(r.paginas.every(p => p.formato === 'pdf' && p.somenteImagem === true));
 });
 test('imagem: pagina jpg registrada e OCR classifica', async () => {
-  const deps = depsImagem({ ocr: async () => 'CARTEIRA NACIONAL DE HABILITACAO' });
+  const deps = depsImagem({ ocr: async () => linhasDe('CARTEIRA NACIONAL DE HABILITACAO') });
   const r = await A.processar(entradaJpg, deps, HOJE);
   assert.equal(r.erro, null);
   assert.equal(r.paginas.length, 1);
@@ -149,7 +154,7 @@ test('Office e convertido em PDF e lido como PDF', async () => {
   assert.equal(r.paginas[0].formato, 'pdf');
 });
 test('foto escura aparece na qualidade', async () => {
-  const deps = depsBase({ normalizarImagem: async () => Object.assign({ bytes: JPEG_FAKE }, img(20, 'liso')), ocr: async () => '' });
+  const deps = depsBase({ normalizarImagem: async () => Object.assign({ bytes: JPEG_FAKE }, img(20, 'liso')), ocr: async () => [] });
   const r = await A.processar(entradaJpg, deps, HOJE);
   assert.ok(r.qualidade.problemas.includes('escura'));
 });
@@ -184,11 +189,10 @@ test('arquivo que nao abre vira corrompido', async () => {
   assert.equal((await A.processar(entradaPdf, deps, HOJE)).erro, 'corrompido');
 });
 
-test('Tesseract usa caminhos locais e nenhum cache nem CDN', () => {
-  const src = fs.readFileSync(path.join(__dirname, '../assets/documentacao-navegador.js'), 'utf8');
-  for (const s of ['workerPath', 'corePath', 'langPath', "cacheMethod: 'none'", 'workerBlobURL: false']) assert.ok(src.includes(s), s);
-  assert.ok(!src.includes('cdn.jsdelivr'));
-  assert.ok(!src.includes('tessdata.projectnaptha'));
+test('leitor usa caminhos locais e nenhum cache nem CDN', () => {
+  const src = ['navegador', 'leitor'].map((f) => fs.readFileSync(path.join(__dirname, `../assets/documentacao-${f}.js`), 'utf8')).join('\n');
+  for (const s of ["url('assets/documentacao-leitor.js')", "'./vendor/paddleocr/'", 'ort.env.wasm.wasmPaths = PASTA.href']) assert.ok(src.includes(s), s);
+  assert.equal(/cdn\.|unpkg|huggingface|caches\.|new Function|eval\(/.test(src), false);
 });
 
 test('C2: no lote os PDFs vem antes dos demais arquivos', () => {
@@ -237,12 +241,12 @@ test('I11: pagina branca de PDF nao acusa muito brilho; foto acusa', async () =>
   const d = depsContaFechar({ paginas: 1, mexer: (p) => { p.cinza = async () => img(250, 'liso'); } });
   const r = await A.processar(entradaPdf, d, HOJE);
   assert.equal(r.qualidade.problemas.includes('estourada'), false);
-  const foto = depsBase({ normalizarImagem: async () => Object.assign({ bytes: JPEG_FAKE }, img(250, 'liso')), ocr: async () => '' });
+  const foto = depsBase({ normalizarImagem: async () => Object.assign({ bytes: JPEG_FAKE }, img(250, 'liso')), ocr: async () => [] });
   assert.ok((await A.processar(entradaJpg, foto, HOJE)).qualidade.problemas.includes('estourada'));
 });
 test('M4: partida lenta do OCR nao consome o tempo limite', async () => {
   let cancelou = 0;
-  const deps = depsImagem({ ocr: async () => 'CARTEIRA NACIONAL DE HABILITACAO' });
+  const deps = depsImagem({ ocr: async () => linhasDe('CARTEIRA NACIONAL DE HABILITACAO') });
   deps.tempoOcrMs = 15;
   deps.prepararOcr = () => new Promise(r => setTimeout(r, 50));
   deps.cancelarOcr = () => { cancelou++; };
@@ -252,7 +256,7 @@ test('M4: partida lenta do OCR nao consome o tempo limite', async () => {
 });
 test('M4: partida travada cancela e o documento segue', async () => {
   let cancelou = 0, ocr = 0;
-  const deps = depsImagem({ ocr: async () => { ocr++; return ''; } });
+  const deps = depsImagem({ ocr: async () => { ocr++; return []; } });
   deps.tempoPartidaMs = 15;
   deps.prepararOcr = () => new Promise(() => {});
   deps.cancelarOcr = () => { cancelou++; };
@@ -260,4 +264,65 @@ test('M4: partida travada cancela e o documento segue', async () => {
   assert.equal(cancelou, 1);
   assert.equal(ocr, 0);
   assert.equal(r.erro, null);
+});
+
+// ---------- leitura por linhas, giro e parada ----------
+const CNH = 'CARTEIRA NACIONAL DE HABILITACAO CATEGORIA';
+test('extrato escaneado le ate 6 e avisa o resto', async () => {
+  let n = 0;
+  const r = await A.processar(entradaPdf, depsPdfAberto({ paginas: 9, linhas: () => { n++; return linhasDe('EXTRATO BANCARIO SALDO'); } }), HOJE);
+  assert.equal(n, 6); assert.equal(r.paginasNaoLidas, 3);
+});
+test('CNH completa para na primeira', async () => {
+  let n = 0;
+  const r = await A.processar(entradaPdf, depsPdfAberto({ paginas: 4, linhas: () => { n++; return linhasDe(CNH + ' CPF 529.982.247-25'); } }), HOJE);
+  assert.equal(n, 1); assert.equal(r.paginasNaoLidas, 0);
+});
+test('foto deitada e lida girada', async () => {
+  const r = await A.processar(entradaJpg, depsImagem({ ocr: async (b, o) => o.rotacao === 90 ? linhasDe(CNH) : linhasDe('zx', 0.1) }), HOJE);
+  assert.equal(r.leitura.tipo, 'cnh'); assert.deepEqual(r.giroSugerido, [{ pagina: 0, rotacao: 90 }]); assert.equal(r.paginas[0].rotacao, 0);
+});
+test('foto boa nao tenta outras rotacoes', async () => {
+  let n = 0;
+  const r = await A.processar(entradaJpg, depsImagem({ ocr: async () => { n++; return linhasDe(CNH); } }), HOJE);
+  assert.equal(n, 1); assert.deepEqual(r.giroSugerido, []);
+});
+test('leitura girada fraca nao sugere girar', async () => {
+  const r = await A.processar(entradaJpg, depsImagem({ ocr: async (b, o) => linhasDe(o.rotacao === 90 ? 'abc def' : 'zx', 0.2) }), HOJE);
+  assert.deepEqual(r.giroSugerido, []);
+});
+test('a rotacao que serviu numa pagina e a primeira na seguinte', async () => {
+  const pedidos = [];
+  const d = depsPdfAberto({ paginas: 2 });
+  d.ocr = async (b, o) => { pedidos.push(o.rotacao); return o.rotacao === 270 ? linhasDe('EXTRATO BANCARIO SALDO') : linhasDe('zx', 0.1); };
+  await A.processar(entradaPdf, d, HOJE);
+  assert.equal(pedidos[pedidos.length - 1], 270);
+  assert.equal(pedidos.filter((g) => g === 270).length, 2);
+});
+test('CNH digital: texto generico no PDF nao impede ler a imagem', async () => {
+  let n = 0;
+  const generico = 'REPUBLICA FEDERATIVA DO BRASIL SENATRAN QR-CODE Documento assinado com certificado digital';
+  const r = await A.processar(entradaPdf, depsPdfAberto({ paginas: 1, texto: generico, linhas: () => { n++; return linhasDe(CNH + '\nCPF 529.982.247-25'); } }), HOJE);
+  assert.equal(n, 1);
+  assert.equal(r.leitura.tipo, 'cnh');
+  assert.equal(r.leitura.campos.cpf, '529.982.247-25');
+  assert.equal(r.paginas[0].somenteImagem, false);
+});
+test('contrato longo com muito texto nao vai para a leitura de imagem', async () => {
+  let n = 0;
+  await A.processar(entradaPdf, depsPdfAberto({ paginas: 30, texto: 'texto corrido sem tipo conhecido '.repeat(60), ocr: () => n++ }), HOJE);
+  assert.equal(n, 0);
+});
+
+test('leitor que ja leu a folha deitada tambem sugere girar', async () => {
+  const deitada = Object.assign(linhasDe(CNH), { giro: 270 });
+  const r = await A.processar(entradaJpg, depsImagem({ ocr: async () => deitada }), HOJE);
+  assert.deepEqual(r.giroSugerido, [{ pagina: 0, rotacao: 270 }]);
+});
+test('tempo esgotado no meio das rotacoes guarda o que ja foi lido', async () => {
+  const d = depsImagem({ ocr: (b, o) => o.rotacao ? new Promise(() => {}) : Promise.resolve(linhasDe('EXTRATO SALDO ANTERIOR', 0.3)) });
+  d.tempoOcrMs = 30;
+  const r = await A.processar(entradaJpg, d, HOJE);
+  assert.equal(r.erro, null);
+  assert.equal(r.leitura.tipo, 'extrato');
 });

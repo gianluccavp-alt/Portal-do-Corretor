@@ -14,6 +14,8 @@
 
   var LIMIAR_SEGURO = 0.7;
   var LIMIAR_MINIMO = 0.35;
+  var LIMIAR_LINHA = 0.6; // confianca minima para preencher um dado (medida em 2026-12-23)
+  var ILEGIVEL = '\u00ac';  // no lugar da linha fraca: nenhum campo aceita, e a linha de baixo nao toma o lugar
 
   // ---------- normalizacao ----------
 
@@ -299,6 +301,19 @@
     return undefined;
   }
 
+  // tabela e CNH: a data fica na linha de baixo do rotulo. So quando ele e o primeiro rotulo de data da linha
+  var RE_ROTULO_DE_DATA = /NASCIMENTO|VALIDADE|VENCIMENTO|HABILITACAO|EMISSAO|APRESENTACAO|LEITURA|ADMISSAO|PAGTO|PAGAMENTO/;
+  function dataAbaixoDoRotulo(linhas, rotuloRe, hoje) {
+    var re = new RegExp(rotuloRe);
+    for (var i = 0; i + 1 < linhas.up.length; i++) {
+      var m = re.exec(linhas.up[i]);
+      if (!m || RE_ROTULO_DE_DATA.test(linhas.up[i].slice(0, m.index)) || listarDatas(linhas.up[i]).length) continue;
+      var d = listarDatas(linhas.up[i + 1])[0];
+      if (d && d <= hoje) return d;
+    }
+    return undefined;
+  }
+
   // competencias YYYY-MM de "MM/AAAA", "OUTUBRO/2026", "OUT 2026", "OUTUBRO DE 2026"
   function competenciasMesAno(up, hoje) {
     var set = {}, m;
@@ -336,6 +351,11 @@
         var resto = linhas.up[i].slice(m.index + m[0].length, m.index + m[0].length + 40);
         var c = primeiroMesAno(resto, hoje);
         if (!c && /^[\s:.\-]*$/.test(resto)) c = primeiroMesAno(linhas.up[i + 1] || '', hoje);
+        if (!c && !/\d/.test(resto)) {
+          // tabela: outros titulos na mesma linha e um unico mes na de baixo
+          var abaixo = competenciasMesAno(linhas.up[i + 1] || '', hoje);
+          if (abaixo.length === 1) c = abaixo[0];
+        }
         if (c) set[c] = 1;
       }
     }
@@ -383,8 +403,40 @@
   function validarNome(orig, up) {
     if (/^(DA|DO|DE|DAS|DOS) /.test(up)) return null;
     if (!/^[A-Za-z\u00c0-\u00ff' ]{5,60}$/.test(orig)) return null;
-    if (orig.split(' ').length < 2) return null;
+    if (orig.split(' ').length < 2 || RE_ROTULO.test(up)) return null;
     return orig;
+  }
+
+  var RE_ROTULO = /(^|[^A-Z])(NOME|SOBRENOME|HABILITACAO|FILIACAO|DOC|IDENTIDADE|NASCIMENTO|VALIDADE|EMISSAO|EMISSOR|REGISTRO|CPF|CNPJ|ASSINATURA|NACIONALIDADE|MATRICULA|FUNCAO|CARGO|DATA|ENDERECO|LOCAL|REPUBLICA|CARTEIRA|MINISTERIO|SECRETARIA|DEPARTAMENTO|PERMISSAO|CATEGORIA)(?![A-Z])/;
+
+  // cabecalho de extrato: "NOME 000.000.000-00 AGENCIA: ... CONTA: ..."
+  function nomeAntesDoCpf(linhas) {
+    for (var i = 0; i < linhas.up.length; i++) {
+      var m = /^([A-Z ]+?) (?:CPF:? ?)?\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?!\d).*(?:AGENCIA|CONTA)/.exec(linhas.up[i]);
+      if (!m) continue;
+      var nome = validarNome(linhas.orig[i].slice(0, m[1].length), m[1]);
+      if (nome) return nome;
+    }
+    return undefined;
+  }
+
+  // CNH e tabela: o rotulo divide a linha com outros e o nome vem embaixo, ao lado de numero ou data
+  function nomeAbaixoDoRotulo(linhas) {
+    var re = /(?:^|[^A-Z])NOME(?: E SOBRENOME| COMPLETO| DO CLIENTE| DO TITULAR)?(?![A-Z0-9])(?! D[AEO]S? )/;
+    for (var i = 0; i < linhas.up.length; i++) {
+      var m = re.exec(linhas.up[i]);
+      if (!m) continue;
+      var resto = linhas.up[i].slice(m.index + m[0].length);
+      // uma palavra so ao lado e rotulo mal lido: nome tem pelo menos duas
+      if ((resto.match(/[A-Z]{2,}/g) || []).length > 1 && !RE_ROTULO.test(resto)) continue;
+      var k = i + 1;
+      if (/HABILITACAO/.test(linhas.up[k] || '') && !/CARTEIRA/.test(linhas.up[k])) k++;
+      if (k >= linhas.up.length || RE_ROTULO.test(linhas.up[k])) continue;
+      var limpo = linhas.orig[k].replace(/^[^A-Za-z\u00c0-\u00ff\u00ac]+/, '').replace(/[^A-Za-z\u00c0-\u00ff\u00ac]+$/, '');
+      var nome = validarNome(limpo, semAcento(limpo));
+      if (nome) return nome;
+    }
+    return undefined;
   }
 
   function validarTextoLivre(min, max, cortar) {
@@ -416,6 +468,7 @@
 
   function acharRg(todo) {
     var m = /(?:^|[^A-Z0-9])(?:RG|REGISTRO GERAL|IDENTIDADE)[^0-9A-Z]{0,6}(?:N[O\u00ba\u00b0]?\.?[^0-9A-Z]{0,3})?(\d[\d.\-]{4,12}[\dX])(?![\d])/.exec(todo);
+    if (!m) m = /DOC\.? ?(?:DE )?IDENTIDADE[^\n]*\n(\d[\d.\-]{4,12}[\dX])(?!\d)/.exec(todo); // CNH
     return m ? m[1].replace(/[.\-]+$/, '') : undefined;
   }
 
@@ -435,18 +488,18 @@
     if (rg) c.rg = rg;
 
     var nome = valorPorRotulo(linhas,
-      'NOME(?: COMPLETO| E SOBRENOME| DO CLIENTE| DO TITULAR)?|CLIENTE|TITULAR|CONSUMIDOR', validarNome);
+      'NOME(?: COMPLETO| E SOBRENOME| DO CLIENTE| DO TITULAR)?|CLIENTE|TITULAR|CONSUMIDOR', validarNome) || nomeAbaixoDoRotulo(linhas) || nomeAntesDoCpf(linhas);
     if (nome) c.nome = nome;
 
-    var nasc = dataAposRotulo(todo, 'NASCIMENTO', hoje);
+    var nasc = dataAposRotulo(todo, 'NASCIMENTO', hoje) || dataAbaixoDoRotulo(linhas, 'NASCIMENTO', hoje);
     if (nasc) c.nascimento = nasc;
 
     var end = valorPorRotulo(linhas, 'ENDERECO DO IMOVEL|ENDERECO|LOGRADOURO', validarTextoLivre(8, 120));
     if (end) c.endereco = end;
 
     if (TIPOS_EMPREGADOR[tipo]) {
-      var emp = valorPorRotulo(linhas, 'NOME DA EMPRESA|EMPRESA|EMPREGADOR|RAZAO SOCIAL|FONTE PAGADORA',
-        validarTextoLivre(3, 80, /\s+C\.?N\.?P\.?J/i));
+      var ateCnpj = validarTextoLivre(3, 80, /\s+(?:C\.?N\.?P\.?J|\d{2}\.?\d{3}\.?\d{3}\/)/i);
+      var emp = valorPorRotulo(linhas, '(?:NOME DA EMPRESA|EMPRESA|EMPREGADOR|RAZAO SOCIAL|FONTE PAGADORA)(?: +C\\.?N\\.?P\\.?J\\.?$)?', ateCnpj);
       if (emp) c.empregador = emp;
     }
 
@@ -455,10 +508,10 @@
       if (renda) c.rendaBruta = renda;
     }
 
-    var adm = dataAposRotulo(todo, 'DATA DE ADMISSAO|DATA ADMISSAO|ADMISSAO|ADMITIDO EM', hoje);
+    var adm = dataAposRotulo(todo, 'DATA DE ADMISSAO|DATA ADMISSAO|ADMISSAO|ADMITIDO EM', hoje) || dataAbaixoDoRotulo(linhas, '(?:DATA (?:DE )?)?ADMISSAO', hoje);
     if (adm) c.admissao = adm;
 
-    var emi = dataAposRotulo(todo, 'DATA DE EMISSAO|DATA DA EMISSAO|DATA EMISSAO|EMISSAO|EMITIDO EM|EMITIDA EM|DATA DE EXPEDICAO|EXPEDICAO|DATA DO DOCUMENTO', hoje);
+    var emi = dataAposRotulo(todo, 'DATA DE EMISSAO|DATA DA EMISSAO|DATA EMISSAO|EMISSAO|EMITIDO EM|EMITIDA EM|DATA DE EXPEDICAO|EXPEDICAO|DATA DO DOCUMENTO', hoje) || dataAbaixoDoRotulo(linhas, 'DATA (?:D[AE] )?(?:EMISSAO|EXPEDICAO)', hoje);
     if (!emi) {
       // sem rotulo: a data valida mais recente que nao seja futura, ignorando nascimento e admissao
       var todas = listarDatas(todo), melhor;
@@ -477,9 +530,25 @@
     return c;
   }
 
+  // linhas = [{texto, confianca 0 a 1}]. O tipo usa tudo o que foi lido; os campos, so as linhas seguras.
+  // O CPF vale de qualquer linha: o digito verificador ja o confere
+  function lerLinhas(linhas, hojeISO, limiar) {
+    var min = limiar === undefined ? LIMIAR_LINHA : limiar;
+    var tudo = linhas.map(function (l) { return l.texto; }).join('\n');
+    var cl = classificar(tudo), campos = {};
+    if (cl.tipo) {
+      campos = extrairCampos(linhas.map(function (l) { return l.confianca < min ? ILEGIVEL : l.texto; }).join('\n'), cl.tipo, hojeISO);
+      var cpf = acharCpf(semAcento(juntarAcentos(tudo)));
+      if (cpf) campos.cpf = cpf;
+    }
+    return { tipo: cl.tipo, confianca: cl.confianca, campos: campos };
+  }
+
   var API = {
     LIMIAR_SEGURO: LIMIAR_SEGURO,
     LIMIAR_MINIMO: LIMIAR_MINIMO,
+    LIMIAR_LINHA: LIMIAR_LINHA,
+    lerLinhas: lerLinhas,
     classificar: classificar,
     validarCpf: validarCpf,
     extrairCampos: extrairCampos,
