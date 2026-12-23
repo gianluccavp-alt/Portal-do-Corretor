@@ -45,3 +45,12 @@ test('reduced-motion desliga as animacoes com a mesma especificidade', () => {
   assert.match(bloco, /body\.dc \.entra\b/);
   assert.match(bloco, /body\.dc \.entra4/);
 });
+test('pagina usa o tema e o visual do portal', () => {
+  const h = ler('documentacao-cliente.html');
+  assert.match(h, /assets\/tema\.js/); assert.match(h, /assets\/tema\.css/); assert.match(h, /assets\/documentacao-glass\.css/);
+  assert.match(h, /data-tema-btn/); assert.match(h, /<body class="dc gl-page"/);
+});
+test('tema escuro cobre as pecas da ferramenta', () => {
+  const c = ler('assets/documentacao-glass.css');
+  for (const s of ['.item', '.card', '.dc-modal', '.drop', '.aviso', '.campo', '.dc-pe']) assert.ok(new RegExp('data-tema="escuro"[^{]*\\' + s + '\\b').test(c), s);
+});

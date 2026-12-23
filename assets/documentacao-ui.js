@@ -431,7 +431,7 @@
     var ctx = contexto(estado);
     var provisorio = estado.config.modalidade === 'assoc' && Regras.ASSOCIATIVO_PROVISORIO;
 
-    var anel = '<div class="anel-p" style="background:conic-gradient(#E4032B ' + pr.pct + '%,#F0F2F3 0)"><span>' + pr.pct + '%</span></div>';
+    var anel = '<div class="anel-p" style="background:conic-gradient(#E4032B ' + pr.pct + '%,var(--dc-soft) 0)"><span>' + pr.pct + '%</span></div>';
 
     var fila = avisos.map(avisoQualidade).join('') + itemLendo(estado, o.lendo) + itensAClassificar(estado);
 
@@ -611,7 +611,7 @@
 
   function campoFixo(id, rotuloTxt, valor, nota, cheio) {
     return '<div class="campo"' + (cheio ? ' style="grid-column:1 / -1"' : '') + '><label for="' + id + '">' + esc(rotuloTxt) + '</label>' +
-      '<input id="' + id + '" value="' + esc(valor) + '" readonly style="background:#FAFBFB;font-weight:600">' +
+      '<input id="' + id + '" value="' + esc(valor) + '" readonly style="background:var(--dc-bg);font-weight:600">' +
       (nota ? '<span class="origem">' + esc(nota) + '</span>' : '') + '</div>';
   }
 
@@ -658,7 +658,7 @@
         '<p class="sub" style="margin-top:8px;font-size:15px">Esta será a primeira página do PDF. O que veio dos documentos já está preenchido.</p></div>' +
         '<section class="card"><h2 class="h3" style="font-size:18px">Dados da venda</h2>' +
           '<div class="grade g4" style="margin-top:14px">' +
-            '<div class="campo"><label for="r-tabela">Tabela</label><input id="r-tabela" value="' + esc(m ? m.titulo : '') + '" readonly style="background:#FAFBFB;font-weight:700"></div>' +
+            '<div class="campo"><label for="r-tabela">Tabela</label><input id="r-tabela" value="' + esc(m ? m.titulo : '') + '" readonly style="background:var(--dc-bg);font-weight:700"></div>' +
             campoVenda('r-empreendimento', 'Empreendimento', 'empreendimento', v.empreendimento, 'Ex.: Village Gaia') +
             campoVenda('r-unidade', 'Unidade', 'unidade', v.unidade, 'Bloco e apartamento') +
             campoVenda('r-corretor', 'Corretor', 'corretor', v.corretor, 'Seu nome') +
@@ -720,7 +720,7 @@
       : (bytes > LIMITE_PDF_BYTES ? 'Passa do limite: ao gerar o PDF, as fotos serão comprimidas para caber.' : 'Cabe no limite sem perder a leitura dos documentos.');
     return '<div class="card dc-baixar-tam" style="padding:16px"><div style="display:flex;justify-content:space-between;gap:10px;margin-bottom:8px">' +
       '<span class="h3" style="font-size:15px">Tamanho do PDF</span><span class="num" style="font-weight:700">' + Pdf.formatarMB(bytes) + ' de ' + LIMITE_MB + ' MB</span></div>' +
-      '<div class="medidor"><span style="width:' + pct + '%' + (excedeu ? ';background:#C4001C' : '') + '"></span></div>' +
+      '<div class="medidor"><span style="width:' + pct + '%' + (excedeu ? ';background:var(--dc-err)' : '') + '"></span></div>' +
       '<p class="mini' + (excedeu ? ' dc-erro' : '') + '" style="margin-top:8px"' + (excedeu ? ' role="alert"' : '') + '>' + esc(nota) + '</p></div>';
   }
 
@@ -858,7 +858,7 @@
     }
     return '<div class="dc-ferr-sec dc-ferr-comp">' +
       '<div><p class="rot">Antes</p><p class="num dc-ferr-mb">' + antes + '</p></div>' +
-      '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#727A7D" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>' +
+      '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>' +
       '<div><p class="rot">Depois</p><p class="num dc-ferr-mb' + (menor ? ' ok' : '') + '" aria-live="polite">' + depois + '</p></div>' +
       '<div class="dc-ferr-niveis"><p class="rot" style="margin-bottom:8px">Qualidade</p><div class="chips">' + chips + '</div></div>' +
       (nota ? '<p class="sub dc-ferr-nota" style="flex-basis:100%">' + esc(nota) + '</p>' : '') +
