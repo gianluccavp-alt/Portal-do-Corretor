@@ -12,5 +12,5 @@ test('favicon leve, com transparencia para os cantos arredondados', () => {
 });
 test('todas as paginas pedem a versao nova do favicon', () => {
   const htmls = fs.readdirSync(RAIZ).filter((f) => f.endsWith('.html'));
-  htmls.forEach((f) => assert.match(fs.readFileSync(path.join(RAIZ, f), 'utf8'), /href="assets\/img\/favicon\.webp\?v=2"/, f));
+  htmls.forEach((f) => assert.match(fs.readFileSync(path.join(RAIZ, f), 'utf8'), /href="assets\/img\/favicon\.webp\?v=3"/, f));
 });
