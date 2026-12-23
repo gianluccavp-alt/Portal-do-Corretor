@@ -232,13 +232,14 @@
   // A partida do worker tem tempo proprio: o limite de reconhecimento so comeca com ele pronto
   // e vale para a pagina inteira, com todas as rotacoes
   function ocrSeguro(deps, jpeg, preferida) {
-    var acabou = false, vazia = { linhas: [], rotacao: preferida, segura: false }, parcial = vazia;
+    var acabou = false, vazia = { linhas: [], rotacao: preferida, segura: false, naoLida: true }, parcial = vazia;
+    if (deps.pulado && deps.pulado()) return Promise.resolve(Object.assign(vazia, { parar: true }));
     function cancelar() { acabou = true; if (deps.cancelarOcr) deps.cancelarOcr(); }
     var partida = deps.prepararOcr
       ? comTempo(function () { return deps.prepararOcr(); }, deps.tempoPartidaMs || OCR_PARTIDA_MS, cancelar)
       : Promise.resolve({ ok: true });
     return partida.then(function (p) {
-      if (!p.ok) return vazia;
+      if (!p.ok) return Object.assign(vazia, { parar: true }); // nao tenta abrir o leitor de novo a cada pagina
       return comTempo(function () {
         return lerGirando(deps, jpeg, preferida, function () { return acabou; }, function (m) { if (!acabou) parcial = m; });
       }, deps.tempoOcrMs || OCR_TIMEOUT_MS, cancelar).then(function (r) { return r.ok ? r.valor : parcial; });
@@ -268,7 +269,7 @@
       var paginas = [paginaBase(id, 'jpg', 0, true)];
       return ocrSeguro(deps, img.bytes, 0).then(function (l) {
         l.pagina = 0;
-        return fechar(entrada, paginas, l.linhas, img, hojeISO, { leituras: [l] });
+        return fechar(entrada, paginas, l.linhas, img, hojeISO, { leituras: [l], naoLidas: l.naoLida ? 1 : 0 });
       });
     }, function () {
       return resultado(tipo === 'heic' ? 'heic' : 'corrompido');
@@ -323,10 +324,12 @@
         function proxima(k) {
           if (k === fila.length) return;
           if (k > 0 && completo()) return;
-          if (k === LIMITES.paginasOcr) { naoLidas = fila.length - k; return; }
+          if (k === LIMITES.paginasOcr) { naoLidas += fila.length - k; return; }
           var x = fila[k];
           return Promise.resolve(x.jpeg || pdf.renderizar(x.pagina, 2000, 0.85)).then(function (j) { return ocrSeguro(deps, j, preferida); }, function () { return null; }).then(function (l) {
-            if (l) {
+            if (l && l.parar) { naoLidas += fila.length - k; return; }
+            if (!l || l.naoLida) naoLidas++;
+            else {
               if (l.segura) preferida = l.rotacao;
               l.pagina = x.pagina;
               leituras.push(l);

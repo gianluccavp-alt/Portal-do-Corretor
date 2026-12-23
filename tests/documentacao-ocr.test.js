@@ -44,3 +44,23 @@ test('decodifica: repetidas viram uma, vazio separa', () => {
   assert.ok(Math.abs(r.confianca - (0.9 + 0.6 + 0.7) / 3) < 1e-6);
 });
 test('nada lido tem confianca zero', () => assert.deepEqual(O.decodificar(Float32Array.from([1, 0, 0]), 1, 3, ['A', 'B']), { texto: '', confianca: 0 }));
+
+// tabela inclinada: o valor fica com o rotulo da mesma linha
+const tabela = (graus) => {
+  const t = graus * Math.PI / 180, c = Math.cos(t), s = Math.sin(t), out = [];
+  [['SALARIO BASE', '2.000,00'], ['TOTAL DE VENCIMENTOS', '3.500,00'], ['LIQUIDO', '2.600,00']].forEach((l, i) => [200, 1300].forEach((x, k) => {
+    const y = 500 + i * 30;
+    out.push({ cx: x * c - y * s, cy: x * s + y * c, w: 200, h: 24, u: [c, s], texto: l[k], confianca: 0.95 });
+  }));
+  return out;
+};
+const ESPERADO = ['SALARIO BASE 2.000,00', 'TOTAL DE VENCIMENTOS 3.500,00', 'LIQUIDO 2.600,00'];
+test('pagina inclinada nao troca o valor de linha', () => {
+  for (const g of [-6, -5, -1, 0, 0.5, 1, 3, 5, 6]) assert.deepEqual(O.linhasPaddle(tabela(g)).linhas.map((l) => l.texto), ESPERADO, g + ' graus');
+});
+test('folha deitada e inclinada tambem nao troca', () => {
+  // gira a pagina 90 graus: a caixa fica em pe e o texto desce
+  const deitada = tabela(2).map((i) => ({ ...i, cx: -i.cy, cy: i.cx, w: i.h, h: i.w }));
+  const r = O.linhasPaddle(deitada);
+  assert.deepEqual(r.linhas.map((l) => l.texto), ESPERADO); assert.equal(r.giro, 270);
+});

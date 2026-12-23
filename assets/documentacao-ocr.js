@@ -109,10 +109,22 @@
   function emPe(i) { return i.h / i.w >= 1.5; }
   function letras(itens) { return itens.reduce(function (n, i) { return n + i.texto.length; }, 0); }
 
+  // inclinacao da pagina: mediana das caixas, cada uma pesando a sua largura
+  function inclinacao(itens) {
+    var v = itens.filter(function (i) { return i.u; }).map(function (i) { return { a: Math.atan2(i.u[1], i.u[0]), p: Math.max(i.w, i.h) }; });
+    v.sort(function (x, y) { return x.a - y.a; });
+    var meio = v.reduce(function (s, x) { return s + x.p; }, 0) / 2;
+    for (var k = 0, s = 0; k < v.length; k++) { s += v[k].p; if (s >= meio) return v[k].a; }
+    return 0;
+  }
+
   // caixas da mesma altura viram uma linha, da esquerda para a direita, com a menor confianca do grupo.
-  // itens: [{cx, cy, w, h, texto, confianca}] -> {linhas, giro}; giro = quanto girar a pagina para endireitar
+  // itens: [{cx, cy, w, h, u, texto, confianca}] -> {linhas, giro}; giro = quanto girar a pagina para endireitar
   function linhasPaddle(itens) {
     var out = [], deitada = letras(itens.filter(emPe)) > letras(itens) / 2;
+    // a altura de cada caixa e medida com a pagina reta: em tabela larga, 1 grau ja troca o valor de linha
+    var t = inclinacao(itens), cos = Math.cos(t), sen = Math.sin(t);
+    if (t) itens = itens.map(function (i) { return { cx: i.cx * cos + i.cy * sen, cy: i.cy * cos - i.cx * sen, w: i.w, h: i.h, texto: i.texto, confianca: i.confianca }; });
     // folha deitada: a leitura desce e as linhas andam para a esquerda
     if (deitada) itens = itens.map(function (i) { return { cx: i.cy, cy: -i.cx, w: i.h, h: i.w, texto: i.texto, confianca: i.confianca }; });
     itens.filter(function (i) { return i.texto; }).sort(function (a, b) { return a.cy - b.cy; }).forEach(function (i) {

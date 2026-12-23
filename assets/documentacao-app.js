@@ -188,8 +188,11 @@
 
   // ---------- anexos: fila de leitura, erros e senha ----------
 
-  function deps() {
+  var pulados = {}; // documentos que o corretor mandou guardar sem ler
+
+  function deps(id) {
     return {
+      pulado: function () { return !!pulados[id]; },
       normalizarImagem: Nav.normalizarImagem, abrirPdf: Nav.abrirPdf, converter: Nav.converter,
       ocr: Nav.ocr, prepararOcr: Nav.prepararOcr, cancelarOcr: Nav.cancelarOcr,
       registrarArquivo: function (bytes) { var id = 'a' + (++seqArq); App.arquivos[id] = bytes; return id; }
@@ -224,7 +227,8 @@
   // a pasta inteira vai ser trocada: o que ainda esta na fila nao pode cair na pasta nova
   function novaGeracao() {
     geracaoPasta++;
-    documentosLendo().forEach(function (d) { fila.cancelar(d.id); });
+    documentosLendo().forEach(function (d) { fila.cancelar(d.id); pulados[d.id] = 1; });
+    Nav.cancelarOcr(); // o leitor nao fica preso ao arquivo da pasta antiga
   }
 
   function erroDoArquivo(nome, codigo) {
@@ -255,10 +259,10 @@
     });
   }
 
-  function aposSenha(file, errou, geracao, itemId) {
+  function aposSenha(file, errou, geracao, itemId, tiposDoItem) {
     cadeiaSenha = cadeiaSenha.then(function () { return pedirSenha(file, errou); }).then(function (senha) {
       if (geracao !== geracaoPasta) return;
-      if (senha) entrar(file, senha, itemId);
+      if (senha) entrar(file, senha, itemId, tiposDoItem);
       else { erroDoArquivo(file.name, 'senha'); render(); }
     });
   }
@@ -276,7 +280,7 @@
 
     if (r.erro) {
       App.estado.pasta = pasta;
-      if (r.erro === 'senha') aposSenha(file, comSenha, geracao, itemId);
+      if (r.erro === 'senha') aposSenha(file, comSenha, geracao, itemId, Pasta.tiposDoItem(App.estado.pasta, itemId));
       else erroDoArquivo(nome, r.erro);
       limparArquivos(); render(); return;
     }
@@ -294,9 +298,9 @@
   }
 
   // cada arquivo entra na fila na hora; a tela segue utilizavel enquanto o OCR roda
-  function entrar(file, senha, itemId) {
+  function entrar(file, senha, itemId, tiposDoItem) {
     var id = 'd' + (++seqDoc), geracao = geracaoPasta;
-    App.estado.pasta = Pasta.adicionarDocumento(App.estado.pasta, { id: id, nome: file.name, paginas: [], qualidade: [], itemId: itemId });
+    App.estado.pasta = Pasta.adicionarDocumento(App.estado.pasta, { id: id, nome: file.name, paginas: [], qualidade: [], itemId: itemId, tiposDoItem: tiposDoItem });
     App.estado.baixado = false;
     emFila++;
     App.lendo = App.lendo || { feitos: 0, total: 0 };
@@ -304,7 +308,7 @@
     render();
     fila.adicionar(id, function () {
       return file.arrayBuffer().then(function (buf) {
-        return Arquivos.processar({ nome: file.name, bytes: new Uint8Array(buf), senha: senha }, deps(), hoje());
+        return Arquivos.processar({ nome: file.name, bytes: new Uint8Array(buf), senha: senha }, deps(id), hoje());
       });
     }).then(function (r) { concluir(id, file, r, !!senha, geracao); }, function () {
       concluir(id, file, { paginas: [], leitura: { tipo: null, confianca: 0, campos: {} }, qualidade: { problemas: [], mensagem: null }, erro: 'corrompido' }, !!senha, geracao);
@@ -1043,6 +1047,10 @@
       var i = parseInt(el.getAttribute('data-i'), 10);
       if (i >= 0 && i < App.avisos.length) App.avisos.splice(i, 1);
       render();
+    },
+    'pular-leitura': function () {
+      documentosLendo().forEach(function (d) { pulados[d.id] = 1; });
+      Nav.cancelarOcr();
     },
     'girar-sugerido': function (el) {
       var a = App.avisos.splice(parseInt(el.getAttribute('data-i'), 10), 1)[0];

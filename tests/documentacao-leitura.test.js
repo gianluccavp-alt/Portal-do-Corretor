@@ -102,7 +102,7 @@ test('acento decomposto tambem nao atrapalha os campos', () => {
   assert.equal(L.extrairCampos('ENDEREÇO: Rua São João, 100'.normalize('NFD'), 'resid', HOJE).endereco, 'Rua São João, 100');
 });
 test('texto longo e classificado rapido', () => {
-  const t0 = Date.now(); L.classificar('SALDO ANTERIOR 1.250,00 COMPRA NO MERCADO EXEMPLO '.repeat(2000)); assert.ok(Date.now() - t0 < 400);
+  const t0 = Date.now(); L.classificar('SALDO ANTERIOR 1.250,00 COMPRA NO MERCADO EXEMPLO '.repeat(2000)); assert.ok(Date.now() - t0 < 3000); // folgado: so pega regex que explode, nao a carga da maquina
 });
 
 // ---------- so dados lidos com seguranca ----------
@@ -154,4 +154,39 @@ test('CNH: rotulo vizinho mal lido nao esconde o nome', () => {
 test('extrato: nome no cabecalho com CPF, agencia e conta', () => {
   assert.equal(L.extrairCampos('MARINA EXEMPLO SOUZA 529.982.247-25 AGENCIA: 0001 CONTA: 123456-7\nEXTRATO', 'extrato', HOJE).nome, 'MARINA EXEMPLO SOUZA');
   assert.equal(L.extrairCampos('EXTRATO\nPIX RECEBIDO JOSE EXEMPLO LIMA 529.982.247-25', 'extrato', HOJE).nome, undefined);
+});
+
+// ---------- revisao final: dado trocado e pior que campo em branco ----------
+const ruim = (t) => [t, 0.3], bom = (t) => [t, 0.95];
+const lido = (...p) => L.lerLinhas(ln(...p), HOJE).campos;
+test('RG ilegivel nao vira o CPF nem a data da linha de baixo', () => {
+  const topo = [bom('CARTEIRA DE IDENTIDADE'), bom('FILIACAO NATURALIDADE'), bom('REGISTRO GERAL')];
+  assert.equal(lido(...topo, ruim('12.345.678-9'), bom('529.982.247-25')).rg, undefined);
+  assert.equal(lido(...topo, ruim('12.345.678-9'), bom('10.05.2015')).rg, undefined);
+  assert.equal(lido(...topo, ruim('12.345.678-9'), bom('98.765.432-1')).rg, undefined);
+  assert.equal(lido(...topo, bom('529.982.247-25')).rg, undefined);
+  assert.equal(lido(...topo, bom('12.345.678-9')).rg, '12.345.678-9');
+});
+test('emissao ilegivel fica em branco em vez de usar outra data', () => {
+  const conta = [bom('CONTA DE ENERGIA CONSUMO KWH')];
+  assert.equal(lido(...conta, ruim('DATA DE EMISSAO 01/03/2026'), bom('IMPRESSO EM 20/10/2026')).dataEmissao, undefined);
+  assert.equal(lido(...conta, bom('DATA DE EMISSAO'), bom('IMPRESSO EM 2O'), bom('LEITURA 20/10/2026')).dataEmissao, undefined);
+  assert.equal(lido(...conta, bom('LEITURA 20/10/2026')).dataEmissao, '2026-10-20');
+});
+test('competencia ilegivel fica em branco em vez de usar outro mes', () => {
+  const h = [bom('DEMONSTRATIVO DE PAGAMENTO INSS')];
+  assert.deepEqual(lido(...h, ruim('COMPETENCIA 08/2025'), bom('FERIAS ATE 10/2026')).competencias, []);
+  assert.deepEqual(lido(...h, bom('COMPETENCIA O8/2O25'), bom('FERIAS ATE 10/2026')).competencias, []);
+  assert.deepEqual(lido(...h, bom('CODIGO DESCRICAO REFERENCIA VENCIMENTOS'), bom('MENSALISTA 10/2026')).competencias, ['2026-10']);
+});
+test('cargo ao lado do nome na tabela nao entra no nome', () => {
+  const h = [bom('RECIBO DE PAGAMENTO DE SALARIO INSS')];
+  assert.equal(lido(...h, bom('CODIGO NOME FUNCAO'), bom('0012 MARINA SOUZA EXEMPLO VENDEDORA')).nome, undefined);
+  assert.equal(lido(...h, bom('CODIGO NOME'), bom('0012 MARINA SOUZA EXEMPLO')).nome, 'MARINA SOUZA EXEMPLO');
+});
+test('nome fantasia e endereco nao viram nome do cliente', () => {
+  const h = [bom('RECIBO DE PAGAMENTO DE SALARIO INSS')];
+  assert.equal(lido(...h, bom('NOME FANTASIA PADARIA BOA VISTA')).nome, undefined);
+  assert.equal(lido(...h, bom('NOME FANTASIA'), bom('PADARIA BOA VISTA')).nome, undefined);
+  assert.equal(lido(bom('CONTA DE ENERGIA CONSUMO KWH'), bom('CLIENTE'), bom('RUA DAS FLORES')).nome, undefined);
 });

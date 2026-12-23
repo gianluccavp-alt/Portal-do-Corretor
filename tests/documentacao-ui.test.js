@@ -286,3 +286,11 @@ test('aviso de giro mostra o botao', () => {
   const h = U.telaDocumentos(P.novaPasta(CFG), { ...opts, avisos: [{ nome: 'x.pdf', titulo: 'A página 1 parece deitada', texto: 't', giros: [{ arquivo: 'a1', indice: 0, rotacao: 90 }] }] });
   assert.match(h, /data-a="girar-sugerido" data-i="0">Girar no PDF</); assert.match(h, /data-a="usar-assim"/);
 });
+test('arquivo sem nenhuma pagina lida explica o que fazer', () => {
+  const [a] = U.avisosDaLeitura({ paginas: [{}, {}], paginasNaoLidas: 2, giroSugerido: [] }, 'x.pdf');
+  assert.equal(a.titulo, 'Arquivo guardado sem leitura'); assert.match(a.texto, /tipo do documento/);
+});
+test('lendo: da para pular a leitura', () => {
+  const e = P.adicionarDocumento(P.novaPasta(CFG), { id: 'd', nome: 'x.jpg' });
+  assert.match(U.telaDocumentos(e, opts), /data-a="pular-leitura">Pular leitura</);
+});

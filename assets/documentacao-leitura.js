@@ -342,6 +342,8 @@
     return d ? d.slice(0, 7) : null;
   }
 
+  function temIlegivel(linhas) { return linhas.up_todo.indexOf(ILEGIVEL) >= 0; }
+
   // holerite: vale o mes ao lado do rotulo; sem rotulo, no maximo um mes (o mais recente)
   function competenciasHolerite(linhas, hoje) {
     var set = {}, m;
@@ -361,6 +363,8 @@
     }
     var rotuladas = filtrarCompetencias(set, hoje);
     if (rotuladas.length) return rotuladas;
+    // rotulo sem mes ao lado, ou linha ilegivel: o mes certo pode estar ali; melhor perguntar
+    if (temIlegivel(linhas) || /(^|[^A-Z])(COMPETENCIA|MES\s*[\/\-]?\s*ANO|MES DE REFERENCIA)(?![A-Z])/.test(linhas.up_todo)) return [];
     var todas = competenciasMesAno(linhas.up_todo, hoje);
     return todas.length ? [todas[todas.length - 1]] : [];
   }
@@ -401,7 +405,7 @@
   }
 
   function validarNome(orig, up) {
-    if (/^(DA|DO|DE|DAS|DOS) /.test(up)) return null;
+    if (/^(DA|DO|DE|DAS|DOS|FANTASIA|RUA|AV|AVENIDA|TRAVESSA|ALAMEDA|RODOVIA|ESTRADA|PRACA|LARGO|QUADRA|CONJUNTO|BAIRRO|JARDIM|VILA)( |$)/.test(up)) return null;
     if (!/^[A-Za-z\u00c0-\u00ff' ]{5,60}$/.test(orig)) return null;
     if (orig.split(' ').length < 2 || RE_ROTULO.test(up)) return null;
     return orig;
@@ -420,12 +424,15 @@
     return undefined;
   }
 
+  // coluna de texto ao lado do nome: sem saber onde o nome acaba, melhor deixar em branco
+  var RE_OUTRA_COLUNA = /(^|[^A-Z])(FUNCAO|CARGO|OCUPACAO|SETOR|SECAO|DEPARTAMENTO|DEPTO|LOTACAO|FILIAL)(?![A-Z])/;
+
   // CNH e tabela: o rotulo divide a linha com outros e o nome vem embaixo, ao lado de numero ou data
   function nomeAbaixoDoRotulo(linhas) {
-    var re = /(?:^|[^A-Z])NOME(?: E SOBRENOME| COMPLETO| DO CLIENTE| DO TITULAR)?(?![A-Z0-9])(?! D[AEO]S? )/;
+    var re = /(?:^|[^A-Z])NOME(?: E SOBRENOME| COMPLETO| DO CLIENTE| DO TITULAR)?(?![A-Z0-9])(?! D[AEO]S? | FANTASIA)/;
     for (var i = 0; i < linhas.up.length; i++) {
       var m = re.exec(linhas.up[i]);
-      if (!m) continue;
+      if (!m || RE_OUTRA_COLUNA.test(linhas.up[i])) continue;
       var resto = linhas.up[i].slice(m.index + m[0].length);
       // uma palavra so ao lado e rotulo mal lido: nome tem pelo menos duas
       if ((resto.match(/[A-Z]{2,}/g) || []).length > 1 && !RE_ROTULO.test(resto)) continue;
@@ -467,13 +474,22 @@
   }
 
   function acharRg(todo) {
-    var m = /(?:^|[^A-Z0-9])(?:RG|REGISTRO GERAL|IDENTIDADE)[^0-9A-Z]{0,6}(?:N[O\u00ba\u00b0]?\.?[^0-9A-Z]{0,3})?(\d[\d.\-]{4,12}[\dX])(?![\d])/.exec(todo);
-    if (!m) m = /DOC\.? ?(?:DE )?IDENTIDADE[^\n]*\n(\d[\d.\-]{4,12}[\dX])(?!\d)/.exec(todo); // CNH
-    return m ? m[1].replace(/[.\-]+$/, '') : undefined;
+    // no maximo uma quebra de linha e nunca por cima de um trecho ilegivel
+    var res = [/(?:^|[^A-Z0-9])(?:RG|REGISTRO GERAL|IDENTIDADE)[^0-9A-Z\n\u00ac]{0,6}\n?[^0-9A-Z\n\u00ac]{0,3}(?:N[O\u00ba\u00b0]?\.?[^0-9A-Z\n\u00ac]{0,3})?(\d[\d.\-]{4,12}[\dX])(?![\d])/g,
+      /DOC\.? ?(?:DE )?IDENTIDADE[^\n]*\n(\d[\d.\-]{4,12}[\dX])(?!\d)/g]; // CNH
+    for (var i = 0; i < res.length; i++) {
+      var m;
+      while ((m = res[i].exec(todo))) {
+        if (!validarCpf(m[1]) && !listarDatas(m[1]).length) return m[1].replace(/[.\-]+$/, '');
+      }
+    }
+    return undefined;
   }
 
   var TIPOS_EMPREGADOR = { holerite: 1, prolabore: 1, ctps: 1 };
   var TIPOS_RENDA = { holerite: 1, prolabore: 1 };
+
+  var ROTULOS_EMISSAO = 'DATA DE EMISSAO|DATA DA EMISSAO|DATA EMISSAO|EMISSAO|EMITIDO EM|EMITIDA EM|DATA DE EXPEDICAO|EXPEDICAO|DATA DO DOCUMENTO';
 
   function extrairCampos(texto, tipo, hojeISO) {
     var hoje = hojeDe(hojeISO);
@@ -511,8 +527,8 @@
     var adm = dataAposRotulo(todo, 'DATA DE ADMISSAO|DATA ADMISSAO|ADMISSAO|ADMITIDO EM', hoje) || dataAbaixoDoRotulo(linhas, '(?:DATA (?:DE )?)?ADMISSAO', hoje);
     if (adm) c.admissao = adm;
 
-    var emi = dataAposRotulo(todo, 'DATA DE EMISSAO|DATA DA EMISSAO|DATA EMISSAO|EMISSAO|EMITIDO EM|EMITIDA EM|DATA DE EXPEDICAO|EXPEDICAO|DATA DO DOCUMENTO', hoje) || dataAbaixoDoRotulo(linhas, 'DATA (?:D[AE] )?(?:EMISSAO|EXPEDICAO)', hoje);
-    if (!emi) {
+    var emi = dataAposRotulo(todo, ROTULOS_EMISSAO, hoje) || dataAbaixoDoRotulo(linhas, 'DATA (?:D[AE] )?(?:EMISSAO|EXPEDICAO)', hoje);
+    if (!emi && !temIlegivel(linhas) && !new RegExp('(^|[^A-Z])(' + ROTULOS_EMISSAO + ')(?![A-Z])').test(todo)) {
       // sem rotulo: a data valida mais recente que nao seja futura, ignorando nascimento e admissao
       var todas = listarDatas(todo), melhor;
       for (var i = 0; i < todas.length; i++) {

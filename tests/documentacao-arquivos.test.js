@@ -326,3 +326,30 @@ test('tempo esgotado no meio das rotacoes guarda o que ja foi lido', async () =>
   assert.equal(r.erro, null);
   assert.equal(r.leitura.tipo, 'extrato');
 });
+
+// ---------- revisao final: leitor que nao abre ----------
+test('leitor que nao abre: tenta uma vez por arquivo e avisa as paginas nao lidas', async () => {
+  for (const falha of [() => new Promise(() => {}), () => Promise.reject(new Error('x'))]) {
+    let partidas = 0;
+    const d = depsPdfAberto({ paginas: 5 });
+    d.prepararOcr = () => { partidas++; return falha(); }; d.cancelarOcr = () => {}; d.tempoPartidaMs = 10;
+    const r = await A.processar(entradaPdf, d, HOJE);
+    assert.equal(partidas, 1); assert.equal(r.paginasNaoLidas, 5); assert.equal(r.erro, null); assert.equal(r.paginas.length, 5);
+  }
+  const i = depsImagem({}); i.prepararOcr = () => Promise.reject(new Error('x'));
+  assert.equal((await A.processar(entradaJpg, i, HOJE)).paginasNaoLidas, 1);
+});
+test('pagina que falha ou esgota o tempo conta como nao lida; a proxima segue', async () => {
+  let n = 0;
+  const d = depsPdfAberto({ paginas: 3 });
+  d.ocr = async () => { if (++n === 1) throw new Error('memoria'); return linhasDe('TEXTO QUALQUER'); };
+  assert.equal((await A.processar(entradaPdf, d, HOJE)).paginasNaoLidas, 1);
+});
+test('pular leitura: nao comeca pagina nova e o arquivo fica na pasta', async () => {
+  let lidas = 0, pulado = false;
+  const d = depsPdfAberto({ paginas: 4 });
+  d.pulado = () => pulado;
+  d.ocr = async () => { lidas++; pulado = true; throw new Error('cancelado'); };
+  const r = await A.processar(entradaPdf, d, HOJE);
+  assert.equal(lidas, 1); assert.equal(r.paginasNaoLidas, 4); assert.equal(r.paginas.length, 4); assert.equal(r.erro, null);
+});

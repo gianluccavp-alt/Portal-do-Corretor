@@ -372,6 +372,55 @@ test('girar sugerido acha a pagina mesmo depois de dividir ou remover', () => {
   const pg = (i) => ({ arquivo: 'g', formato: 'pdf', indice: i, rotacao: 90 * i, envolvida: false, somenteImagem: true });
   const e = P.adicionarDocumento(P.novaPasta(CFG), { id: 'g1', nome: 'g.pdf', paginas: [pg(1)], qualidade: [] });
   const r = P.girarSugerido(e, [{ arquivo: 'g', indice: 1, rotacao: 270 }, { arquivo: 'g', indice: 0, rotacao: 90 }]);
-  assert.equal(r.documentos[0].paginas[0].rotacao, 0);
+  assert.equal(r.documentos[0].paginas[0].rotacao, 270); // o giro conta a partir do arquivo original
   assert.equal(e.documentos[0].paginas[0].rotacao, 90);
+});
+
+// ---------- revisao final ----------
+const CFG_AUT = { modalidade: 'direta', compradores: [{ perfil: 'aut', civil: 'cas', fgts: false }] };
+const LEITURA_FRACA = { paginas: pag, qualidade: [], leitura: { tipo: null, confianca: 0.3, campos: {} } };
+test('perfil trocado durante a leitura: item com o mesmo id e outro sentido solta o documento', () => {
+  let e = P.adicionarDocumento(P.novaPasta(CFG), { id: 'd', nome: 'h.jpg', itemId: '0:ren1' });
+  e = P.concluirLeitura(P.reconfigurar(e, CFG_AUT), 'd', LEITURA_FRACA, HOJE);
+  assert.equal(e.documentos[0].leitura.tipo, null); assert.equal(P.aClassificar(e).length, 1); assert.notEqual(st(e, 'ren1'), 'conferido');
+});
+test('mudar so o estado civil nao solta o documento do item que continua igual', () => {
+  const e = P.adicionarDocumento(P.novaPasta(CFG), { id: 'd', nome: 'h.jpg', itemId: '0:ren1' });
+  assert.equal(P.reconfigurar(e, { modalidade: 'direta', compradores: [{ perfil: 'assal', civil: 'solt', fgts: false }] }).documentos[0].itemId, '0:ren1');
+});
+test('PDF com senha: perfil trocado antes da senha solta o documento', () => {
+  const tipos = P.tiposDoItem(P.novaPasta(CFG), '0:ren1');
+  const novo = (cfg) => P.adicionarDocumento(P.novaPasta(cfg), { id: 'd', nome: 'h.pdf', itemId: '0:ren1', tiposDoItem: tipos }).documentos[0];
+  assert.equal(novo(CFG).itemId, '0:ren1'); assert.equal(novo(CFG_AUT).itemId, null); assert.equal(novo(CFG_AUT).lugar, 'sugestao');
+});
+test('dizer o tipo aproveita o que ja foi lido', () => {
+  let e = P.adicionarDocumento(P.novaPasta(CFG), { id: 'd', nome: 'c.jpg', paginas: pag, itemId: '0:id' });
+  e = P.aplicarLeitura(e, 'd', { tipo: 'cnh', confianca: 0.6, campos: { nome: 'MARINA EXEMPLO', cpf: '529.982.247-25', endereco: 'RUA X' } }, HOJE);
+  assert.equal(e.documentos[0].leitura.tipo, null); assert.deepEqual(e.compradores[0].dados, {});
+  e = P.definirTipo(e, 'd', 'cnh', HOJE);
+  assert.deepEqual(e.compradores[0].dados, { nome: 'MARINA EXEMPLO', cpf: '529.982.247-25' });
+  assert.deepEqual(P.remover(e, 'd').compradores[0].dados, {});
+});
+test('documento solto pela troca de perfil leva junto os dados que preencheu', () => {
+  let e = com(P.novaPasta(CFG), 'd', 'holerite', { nome: 'OUTRA PESSOA', cpf: '529.982.247-25', competencias: ['2026-10'] });
+  assert.equal(e.compradores[0].dados.nome, 'OUTRA PESSOA');
+  e = P.reconfigurar(e, CFG_AUT);
+  assert.deepEqual(e.compradores[0].dados, {}); assert.deepEqual(P.remover(e, 'd').compradores[0].dados, {});
+});
+test('pasta da versao anterior: holerite conferido sem mes continua conferido', () => {
+  const CFG_SERV = { modalidade: 'direta', compradores: [{ perfil: 'serv', civil: 'cas', fgts: false }] };
+  const e = com(P.novaPasta(CFG_SERV), 'd', 'holerite', { competencias: [] });
+  assert.equal(st(e, 'ren1'), 'duvida');
+  delete e.documentos[0].lugar;
+  assert.equal(st(e, 'ren1'), 'conferido'); assert.equal(P.oQueFalta(e, 'd'), null);
+});
+test('girar pelo aviso depois de girar a mao nao passa do ponto', () => {
+  let e = P.girarPagina(com(P.novaPasta(CFG), 'd', 'cnh', {}), 'd', 0);
+  e = P.girarSugerido(e, [{ arquivo: 'a', indice: 0, rotacao: 90 }]);
+  assert.equal(e.documentos[0].paginas[0].rotacao, 90);
+});
+test('confirmar o tipo de um documento solto mal lido mantem os dados', () => {
+  let e = lerDoc(P.novaPasta(CFG), 'd', 'cnh', { nome: 'MARINA EXEMPLO', cpf: '529.982.247-25' }, 0.6);
+  e = P.definirTipo(e, 'd', 'cnh', HOJE);
+  assert.equal(e.compradores[0].dados.nome, 'MARINA EXEMPLO'); assert.equal('lidos' in e.documentos[0].leitura, false);
 });

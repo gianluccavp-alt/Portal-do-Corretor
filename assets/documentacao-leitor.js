@@ -80,7 +80,7 @@ async function reconhecer(m, img, r) {
   }
   t.copyWithin(n, 0, n); t.copyWithin(2 * n, 0, n); // os tres canais sao o mesmo cinza
   const o = await rodar(m.rec, t, [1, 3, ALTURA, L]);
-  return { cx: r.cx, cy: r.cy, w: r.w, h: r.h, ...O.decodificar(o.data, o.dims[1], o.dims[2], m.dic) };
+  return { cx: r.cx, cy: r.cy, w: r.w, h: r.h, u: r.u, ...O.decodificar(o.data, o.dims[1], o.dims[2], m.dic) };
 }
 
 self.onmessage = async (e) => {

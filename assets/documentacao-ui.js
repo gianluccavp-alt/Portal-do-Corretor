@@ -470,7 +470,8 @@
   // o que a leitura nao resolveu sozinha: paginas nao lidas e paginas giradas
   function avisosDaLeitura(r, nome) {
     var out = [], n = r.paginas.length, nao = r.paginasNaoLidas || 0;
-    if (nao) out.push({ nome: nome, titulo: 'Li ' + (n - nao) + ' de ' + n + ' páginas. Confira o restante.', texto: 'As outras páginas estão na pasta, só não foram lidas.' });
+    if (nao && nao >= n) out.push({ nome: nome, titulo: 'Arquivo guardado sem leitura', texto: 'Ele está na pasta. Escolha o tipo do documento e preencha os dados que faltarem.' });
+    else if (nao) out.push({ nome: nome, titulo: 'Li ' + (n - nao) + ' de ' + n + ' páginas. Confira o restante.', texto: 'As outras páginas estão na pasta, só não foram lidas.' });
     [[false, 'deitada'], [true, 'de cabeça para baixo']].forEach(function (g) {
       var meus = (r.giroSugerido || []).filter(function (x) { return (x.rotacao === 180) === g[0]; });
       if (!meus.length) return;
@@ -503,7 +504,7 @@
     var t = lendo && lendo.total ? '<span class="tag t-lendo num">' + (lendo.feitos || 0) + ' de ' + total + '</span>' : '<span class="tag t-lendo">Lendo</span>';
     return '<div class="item" role="status">' + ico('lupa', 40) +
       '<div class="item-c"><span class="item-t">Lendo ' + qtd + (qtd === 1 ? ' arquivo' : ' arquivos') + '</span>' +
-      '<span class="item-d">' + esc(d) + '. Pode continuar usando a tela.</span></div>' + t + '</div>';
+      '<span class="item-d">' + esc(d) + '. Pode continuar usando a tela.</span><button type="button" class="gho" data-a="pular-leitura">Pular leitura</button></div>' + t + '</div>';
   }
 
   function itensAClassificar(estado) {
