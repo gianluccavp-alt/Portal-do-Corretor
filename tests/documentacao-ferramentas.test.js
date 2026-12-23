@@ -132,3 +132,10 @@ test('tela: acao desabilitada sem arquivo e com aviso de privacidade', () => {
   assert.match(h, /Os arquivos não saem do seu aparelho\./);
   assert.match(tela({ arquivos: [{ nome: 'a.pdf', detalhe: '1 página', estado: 'ok' }] }), /data-a="ferr-ir"(?![^>]*disabled)/);
 });
+
+test('dividir mostra a previa de cada pagina e o esqueleto enquanto nao chega', () => {
+  const h = Ui.telaFerramentas({ ferramenta: 'dividir', arquivos: [{ nome: 'a.pdf', detalhe: '3 páginas', estado: 'ok' }], total: 3, cortes: [], previas: ['blob:x/1', null] });
+  assert.match(h, /data-p="0"><img src="blob:x\/1" alt="Prévia da página 1"[^>]*><span class="num">1</);
+  assert.equal((h.match(/class="dc-ferr-par"/g) || []).length, 3); // folha e corte quebram de linha juntos
+  assert.match(h, /data-p="1"><i /); assert.match(h, /data-p="2"><i /);
+});

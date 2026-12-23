@@ -942,10 +942,14 @@
     grupos.forEach(function (g, i) { if (i > 0) set[g[0]] = 1; });
     var fios = '';
     for (var p = 1; p <= total; p++) {
-      fios += '<div class="folha dc-ferr-folha"><i style="width:70%"></i><i></i><i style="width:55%"></i><span class="num">' + p + '</span></div>';
+      var previa = (ui.previas || [])[p - 1];
+      fios += '<div class="dc-ferr-par"><div class="folha dc-ferr-folha" data-p="' + (p - 1) + '">' + (previa
+        ? '<img src="' + esc(previa) + '" alt="Prévia da página ' + p + '" draggable="false">'
+        : '<i style="width:70%"></i><i></i><i style="width:55%"></i>') + '<span class="num">' + p + '</span></div>';
       if (p < total) {
         fios += '<button type="button" class="dc-ferr-corte' + (set[p] ? ' on' : '') + '" data-a="ferr-corte" data-v="' + p + '" aria-pressed="' + (set[p] ? 'true' : 'false') + '" aria-label="Cortar depois da página ' + p + '"><span></span></button>';
       }
+      fios += '</div>';
     }
     var resumo = grupos.length > 1
       ? 'Vai gerar ' + grupos.length + ' arquivos: ' + grupos.map(textoGrupo).join(', ') + '.'

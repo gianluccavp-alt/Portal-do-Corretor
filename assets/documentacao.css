@@ -215,7 +215,7 @@ body.dc .dc-ab-acoes{display:flex;flex-direction:column;gap:6px}
   body.dc .dc-nav a[aria-current="page"]{color:var(--red-txt);background:var(--dc-rosa)}
   body.dc .dc-barra{margin:0;border-radius:0;height:3px;background:var(--dc-soft)}
   body[data-tela="inicio"].dc .dc-top{display:block}
-  body[data-tela="inicio"].dc .dc-barra{visibility:hidden}
+  body[data-tela="inicio"].dc .dc-barra,body[data-tela="ferramentas"].dc .dc-barra{visibility:hidden}
   body.dc .dc-tela{min-height:0}
   body[data-tela="inicio"].dc .dc-tela{min-height:0}
   body.dc .dc-pag{max-width:1280px;margin:0 auto;padding:32px}
@@ -347,8 +347,10 @@ body.dc .dc-ferr-ok{background:var(--dc-ok-bg);border-color:var(--dc-ok-line)}
 body.dc .dc-ferr-n{font-weight:800;width:22px;text-align:center;flex:none}
 body.dc .dc-ferr .item-a .tag{margin-right:4px}
 body.dc .dc-ferr-paginas{display:flex;flex-wrap:wrap;align-items:center;gap:6px 0}
+body.dc .dc-ferr-par{display:flex;align-items:center;flex:none}
 body.dc .dc-ferr-folha{position:relative;width:72px;height:96px;padding:10px;flex:none}
-body.dc .dc-ferr-folha .num{position:absolute;right:6px;bottom:4px;font-size:12px;font-weight:700;color:#5C6467}
+body.dc .dc-ferr-folha .num{position:absolute;right:4px;bottom:4px;min-width:22px;padding:1px 5px;border-radius:7px;background:rgba(255,255,255,.92);font-size:12px;font-weight:700;color:#5C6467;text-align:center}
+body.dc .dc-ferr-folha img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;border-radius:7px}
 body.dc .dc-ferr-corte{display:inline-flex;align-items:center;justify-content:center;width:44px;height:96px;flex:none;border-radius:12px}
 body.dc .dc-ferr-corte span{display:block;height:80px;border-left:3px dashed var(--dc-line2);transition:border-color .2s}
 body.dc .dc-ferr-corte:hover span{border-color:#E4032B}
@@ -361,4 +363,10 @@ body.dc .dc-ferr-pe{display:flex;flex-wrap:wrap;align-items:center;justify-conte
 body.dc .dc-ferr-priv{display:flex;align-items:center;gap:8px}
 body.dc .dc-ferr-pe .pri{flex:1 1 220px}
 @media (min-width:900px){body.dc .dc-ferr-pe .pri{flex:none}}
+@media (min-width:900px){
+  body.dc .dc-ferr-paginas{gap:14px 0}
+  body.dc .dc-ferr-folha{width:150px;height:206px;padding:18px}
+  body.dc .dc-ferr-corte{height:206px}
+  body.dc .dc-ferr-corte span{height:186px}
+}
 body.dc .dc-ferr .dc-corpo{width:100%;gap:0}

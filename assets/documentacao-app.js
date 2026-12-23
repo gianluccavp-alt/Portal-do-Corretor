@@ -748,7 +748,26 @@
     return { ferramenta: ferramenta, itens: [], cortes: [], nivel: 1, resultado: null, calculando: false, ocupado: false, avisos: [], sucesso: null, tk: 0 };
   }
 
+  function soltarPrevias() {
+    ferr.itens.forEach(function (i) { (i.previas || []).forEach(function (u) { if (u) URL.revokeObjectURL(u); }); i.previas = []; });
+  }
+
+  // troca o desenho da folha pela previa sem redesenhar a tela: os cortes e o foco ficam como estao
+  function carregarPrevias(meu, item) {
+    item.previas = [];
+    Nav.miniaturas(item.bytes, 400, function () { return meu === ferr && meu.itens[0] === item; }, function (i, u) {
+      item.previas[i] = u;
+      var folha = elMain.querySelector('.dc-ferr-folha[data-p="' + i + '"]');
+      if (!folha) return;
+      var img = document.createElement('img');
+      img.src = u; img.alt = 'Prévia da página ' + (i + 1); img.draggable = false;
+      Array.prototype.slice.call(folha.querySelectorAll('i')).forEach(function (x) { x.remove(); });
+      folha.insertBefore(img, folha.firstChild);
+    }).catch(function () { /* sem previa a ferramenta continua funcionando */ });
+  }
+
   function limparFerr(ferramenta) {
+    soltarPrevias();
     ferr = novaFerr(ferramenta || ferr.ferramenta);
     cadeiaFerr = Promise.resolve();
   }
@@ -760,7 +779,7 @@
       ferramenta: ferr.ferramenta,
       arquivos: ferr.itens.map(function (i) { return { nome: i.nome, detalhe: i.detalhe, estado: i.estado }; }),
       total: item && ferr.ferramenta === 'dividir' ? item.paginas : 0,
-      cortes: ferr.cortes, nivel: ferr.nivel,
+      cortes: ferr.cortes, previas: item ? item.previas : [], nivel: ferr.nivel,
       antes: item && item.bytes && ferr.ferramenta === 'comprimir' ? item.bytes.length : 0,
       depois: r ? r.depois : null, paginasImagem: r ? r.paginasImagem : 0, paginasTexto: r ? r.paginasTexto : 0,
       calculando: ferr.calculando, ocupado: ferr.ocupado, avisos: ferr.avisos, sucesso: ferr.sucesso
@@ -844,6 +863,7 @@
     meu.sucesso = null;
     if (meu.ferramenta !== 'juntar') {
       lista = lista.slice(0, 1);
+      soltarPrevias();
       meu.itens = []; meu.cortes = []; meu.resultado = null; meu.tk++; meu.calculando = false;
     }
     lista.forEach(function (file) {
@@ -863,6 +883,7 @@
           if (meu !== ferr) return;
           render();
           if (meu.ferramenta === 'comprimir' && item.estado === 'ok') calcularCompressao();
+          if (meu.ferramenta === 'dividir' && item.estado === 'ok') carregarPrevias(meu, item);
         });
       });
     });
@@ -950,6 +971,7 @@
     'ferr-anexar': function () { var i = elMain.querySelector('#dc-ferr-arquivo'); if (i) i.click(); },
     'ferr-tira': function (el) {
       var i = indice(el);
+      if (ferr.ferramenta === 'dividir') soltarPrevias();
       ferr.itens.splice(i, 1);
       ferr.cortes = []; ferr.resultado = null; ferr.calculando = false; ferr.tk++;
       render();
