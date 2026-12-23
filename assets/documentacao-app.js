@@ -31,6 +31,7 @@
   var App = {
     estado: { tela: 'inicio', pasta: Pasta.novaPasta(configPadrao()), baixado: false, assinatura: null },
     arquivos: {}, // id do arquivo -> bytes originais, so em memoria
+    impressoes: {}, // resumo do conteudo de cada documento, so na memoria
     avisos: [],   // qualidade e erros por arquivo, ate o corretor dispensar
     lendo: null,  // {feitos, total} do lote em leitura
     conferindo: null, // {docId, pagina, previaUrl, previaErro, erro, data, info}
@@ -127,6 +128,7 @@
 
   function render(opcoes) {
     var tela = App.estado.tela;
+    App.avisos = App.avisos.filter(function (a) { return !a.doc || existeDoc(a.doc); }); // o aviso sai junto com o documento
     Morph(elMain, conteudo(tela), { suave: !!(opcoes && opcoes.suave) });
     if (tela === 'documentos') acertarRespostas();
     renderConferir();
@@ -179,7 +181,7 @@
   function mudarConfig(fn) {
     var cfg = clonar(App.estado.pasta.config);
     fn(cfg);
-    App.estado.pasta = Pasta.reconfigurar(App.estado.pasta, cfg);
+    App.estado.pasta = Pasta.redistribuir(Pasta.reconfigurar(App.estado.pasta, cfg), hoje());
     render();
   }
 
@@ -291,9 +293,13 @@
     }
     App.estado.pasta = Pasta.concluirLeitura(App.estado.pasta, id, { paginas: r.paginas, qualidade: r.qualidade.problemas, leitura: r.leitura }, hoje());
     if (r.qualidade.mensagem) {
-      App.avisos.push({ nome: nome, titulo: r.qualidade.mensagem.titulo, texto: r.qualidade.mensagem.texto });
+      App.avisos.push({ nome: nome, titulo: r.qualidade.mensagem.titulo, texto: r.qualidade.mensagem.texto, doc: id });
     }
-    App.avisos = App.avisos.concat(Ui.avisosDaLeitura(r, nome));
+    App.avisos = App.avisos.concat(Ui.avisosDaLeitura(r, nome).map(function (a) { a.doc = id; return a; }));
+    if (r.impressao) {
+      if (App.estado.pasta.documentos.some(function (d) { return d.id !== id && App.impressoes[d.id] === r.impressao; })) App.avisos.push(Ui.avisoRepetido(nome, id));
+      App.impressoes[id] = r.impressao;
+    }
     limparArquivos(); render();
   }
 
@@ -308,7 +314,8 @@
     render();
     fila.adicionar(id, function () {
       return file.arrayBuffer().then(function (buf) {
-        return Arquivos.processar({ nome: file.name, bytes: new Uint8Array(buf), senha: senha }, deps(id), hoje());
+        var bytes = new Uint8Array(buf), marca = Arquivos.impressao(bytes); // antes de processar: o leitor de PDF pode ficar com os bytes
+        return Arquivos.processar({ nome: file.name, bytes: bytes, senha: senha }, deps(id), hoje()).then(function (r) { r.impressao = marca; return r; });
       });
     }).then(function (r) { concluir(id, file, r, !!senha, geracao); }, function () {
       concluir(id, file, { paginas: [], leitura: { tipo: null, confianca: 0, campos: {} }, qualidade: { problemas: [], mensagem: null }, erro: 'corrompido' }, !!senha, geracao);
@@ -340,7 +347,7 @@
       var m = /^d(\d+)$/.exec(String(d.id));
       if (m && +m[1] > seqDoc) seqDoc = +m[1];
     });
-    App.avisos = []; App.lendo = null; App.respostas = {};
+    App.avisos = []; App.impressoes = {}; App.lendo = null; App.respostas = {};
     App.estado.baixado = true;
     App.estado.assinatura = assinar();
     App.mostrouSucesso = false;
@@ -491,7 +498,7 @@
   function novaPasta() {
     novaGeracao();
     App.estado = { tela: 'inicio', pasta: Pasta.novaPasta(configPadrao()), baixado: false, assinatura: null };
-    App.arquivos = {}; App.avisos = []; App.lendo = null; App.respostas = {}; App.gerado = null; App.erroBaixar = null; App.avisoInicio = null; App.mostrouSucesso = false;
+    App.arquivos = {}; App.avisos = []; App.impressoes = {}; App.lendo = null; App.respostas = {}; App.gerado = null; App.erroBaixar = null; App.avisoInicio = null; App.mostrouSucesso = false;
     render({ foco: true });
   }
 
@@ -706,7 +713,7 @@
       var v = el.getAttribute('data-v'), n = App.estado.pasta.compradores.length, cs = [];
       if (v === 'todos') { for (var i = 0; i < n; i++) cs.push(i); } else cs = [parseInt(v, 10) || 0];
       alterar(function () {
-        App.estado.pasta = Pasta.mover(App.estado.pasta, doc.id, { itemId: itemAlvo(doc, cs), compradores: cs });
+        App.estado.pasta = Pasta.redistribuir(Pasta.mover(App.estado.pasta, doc.id, { itemId: itemAlvo(doc, cs), compradores: cs }), hoje());
       });
     }
   };
@@ -844,7 +851,7 @@
       var bytes = new Uint8Array(buf);
       var tipo = Arquivos.detectarTipo(file.name, bytes);
       var soPdf = ferramenta === 'dividir' || ferramenta === 'comprimir';
-      if (tipo === 'vazio' || tipo === 'antigo' || tipo === 'desconhecido') throw erroFerr(tipo);
+      if (tipo === 'vazio' || tipo === 'antigo' || tipo === 'desconhecido' || tipo === 'corrompido') throw erroFerr(tipo);
       if (bytes.length > Arquivos.LIMITES.arquivoBytes) throw erroFerr('grande');
       if (tipo === 'pdf') {
         if (ferramenta === 'converter') throw erroFerr('jaepdf');
@@ -879,6 +886,7 @@
     }
     meu.sucesso = null;
     if (meu.ferramenta !== 'juntar') {
+      if (lista.length > 1) meu.avisos = [{ titulo: 'Esta ferramenta usa um arquivo por vez', texto: 'Fiquei com ' + lista[0].name + '. ' + (lista.length > 2 ? 'Os outros ' + (lista.length - 1) + ' ficaram de fora.' : 'O outro ficou de fora.') }];
       lista = lista.slice(0, 1);
       soltarPrevias();
       meu.itens = []; meu.cortes = []; meu.resultado = null; meu.tk++; meu.calculando = false;
@@ -1094,6 +1102,12 @@
       var i = parseInt(el.getAttribute('data-i'), 10);
       if (i >= 0 && i < App.avisos.length) App.avisos.splice(i, 1);
       render();
+    },
+    'remover-repetido': function (el) {
+      var a = App.avisos[parseInt(el.getAttribute('data-i'), 10)];
+      if (!a || !a.doc) return;
+      App.estado.pasta = Pasta.remover(App.estado.pasta, a.doc);
+      limparArquivos(); render();
     },
     'pular-leitura': function () {
       documentosLendo().forEach(function (d) { pulados[d.id] = 1; });

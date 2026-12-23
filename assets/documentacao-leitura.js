@@ -248,15 +248,26 @@
     return true;
   }
 
+  // vence o numero com o rotulo CPF, depois o pontuado, depois o solto. O registro da CNH tambem
+  // tem 11 digitos e pode passar no digito verificador: depois de REGISTRO, numero solto nao vale
   function acharCpf(texto) {
-    var re = /(^|\D)(\d{3})[.\s]?(\d{3})[.\s]?(\d{3})[\s.\-\/]?(\d{2})(?!\d)/g;
-    var m;
+    var re = /(^|\D)(\d{3})([.\s]?)(\d{3})[.\s]?(\d{3})[\s.\-\/]?(\d{2})(?!\d)/g;
+    var m, melhor, nota = -1;
     while ((m = re.exec(texto))) {
-      var cru = m[2] + m[3] + m[4] + m[5];
-      if (validarCpf(cru)) return m[2] + '.' + m[3] + '.' + m[4] + '-' + m[5];
-      re.lastIndex = m.index + m[1].length + 1;
+      var ini = m.index + m[1].length;
+      if (validarCpf(m[2] + m[4] + m[5] + m[6])) {
+        var antes = texto.slice(Math.max(0, ini - 60), ini);
+        var rotulo = /(CPF|REGISTRO)(?:(?!CPF|REGISTRO)[^0-9]){0,30}(?:\d{11}\s+)?$/.exec(antes);
+        var comRotulo = !!rotulo && rotulo[1] === 'CPF', pontuado = m[3] === '.';
+        var n = (comRotulo ? 2 : 0) + (pontuado ? 1 : 0);
+        if (!(rotulo && !comRotulo && !pontuado) && n > nota) {
+          nota = n;
+          melhor = m[2] + '.' + m[4] + '.' + m[5] + '-' + m[6];
+        }
+      }
+      re.lastIndex = ini + 1;
     }
-    return undefined;
+    return melhor;
   }
 
   // ---------- datas ----------
@@ -572,7 +583,11 @@
 
     if (TIPOS_EMPREGADOR[tipo]) {
       var ateCnpj = validarTextoLivre(3, 80, /\s+(?:C\.?N\.?P\.?J|\d{2}\.?\d{3}\.?\d{3}\/)/i);
-      var emp = valorPorRotulo(linhas, '(?:NOME DA EMPRESA|EMPRESA|EMPREGADOR|RAZAO SOCIAL|FONTE PAGADORA)(?: +C\\.?N\\.?P\\.?J\\.?$)?', ateCnpj);
+      var emp = valorPorRotulo(linhas, '(?:NOME DA EMPRESA|EMPRESA(?! +(?:BRASILEIRA|NACIONAL|PAULISTA|MINEIRA|MUNICIPAL|ESTADUAL|FEDERAL|PUBLICA|DE|DO|DA)(?![A-Z]))|EMPREGADOR|RAZAO SOCIAL|FONTE PAGADORA)(?: +C\\.?N\\.?P\\.?J\\.?$)?', ateCnpj);
+      if (!emp) { // EMPRESA que faz parte do nome
+        var li = linhas.up.filter(function (u) { return /^EMPRESA (?:BRASILEIRA|NACIONAL|PAULISTA|MINEIRA|MUNICIPAL|ESTADUAL|FEDERAL|PUBLICA|DE) /.test(u); })[0];
+        if (li) emp = ateCnpj(linhas.orig[linhas.up.indexOf(li)], li);
+      }
       if (emp) c.empregador = emp;
     }
 

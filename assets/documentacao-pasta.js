@@ -15,6 +15,9 @@
   var TIPOS_COMPARTILHADOS = { cert_casamento: 1, cert_uniao: 1 };
   var TIPOS_HOLERITE = { holerite: 1, prolabore: 1 };
   var TIPOS_FGTS = { ctps: 1, fgts: 1, ir: 1 };
+  var TIPOS_ID = ['cnh', 'rg', 'cpf', 'passaporte', 'rne'];
+  // documentos que saem no nome do proprio cliente (o comprovante de residencia tem regra propria)
+  var TIPOS_NOMINAIS = TIPOS_ID.concat(['ctps', 'holerite', 'prolabore', 'extrato', 'ir', 'fgts']);
   var FEMININOS = { cnh: 1, ctps: 1, cert_nascimento: 1, cert_casamento: 1, cert_obito: 1, decl_resid: 1, simples: 1 };
   var MAX_ATRASO_HOLERITE = 2; // meses antes do mes atual
   var MAX_ATRASO_EXTRATO = 2;  // a sequencia de extratos precisa terminar ate aqui
@@ -149,7 +152,6 @@
 
     var itens = listarItens(e);
     e.documentos.forEach(function (d) {
-      var antes = d.compradores.slice();
       d.compradores = d.compradores.filter(function (i) { return i < n; });
       if (d.itemId == null) return;
       var it = achar(itens, function (x) { return x.id === d.itemId; });
@@ -157,11 +159,11 @@
       // o id do item se repete com outro sentido em outro perfil: sem tipo, so fica se o item pede os mesmos documentos
       var ok = it && (tipo == null ? mesmosTipos(it.tipos, tiposDoItem(estado, d.itemId)) : contem(it.tipos, tipo)) && indiceDoItem(d.itemId) < n;
       if (!ok) {
-        antes.forEach(function (i) { limparDados(e, i, d.id); });
         d.itemId = null; d.compradores = []; d.confirmado = false;
         if (d.lugar) { d.lugar = 'sugestao'; d.divergencia = null; }
       }
     });
+    refazerDados(e);
     return e;
   }
 
@@ -182,25 +184,10 @@
     return e;
   }
 
-  function sugerirCompradores(e, tipo, campos) {
-    var n = e.compradores.length;
-    var todos = [];
-    for (var i = 0; i < n; i++) todos.push(i);
-    if (TIPOS_COMPARTILHADOS[tipo]) return todos;
-    if (n === 1) return [0];
-    var cpf = soDigitos(campos.cpf);
-    if (cpf) {
-      for (var j = 0; j < n; j++) {
-        if (soDigitos(e.compradores[j].dados.cpf) === cpf) return [j];
-      }
-    }
-    if (campos.nome) {
-      for (var k = 0; k < n; k++) {
-        var nome = e.compradores[k].dados.nome;
-        if (nome && tokensNome(nome).length && tokensNome(campos.nome).length && nomesBatem(nome, campos.nome)) return [k];
-      }
-    }
-    return [];
+  // com dois compradores quem decide e repartir()
+  function sugerirCompradores(e, tipo) {
+    if (TIPOS_COMPARTILHADOS[tipo]) return e.compradores.map(function (c, i) { return i; });
+    return e.compradores.length === 1 ? [0] : [];
   }
 
   // primeiro item do comprador que aceita o tipo; prefere o item dedicado (ctps) e o ainda nao conferido
@@ -236,29 +223,152 @@
     return out;
   }
 
-  // preenche o comprador com os campos lidos do documento (manual e primeira leitura vencem)
-  function preencherDados(e, idx, doc) {
+  // ---------- de quem e o documento ----------
+
+  function distanciaUm(a, b) { // uma letra trocada, a mais ou a menos
+    if (Math.abs(a.length - b.length) > 1) return false;
+    var i = 0;
+    while (i < a.length && a.charAt(i) === b.charAt(i)) i++;
+    var x = a.slice(i), y = b.slice(i);
+    return x.slice(1) === y.slice(1) || x.slice(1) === y || x === y.slice(1);
+  }
+
+  // o leitor troca uma letra ou corta o fim; PAULO e PAULA, porem, sao pessoas diferentes
+  function palavraParecida(a, b) {
+    if (a === b) return true;
+    if (a.length === 1 || b.length === 1) return a.charAt(0) === b.charAt(0);
+    if (/[AO]$/.test(a) && /[AO]$/.test(b) && a.slice(0, -1) === b.slice(0, -1)) return false;
+    return Math.min(a.length, b.length) >= 5 && distanciaUm(a, b);
+  }
+
+  function nomesParecidos(a, b) {
+    var x = tokensNome(a), y = tokensNome(b);
+    if (!x.length || !y.length) return true;
+    var fx = x[x.length - 1], fy = y[y.length - 1];
+    var cortado = fx.length >= 3 && fy.length >= 3 && (fx.indexOf(fy) === 0 || fy.indexOf(fx) === 0);
+    return palavraParecida(x[0], y[0]) && (cortado || palavraParecida(fx, fy));
+  }
+
+  // CPF igual decide; CPFs diferentes so passam com o nome identico (leitura ruim de um deles)
+  function mesmaPessoa(a, b) {
+    var ca = soDigitos(a.cpf), cb = soDigitos(b.cpf);
+    if (ca && cb && ca === cb) return true;
+    if (!a.nome || !b.nome) return !(ca && cb);
+    if (ca && cb) return tokensNome(a.nome).join(' ') === tokensNome(b.nome).join(' ');
+    return nomesParecidos(a.nome, b.nome);
+  }
+
+  function pessoaDoDoc(d) {
+    var l = d.leitura || {};
+    return { nome: l.nomeLido || '', cpf: l.cpfLido || (l.campos && l.campos.cpf) || '' };
+  }
+
+  // 0: identificacao; 1: holerite e pro-labore; 2: os demais. Quem vem antes manda nos dados
+  function pesoDoDoc(d) {
+    return contem(TIPOS_ID, tipoDe(d)) ? 0 : (TIPOS_HOLERITE[tipoDe(d)] ? 1 : 2);
+  }
+
+  function lidosDoComprador(e, idx) {
+    var docs = e.documentos.filter(function (d) {
+      return contem(d.compradores, idx) && !d.processando && !d.divergencia && tipoDe(d) && !TIPOS_COMPARTILHADOS[tipoDe(d)];
+    });
+    return docs.map(function (d, i) {
+      var mes = TIPOS_HOLERITE[tipoDe(d)] ? maiorCompetencia([d]) : null;
+      return { d: d, i: i, peso: pesoDoDoc(d), mes: mes ? mesesDe(mes) : 0 };
+    }).sort(function (a, b) { return a.peso - b.peso || b.mes - a.mes || a.i - b.i; }).map(function (x) { return x.d; });
+  }
+
+  // quem e o comprador: o digitado a mao, ou o primeiro documento que diz o nome. null quando ninguem disse
+  function identidade(e, idx, filtro) {
     var c = e.compradores[idx];
-    if (!c || doc.divergencia || !doc.leitura || !doc.leitura.tipo || TIPOS_COMPARTILHADOS[doc.leitura.tipo]) return;
-    if (!c.origemDoc) c.origemDoc = {};
-    var campos = doc.leitura.campos || {};
-    Object.keys(campos).forEach(function (campo) {
-      if (c.origem[campo] === 'manual' || c.dados[campo]) return;
-      c.dados[campo] = campos[campo];
-      c.origem[campo] = textoOrigem(doc.leitura.tipo);
-      c.origemDoc[campo] = doc.id;
+    if (!c) return null;
+    var p = { nome: c.origem.nome === 'manual' ? c.dados.nome : '', cpf: c.origem.cpf === 'manual' ? c.dados.cpf : '' };
+    if (p.nome || p.cpf) return p;
+    var d = achar(lidosDoComprador(e, idx), function (x) {
+      var q = pessoaDoDoc(x);
+      return pesoDoDoc(x) < 2 && (q.nome || q.cpf) && (!filtro || filtro(x));
+    });
+    if (!d) return null;
+    p = pessoaDoDoc(d);
+    p.doc = d.id;
+    return p;
+  }
+
+  // nome lido diferente do comprador, ainda nao conferido pelo corretor
+  function outraPessoa(e, idx, d) {
+    if (d.confirmado || d.divergencia || !contem(TIPOS_NOMINAIS, tipoDe(d))) return false;
+    var perfil = e.config.compradores[idx] && e.config.compradores[idx].perfil;
+    if (tipoDe(d) === 'extrato' && perfil === 'pj') return false; // a conta e da empresa
+    var quem = identidade(e, idx);
+    return !!quem && quem.doc !== d.id && !mesmaPessoa(quem, pessoaDoDoc(d));
+  }
+
+  // refaz tudo o que veio dos documentos; o digitado a mao nunca muda
+  function refazerDados(e) {
+    e.compradores.forEach(function (c, idx) {
+      if (!c.origemDoc) c.origemDoc = {};
+      Object.keys(c.origemDoc).forEach(function (campo) {
+        if (c.origem[campo] !== 'manual') { delete c.dados[campo]; delete c.origem[campo]; }
+        delete c.origemDoc[campo];
+      });
+      lidosDoComprador(e, idx).forEach(function (d) {
+        if (outraPessoa(e, idx, d)) return;
+        var campos = d.leitura.campos || {};
+        Object.keys(campos).forEach(function (campo) {
+          if (c.origem[campo] === 'manual' || c.dados[campo]) return;
+          c.dados[campo] = campos[campo];
+          c.origem[campo] = textoOrigem(tipoDe(d));
+          c.origemDoc[campo] = d.id;
+        });
+      });
     });
   }
 
-  // desfaz o que este documento preencheu no comprador (nunca o digitado a mao)
-  function limparDados(e, idx, docId) {
-    var c = e.compradores[idx];
-    if (!c || !c.origemDoc) return;
-    Object.keys(c.origemDoc).forEach(function (campo) {
-      if (c.origemDoc[campo] !== docId) return;
-      if (c.origem[campo] !== 'manual') { delete c.dados[campo]; delete c.origem[campo]; }
-      delete c.origemDoc[campo];
+  // dois compradores: reparte por pessoa o que o corretor ainda nao colocou no lugar.
+  // As identificacoes dizem quem e quem; sem elas o documento continua perguntando
+  function repartir(e, hojeISO) {
+    var n = e.compradores.length;
+    if (n < 2) return;
+    var soltos = e.documentos.filter(function (d) {
+      return !d.processando && tipoDe(d) && !TIPOS_COMPARTILHADOS[tipoDe(d)] &&
+        (d.lugar === 'sugestao' || (d.lugar === 'aceito' && !d.compradores.length && d.itemId != null));
     });
+    if (!soltos.length) return;
+    var pessoas = e.compradores.map(function (c, i) { return identidade(e, i, function (x) { return !contem(soltos, x); }); });
+    function donos(d) {
+      var q = pessoaDoDoc(d), out = [];
+      if (!q.nome && !q.cpf) return out;
+      pessoas.forEach(function (p, i) {
+        if (p && ((p.nome && q.nome) || (p.cpf && q.cpf)) && mesmaPessoa(p, q)) out.push(i);
+      });
+      return out;
+    }
+    var ids = soltos.filter(function (d) { var q = pessoaDoDoc(d); return pesoDoDoc(d) === 0 && (q.nome || q.cpf); });
+    function ocupar(d, i) { if (i >= 0 && i < n && !pessoas[i] && !donos(d).length) pessoas[i] = pessoaDoDoc(d); }
+    // uma identificacao sozinha nao diz se e do comprador 1 ou do 2; com outra ja da para propor
+    var novas = [];
+    ids.forEach(function (d) {
+      var q = pessoaDoDoc(d);
+      if (!donos(d).length && !novas.some(function (x) { return mesmaPessoa(x, q); })) novas.push(q);
+    });
+    if (novas.length > 1 || pessoas.some(function (x) { return x; })) {
+      ids.forEach(function (d) { if (d.compradores.length === 1) ocupar(d, d.compradores[0]); }); // quem ja tinha lugar fica
+      ids.forEach(function (d) { ocupar(d, pessoas.indexOf(null)); });
+    }
+
+    soltos.forEach(function (d) { d.itemId = null; }); // nenhum conta a si mesmo ao escolher o item
+    soltos.forEach(function (d) {
+      var quem = donos(d);
+      d.compradores = quem.length === 1 ? quem : [];
+      d.itemId = sugerirItem(e, tipoDe(d), d.compradores.length ? d.compradores[0] : 0, hojeISO);
+    });
+  }
+
+  function redistribuir(estado, hojeISO) {
+    var e = clonar(estado);
+    repartir(e, hojeISO);
+    refazerDados(e);
+    return e;
   }
 
   function aplicarLeitura(estado, docId, resultado, hojeISO) {
@@ -287,6 +397,7 @@
       temCpf: !!campos.cpf,
       campos: camposEstruturados(lido, campos)
     };
+    if (campos.cpf && !d.leitura.campos.cpf) d.leitura.cpfLido = campos.cpf; // so para saber de quem e
     if (!lido && Object.keys(campos).length) d.leitura.lidos = camposLidos(campos); // aproveitados quando o corretor disser o tipo
     d.processando = false;
     d.confirmado = false;
@@ -294,15 +405,16 @@
     if (it) {
       d.compradores = [it.comprador];
       espalharCompartilhado(e, d);
-      d.compradores.forEach(function (i) { preencherDados(e, i, d); });
+      repartir(e, hojeISO);
+      refazerDados(e);
       return e;
     }
 
-    d.compradores = e.compradores.length ? sugerirCompradores(e, tipo, campos) : [];
+    d.compradores = e.compradores.length ? sugerirCompradores(e, tipo) : [];
     var principal = d.compradores.length ? d.compradores[0] : 0;
     d.itemId = e.compradores.length ? sugerirItem(e, tipo, principal, hojeISO) : null;
-
-    d.compradores.forEach(function (i) { preencherDados(e, i, d); });
+    repartir(e, hojeISO);
+    refazerDados(e);
     return e;
   }
 
@@ -324,7 +436,7 @@
     } else {
       d.leitura.campos = camposEstruturados(tipoDe(d), d.leitura.campos);
     }
-    d.compradores.forEach(function (i) { preencherDados(e, i, d); });
+    refazerDados(e);
     return e;
   }
 
@@ -360,6 +472,7 @@
     if (!d.leitura) d.leitura = leituraVazia();
     if (dados.dataEmissao) d.leitura.dataEmissao = dados.dataEmissao;
     if (dados.competencias) d.leitura.competencias = dados.competencias.slice();
+    refazerDados(e); // o mes decide de qual holerite vem a renda
     return e;
   }
 
@@ -375,6 +488,7 @@
     // confirmar nao inventa os meses: sem eles nao da para saber o que falta
     if (tipo === 'extrato' && it.periodoMeses != null && !d.leitura.competencias.length) return 'periodo';
     if (faltaData(e, docId)) return 'data';
+    if (d.lugar !== 'sugestao' && d.compradores.some(function (i) { return outraPessoa(e, i, d); })) return 'pessoa';
     return it.confirmarAtualizada && !d.confirmado && d.lugar && d.lugar !== 'sugestao' ? 'atualizada' : null;
   }
 
@@ -392,7 +506,6 @@
     var e = clonar(estado);
     var d = buscarDoc(e, docId);
     if (!d) return e;
-    d.compradores.forEach(function (i) { limparDados(e, i, d.id); });
     var chaveAntes = chaveDoItem(d.itemId);
     d.itemId = destino.itemId == null ? null : destino.itemId;
     d.lugar = 'aceito';
@@ -414,7 +527,7 @@
       if (d.compradores.indexOf(idx) < 0) d.compradores = [idx];
     }
     d.compradores = d.compradores.filter(function (i) { return i >= 0 && i < e.compradores.length; });
-    d.compradores.forEach(function (i) { preencherDados(e, i, d); });
+    refazerDados(e);
     return e;
   }
 
@@ -428,15 +541,14 @@
       if (!d.leitura) d.leitura = leituraVazia();
       d.leitura.dataEmissao = extra.dataEmissao;
     }
-    d.compradores.forEach(function (i) { preencherDados(e, i, d); });
+    refazerDados(e);
     return e;
   }
 
   function remover(estado, docId) {
     var e = clonar(estado);
-    var alvo = buscarDoc(e, docId);
-    if (alvo) alvo.compradores.forEach(function (i) { limparDados(e, i, docId); });
     e.documentos = e.documentos.filter(function (d) { return d.id !== docId; });
+    refazerDados(e);
     return e;
   }
 
@@ -514,7 +626,6 @@
     var e = clonar(estado);
     var d = buscarDoc(e, docId);
     if (!d) return e;
-    d.compradores.forEach(function (i) { limparDados(e, i, d.id); });
     if (!d.leitura) d.leitura = leituraVazia();
     var atual = d.lugar === 'item' || d.lugar === 'aceito' ? itemPorId(e, d.itemId) : null;
     d.lugar = 'aceito';
@@ -525,13 +636,13 @@
     delete d.leitura.lidos;
     d.confirmado = false;
     d.itemId = null; // o documento nao pode contar a si mesmo ao escolher o item
-    if (!tipo) { d.compradores = []; return e; }
+    if (!tipo) { d.compradores = []; refazerDados(e); return e; }
     if (!d.compradores.length && e.compradores.length === 1) d.compradores = [0];
     var principal = d.compradores.length ? d.compradores[0] : 0;
     if (atual && contem(atual.tipos, tipo)) d.itemId = atual.id;
     else d.itemId = e.compradores.length ? sugerirItem(e, tipo, principal, hojeISO) : null;
     espalharCompartilhado(e, d);
-    d.compradores.forEach(function (i) { preencherDados(e, i, d); });
+    refazerDados(e);
     return e;
   }
 
@@ -695,6 +806,9 @@
     // lugar sugerido pela ferramenta e ainda nao confirmado
     if (docs.some(function (x) { return x.lugar === 'sugestao'; })) {
       return duvida('Confirme se este documento está no lugar certo.', 'confirmar o lugar: ' + tituloMin);
+    }
+    if (docs.some(function (x) { return outraPessoa(e, item.comprador, x); })) {
+      return duvida('Este documento está no nome de outra pessoa. Confira.', 'documento no nome de outra pessoa em ' + tituloMin);
     }
     // 3. certidao: sempre confirmar a data
     if (item.confirmarAtualizada) {
@@ -892,7 +1006,7 @@
 
   var API = {
     novaPasta: novaPasta, tiposDoItem: tiposDoItem, reconfigurar: reconfigurar, adicionarDocumento: adicionarDocumento,
-    aplicarLeitura: aplicarLeitura, mover: mover, confirmar: confirmar, remover: remover,
+    aplicarLeitura: aplicarLeitura, redistribuir: redistribuir, mover: mover, confirmar: confirmar, remover: remover,
     editarCampo: editarCampo, editarVenda: editarVenda, estadoItem: estadoItem,
     checklist: checklist, progresso: progresso, pendencias: pendencias,
     linhasPendencias: linhasPendencias, aClassificar: aClassificar, outrosDocumentos: outrosDocumentos,
