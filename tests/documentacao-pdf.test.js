@@ -38,7 +38,7 @@ async function contarBT(pagina) {
 const pagJpg = (arq) => [{ arquivo: arq, formato: 'jpg', indice: 0, rotacao: 0, envolvida: false, somenteImagem: true }];
 const pagPdf = (arq, n, rot) => Array.from({ length: n }, (_, i) => ({ arquivo: arq, formato: 'pdf', indice: i, rotacao: rot || 0, envolvida: false, somenteImagem: false }));
 const com = (e, id, tipo, paginas, campos = {}) =>
-  P.aplicarLeitura(P.adicionarDocumento(e, { id, nome: id + '.pdf', paginas, qualidade: [] }), id, { tipo, confianca: 0.9, campos }, HOJE);
+  P.aceitarSugestao(P.aplicarLeitura(P.adicionarDocumento(e, { id, nome: id + '.pdf', paginas, qualidade: [] }), id, { tipo, confianca: 0.9, campos }, HOJE), id);
 
 function estadoCom(dados, cfg) {
   let e = P.novaPasta(cfg || CFG);
@@ -419,4 +419,28 @@ test('I6: indice e rodape usam o rotulo, nunca o nome do arquivo', async () => {
   const txt = todosOsConteudos(d);
   assert.ok(txt.includes(hex('Documento não classificado 1')));
   assert.equal(txt.includes(hex('529.982')), false);
+});
+
+// ---------- lugar definido pelo corretor ----------
+const noItem = (e, id, itemId, tipo, paginas, campos = {}) =>
+  P.aplicarLeitura(P.adicionarDocumento(e, { id, nome: id + '.pdf', paginas, qualidade: [], itemId }), id, { tipo, confianca: 0.9, campos }, HOJE);
+test('a pasta parcial preserva lugar, tipo definido e divergencia', async () => {
+  let e = noItem(P.novaPasta(CFG), 'a', '0:civil', 'cnh', pagJpg('a'));
+  e = noItem(e, 'b', undefined, 'cnh', pagJpg('a'));
+  const r = await D.restaurar(PDFLib, await D.montar(PDFLib, { estado: e, arquivos: { a: JPEG }, hojeISO: HOJE, incluirMapa: true }));
+  const pega = (est) => est.documentos.map(d => [d.id, d.lugar, d.tipoDefinido, d.divergencia]);
+  assert.deepEqual(pega(r.estado), [['a', 'item', true, 'cnh'], ['b', 'sugestao', false, null]]);
+});
+test('pasta de versao anterior, sem esses campos, continua conferida', async () => {
+  const e = noItem(P.novaPasta(CFG), 'a', undefined, 'cnh', pagJpg('a'), { cpf: '529.982.247-25' });
+  ['lugar', 'tipoDefinido', 'divergencia'].forEach(k => { delete e.documentos[0][k]; });
+  const r = await D.restaurar(PDFLib, await D.montar(PDFLib, { estado: e, arquivos: { a: JPEG }, hojeISO: HOJE, incluirMapa: true }));
+  assert.equal('lugar' in r.estado.documentos[0], false);
+  assert.equal(P.checklist(r.estado, HOJE)[0].itens[0].status.estado, 'conferido');
+});
+test('IR que conta em dois itens sai uma vez no PDF', async () => {
+  const C = { modalidade: 'assoc', compradores: [{ perfil: 'assal', civil: 'solt', fgts: true }] };
+  const e = noItem(P.novaPasta(C), 'a', '0:ren3', 'ir', pagJpg('a'));
+  assert.equal(P.checklist(e, HOJE).flatMap(g => g.itens).filter(i => i.documentos.length).length, 2);
+  assert.equal(D.ordemDocumentos(e, HOJE).length, 1);
 });

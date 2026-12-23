@@ -33,7 +33,7 @@ const opts = { hojeISO: '2026-11-08', avisos: [], lendo: null, tamanhoBytes: 0 }
 const pagJ = [{ arquivo: 'a', formato: 'jpg', indice: 0, rotacao: 0, envolvida: false, somenteImagem: true }];
 const comLeitura = (leitura, cfg = CFG, tipo = 'cnh') => {
   let e = P.adicionarDocumento(P.novaPasta(cfg), { id: 'd', nome: 'doc.jpg', paginas: pagJ, qualidade: [] });
-  return P.aplicarLeitura(e, 'd', { tipo, confianca: 0.9, campos: leitura }, opts.hojeISO);
+  return P.aceitarSugestao(P.aplicarLeitura(e, 'd', { tipo, confianca: 0.9, campos: leitura }, opts.hojeISO), 'd');
 };
 const docDe = (cfg) => comLeitura({}, cfg, 'cert_casamento').documentos[0];
 
@@ -135,7 +135,7 @@ test('conferir mostra o aviso de divisao e escapa', () => {
 
 // ---------- resumo, baixar e retomada ----------
 const HOJE = '2026-11-08';
-const comDoc = (e, id, tipo, campos = {}) => P.aplicarLeitura(P.adicionarDocumento(e, { id, nome: id + '.jpg', paginas: pagJ, qualidade: [] }), id, { tipo, confianca: 0.9, campos }, HOJE);
+const comDoc = (e, id, tipo, campos = {}) => P.aceitarSugestao(P.aplicarLeitura(P.adicionarDocumento(e, { id, nome: id + '.jpg', paginas: pagJ, qualidade: [] }), id, { tipo, confianca: 0.9, campos }, HOJE), id);
 const pastaCompleta = (() => {
   let e = P.novaPasta(CFG);
   e = comDoc(e, 'a', 'cnh', { nome: 'Marina Exemplo', cpf: '529.982.247-25' });

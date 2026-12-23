@@ -22,7 +22,7 @@ async function pdfDe(n) {
 }
 const pags = (arq, ini, n) => Array.from({ length: n }, (_, i) => ({ arquivo: arq, formato: 'pdf', indice: ini + i, rotacao: 0, envolvida: false, somenteImagem: false }));
 const anexar = (e, id, tipo, paginas, campos = {}) =>
-  P.aplicarLeitura(P.adicionarDocumento(e, { id, nome: id + '.pdf', paginas, qualidade: [] }), id, { tipo, confianca: 0.9, campos }, HOJE);
+  P.aceitarSugestao(P.aplicarLeitura(P.adicionarDocumento(e, { id, nome: id + '.pdf', paginas, qualidade: [] }), id, { tipo, confianca: 0.9, campos }, HOJE), id);
 
 // o que precisa sobreviver: identidade, lugar no checklist, leitura e numero de paginas
 const conjunto = (e) => e.documentos.map(d => ({

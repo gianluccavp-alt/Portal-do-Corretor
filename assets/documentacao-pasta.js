@@ -14,6 +14,7 @@
 
   var TIPOS_COMPARTILHADOS = { cert_casamento: 1, cert_uniao: 1 };
   var TIPOS_HOLERITE = { holerite: 1, prolabore: 1 };
+  var TIPOS_FGTS = { ctps: 1, fgts: 1, ir: 1 };
   var FEMININOS = { cnh: 1, ctps: 1, cert_nascimento: 1, cert_casamento: 1, cert_obito: 1, decl_resid: 1, simples: 1 };
   var MAX_ATRASO_HOLERITE = 2; // meses antes do mes atual
   var MAX_ATRASO_EXTRATO = 2;  // a sequencia de extratos precisa terminar ate aqui
@@ -96,6 +97,21 @@
     return achar(e.documentos, function (d) { return d.id === docId; });
   }
 
+  function itemPorId(e, itemId) {
+    if (itemId == null) return null;
+    return achar(listarItens(e), function (it) { return it.id === itemId; });
+  }
+
+  function leituraVazia() {
+    return { tipo: null, confianca: 0, dataEmissao: null, competencias: [], nomeLido: null, temCpf: false, campos: {} };
+  }
+
+  // certidao de casamento e de uniao estavel valem para todos os compradores
+  function espalharCompartilhado(e, d) {
+    if (!TIPOS_COMPARTILHADOS[tipoDe(d)]) return;
+    d.compradores = e.compradores.map(function (c, i) { return i; });
+  }
+
   function minusculaInicial(t) {
     t = String(t || '');
     if (/^[0-9]/.test(t) || /^[A-Z]{2}/.test(t) || /^(Imposto de Renda|Contrato Social)/.test(t)) return t;
@@ -132,7 +148,10 @@
       var it = achar(itens, function (x) { return x.id === d.itemId; });
       var tipo = tipoDe(d);
       var ok = it && (tipo == null || contem(it.tipos, tipo)) && indiceDoItem(d.itemId) < n;
-      if (!ok) { d.itemId = null; d.compradores = []; }
+      if (!ok) {
+        d.itemId = null; d.compradores = [];
+        if (d.lugar) { d.lugar = 'sugestao'; d.divergencia = null; }
+      }
     });
     return e;
   }
@@ -141,9 +160,12 @@
 
   function adicionarDocumento(estado, dados) {
     var e = clonar(estado);
+    var it = itemPorId(e, dados.itemId);
     e.documentos.push({
       id: dados.id, nome: dados.nome, paginas: clonar(dados.paginas || []),
-      itemId: null, compradores: [], leitura: null, confirmado: false,
+      itemId: it ? it.id : null, compradores: it ? [it.comprador] : [], leitura: null, confirmado: false,
+      // 'item': o corretor anexou por ali; 'sugestao': a ferramenta sugeriu; 'aceito': o corretor confirmou
+      lugar: it ? 'item' : 'sugestao', tipoDefinido: false, divergencia: null,
       qualidade: clonar(dados.qualidade || []), processando: true
     });
     return e;
@@ -200,7 +222,7 @@
   // preenche o comprador com os campos lidos do documento (manual e primeira leitura vencem)
   function preencherDados(e, idx, doc) {
     var c = e.compradores[idx];
-    if (!c || !doc.leitura || !doc.leitura.tipo || TIPOS_COMPARTILHADOS[doc.leitura.tipo]) return;
+    if (!c || doc.divergencia || !doc.leitura || !doc.leitura.tipo || TIPOS_COMPARTILHADOS[doc.leitura.tipo]) return;
     if (!c.origemDoc) c.origemDoc = {};
     var campos = doc.leitura.campos || {};
     Object.keys(campos).forEach(function (campo) {
@@ -228,6 +250,16 @@
     if (!d) return e;
     var campos = resultado.campos || {};
     var tipo = resultado.tipo || null;
+    var it = d.lugar === 'item' ? itemPorId(e, d.itemId) : null;
+    var lido = tipo; // de que tipo sao os campos lidos
+    if (it) {
+      var seguro = !!tipo && (resultado.confianca || 0) >= Leitura.LIMIAR_SEGURO;
+      var aceito = seguro && contem(it.tipos, tipo);
+      d.divergencia = seguro && !aceito ? tipo : null;
+      tipo = it.tipos.length === 1 ? it.tipos[0] : (aceito ? tipo : null);
+      d.tipoDefinido = !!tipo;
+      lido = d.divergencia || tipo;
+    }
 
     d.leitura = {
       tipo: tipo,
@@ -236,10 +268,17 @@
       competencias: (campos.competencias || []).slice(),
       nomeLido: campos.nome || null,
       temCpf: !!campos.cpf,
-      campos: camposEstruturados(tipo, campos)
+      campos: camposEstruturados(lido, campos)
     };
     d.processando = false;
     d.confirmado = false;
+
+    if (it) {
+      d.compradores = [it.comprador];
+      espalharCompartilhado(e, d);
+      d.compradores.forEach(function (i) { preencherDados(e, i, d); });
+      return e;
+    }
 
     d.compradores = e.compradores.length ? sugerirCompradores(e, tipo, campos) : [];
     var principal = d.compradores.length ? d.compradores[0] : 0;
@@ -249,12 +288,88 @@
     return e;
   }
 
+  // o documento parece outro: 'manter' no item escolhido ou 'mover' para o item do tipo lido
+  function resolverDivergencia(estado, docId, escolha, hojeISO) {
+    var e = clonar(estado);
+    var d = buscarDoc(e, docId);
+    if (!d || !d.divergencia) return e;
+    var visto = d.divergencia;
+    d.divergencia = null;
+    if (escolha === 'mover') {
+      var principal = d.compradores.length ? d.compradores[0] : 0;
+      d.leitura.tipo = visto;
+      d.tipoDefinido = true;
+      d.lugar = 'aceito';
+      d.itemId = null; // o documento nao pode contar a si mesmo ao escolher o item
+      d.itemId = sugerirItem(e, visto, principal, hojeISO);
+      espalharCompartilhado(e, d);
+    } else {
+      d.leitura.campos = camposEstruturados(tipoDe(d), d.leitura.campos);
+    }
+    d.compradores.forEach(function (i) { preencherDados(e, i, d); });
+    return e;
+  }
+
+  function sugestoes(e, hojeISO) {
+    return e.documentos.filter(function (d) { return d.lugar === 'sugestao' && !d.processando; }).map(function (d) {
+      var it = itemPorId(e, d.itemId);
+      var conf = d.leitura ? d.leitura.confianca : 0;
+      return { doc: d, item: it, segura: !!(it && tipoDe(d) && conf >= Leitura.LIMIAR_SEGURO && d.compradores.length) };
+    });
+  }
+
+  function aceitarSugestao(estado, docId) {
+    var e = clonar(estado);
+    var d = buscarDoc(e, docId);
+    if (d && d.lugar === 'sugestao' && d.itemId != null) d.lugar = 'aceito';
+    return e;
+  }
+
+  function aceitarSeguras(estado, hojeISO) {
+    return sugestoes(estado, hojeISO).reduce(function (e, s) {
+      return s.segura ? aceitarSugestao(e, s.doc.id) : e;
+    }, clonar(estado));
+  }
+
+  // o que o corretor respondeu ali mesmo; nao confirma o documento
+  function informar(estado, docId, dados) {
+    var e = clonar(estado);
+    var d = buscarDoc(e, docId);
+    if (!d) return e;
+    if (!d.leitura) d.leitura = leituraVazia();
+    if (dados.dataEmissao) d.leitura.dataEmissao = dados.dataEmissao;
+    if (dados.competencias) d.leitura.competencias = dados.competencias.slice();
+    return e;
+  }
+
+  // a unica pergunta que a tela precisa fazer sobre este documento
+  function oQueFalta(e, docId) {
+    var d = buscarDoc(e, docId);
+    var it = d && !d.processando && !d.divergencia ? itemPorId(e, d.itemId) : null;
+    if (!it) return null;
+    var tipo = tipoDe(d);
+    if (!tipo) return 'tipo';
+    var semMeses = !d.leitura.competencias.length && !d.confirmado;
+    if (TIPOS_HOLERITE[tipo] && semMeses) return 'mes';
+    if (tipo === 'extrato' && it.periodoMeses != null && semMeses) return 'periodo';
+    return faltaData(e, docId) ? 'data' : null;
+  }
+
   function mover(estado, docId, destino) {
     var e = clonar(estado);
     var d = buscarDoc(e, docId);
     if (!d) return e;
     d.compradores.forEach(function (i) { limparDados(e, i, d.id); });
     d.itemId = destino.itemId == null ? null : destino.itemId;
+    d.lugar = 'aceito';
+    if (d.divergencia) {
+      var novo = itemPorId(e, d.itemId), visto = d.divergencia;
+      d.divergencia = null;
+      if (novo && contem(novo.tipos, visto)) d.leitura.tipo = visto;
+      else if (!novo || !contem(novo.tipos, tipoDe(d))) d.leitura.tipo = null;
+      d.tipoDefinido = !!d.leitura.tipo;
+      d.leitura.campos = camposEstruturados(tipoDe(d), d.leitura.campos);
+    }
     if (destino.compradores) {
       d.compradores = destino.compradores.slice();
     } else if (d.itemId == null) {
@@ -273,8 +388,9 @@
     var d = buscarDoc(e, docId);
     if (!d) return e;
     d.confirmado = true;
+    if (d.itemId != null) d.lugar = 'aceito';
     if (extra && extra.dataEmissao) {
-      if (!d.leitura) d.leitura = { tipo: null, confianca: 0, dataEmissao: null, competencias: [], nomeLido: null, temCpf: false, campos: {} };
+      if (!d.leitura) d.leitura = leituraVazia();
       d.leitura.dataEmissao = extra.dataEmissao;
     }
     d.compradores.forEach(function (i) { preencherDados(e, i, d); });
@@ -337,20 +453,25 @@
     var novo = {
       id: novoId, nome: d.nome + ' (parte 2)', paginas: d.paginas.splice(indice),
       itemId: null, compradores: [],
-      leitura: { tipo: null, confianca: 0, dataEmissao: null, competencias: [], nomeLido: null, temCpf: false, campos: {} },
+      leitura: leituraVazia(), lugar: 'sugestao', tipoDefinido: false, divergencia: null,
       confirmado: false, qualidade: [], processando: false
     };
     e.documentos.splice(e.documentos.indexOf(d) + 1, 0, novo);
     return e;
   }
 
-  // o corretor diz o que o documento e; mantem os compradores escolhidos e leva ao item que aceita o tipo
+  // o corretor diz o que o documento e; mantem os compradores escolhidos. Se ele ja pos o documento
+  // num item que aceita o tipo, fica ali; senao vai ao item que aceita
   function definirTipo(estado, docId, tipo, hojeISO) {
     var e = clonar(estado);
     var d = buscarDoc(e, docId);
     if (!d) return e;
     d.compradores.forEach(function (i) { limparDados(e, i, d.id); });
-    if (!d.leitura) d.leitura = { tipo: null, confianca: 0, dataEmissao: null, competencias: [], nomeLido: null, temCpf: false, campos: {} };
+    if (!d.leitura) d.leitura = leituraVazia();
+    var atual = d.lugar === 'item' || d.lugar === 'aceito' ? itemPorId(e, d.itemId) : null;
+    d.lugar = 'aceito';
+    d.tipoDefinido = !!tipo;
+    d.divergencia = null;
     d.leitura.tipo = tipo || null;
     d.leitura.campos = {};
     d.confirmado = false;
@@ -358,11 +479,9 @@
     if (!tipo) { d.compradores = []; return e; }
     if (!d.compradores.length && e.compradores.length === 1) d.compradores = [0];
     var principal = d.compradores.length ? d.compradores[0] : 0;
-    d.itemId = e.compradores.length ? sugerirItem(e, tipo, principal, hojeISO) : null;
-    if (TIPOS_COMPARTILHADOS[tipo]) {
-      d.compradores = [];
-      for (var i = 0; i < e.compradores.length; i++) d.compradores.push(i);
-    }
+    if (atual && contem(atual.tipos, tipo)) d.itemId = atual.id;
+    else d.itemId = e.compradores.length ? sugerirItem(e, tipo, principal, hojeISO) : null;
+    espalharCompartilhado(e, d);
     return e;
   }
 
@@ -377,10 +496,25 @@
 
   // ---------- estado dos itens ----------
 
+  // CTPS, extrato do FGTS e IR de quem usa FGTS sao pedidos duas vezes: anexados uma vez, contam no
+  // item do FGTS e no outro item de renda ou de carteira. Nunca viram identificacao sozinhos
+  function contaTambem(e, item, d) {
+    if (!TIPOS_FGTS[tipoDe(d)] || !contem(d.compradores, item.comprador) || indiceDoItem(d.itemId) !== item.comprador) return false;
+    var doComprador = listarItens(e).filter(function (it) { return it.comprador === item.comprador; });
+    if (!achar(doComprador, function (it) { return it.chave === 'fgts'; })) return false;
+    if (item.chave === 'fgts') return true;
+    if (chaveDoItem(d.itemId) !== 'fgts') return false;
+    var outros = doComprador.filter(function (it) {
+      return it.chave !== 'fgts' && it.chave !== 'id' && contem(it.tipos, tipoDe(d));
+    });
+    var outro = achar(outros, function (it) { return it.tipos.length === 1; }) || outros[0];
+    return !!outro && outro.id === item.id;
+  }
+
   function docsDoItem(e, item) {
     return e.documentos.filter(function (d) {
       if (d.itemId == null || d.processando) return false;
-      if (d.itemId === item.id) return true;
+      if (d.itemId === item.id || contaTambem(e, item, d)) return true;
       return chaveDoItem(d.itemId) === item.chave && contem(d.compradores, item.comprador) && contem(item.tipos, tipoDe(d));
     });
   }
@@ -443,7 +577,7 @@
     // vencido: confirmar nunca resolve
     if (item.validadeDias != null) {
       for (var v = 0; v < docs.length; v++) {
-        var emissao = docs[v].leitura ? docs[v].leitura.dataEmissao : null;
+        var emissao = docs[v].leitura && !docs[v].divergencia ? docs[v].leitura.dataEmissao : null;
         var idade = emissao ? dias(emissao, hojeISO) : null;
         if (idade != null && idade > item.validadeDias) {
           return resultado('vencido', 'Vencido: emitido há ' + idade + ' dias',
@@ -456,11 +590,22 @@
     var duvida = function (motivo, linha) { return resultado('duvida', motivo, linha); };
     var i, d;
 
-    // 1. leitura com pouca confianca
+    // 1. parece outro documento, ou o tipo ainda nao foi dito
+    for (i = 0; i < docs.length; i++) {
+      d = docs[i];
+      if (d.divergencia) {
+        return duvida('Isto parece ' + Leitura.rotuloOrigem(d.divergencia) + '. Mantenha aqui ou mova.',
+          'conferir o documento em ' + tituloMin);
+      }
+      if (d.lugar && !tipoDe(d)) {
+        return duvida('Diga que documento é este.', 'dizer que documento foi anexado em ' + tituloMin);
+      }
+    }
+    // leitura com pouca confianca
     for (i = 0; i < docs.length; i++) {
       d = docs[i];
       var conf = d.leitura ? d.leitura.confianca : 0;
-      if (conf < Leitura.LIMIAR_SEGURO && !d.confirmado) {
+      if (conf < Leitura.LIMIAR_SEGURO && !d.confirmado && !d.tipoDefinido) {
         return duvida('Não deu para ter certeza do documento. Confira e confirme.',
           'confirmar: ' + tituloMin);
       }
@@ -473,6 +618,10 @@
             'confirmar de qual comprador é: ' + tituloMin);
         }
       }
+    }
+    // lugar sugerido pela ferramenta e ainda nao confirmado
+    if (docs.some(function (x) { return x.lugar === 'sugestao'; })) {
+      return duvida('Confirme se este documento está no lugar certo.', 'confirmar o lugar: ' + tituloMin);
     }
     // 3. certidao: sempre confirmar a data
     if (item.confirmarAtualizada) {
@@ -497,6 +646,13 @@
 
     // 5/6/7. quantidade, recencia e periodo
     if (!item.todosOsTipos) {
+      var semMes = achar(outros, function (x) {
+        return TIPOS_HOLERITE[tipoDe(x)] && !x.confirmado && !x.leitura.competencias.length;
+      });
+      if (semMes) {
+        var qual = Leitura.rotuloOrigem(tipoDe(semMes));
+        return duvida('Não achei o mês do ' + qual + '. Informe o mês.', 'informar o mês do ' + qual);
+      }
       var qtOk = outros.length > 0;
       var faltaQt = 0;
       if (outros.length && item.quantidade > 1) {
@@ -667,7 +823,8 @@
     linhasPendencias: linhasPendencias, aClassificar: aClassificar,
     totalPaginas: totalPaginas, girarPagina: girarPagina, tirarPagina: tirarPagina,
     dividirDocumento: dividirDocumento, definirTipo: definirTipo, rotuloNaoClassificado: rotuloNaoClassificado,
-    faltaData: faltaData
+    faltaData: faltaData, resolverDivergencia: resolverDivergencia, sugestoes: sugestoes,
+    aceitarSugestao: aceitarSugestao, aceitarSeguras: aceitarSeguras, informar: informar, oQueFalta: oQueFalta
   };
 
   if (noNode) module.exports = API;

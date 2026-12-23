@@ -5,7 +5,7 @@ const R = require('../assets/documentacao-regras.js');
 
 const HOJE = '2026-11-08', CFG = { modalidade: 'direta', compradores: [{ perfil: 'assal', civil: 'cas', fgts: false }] };
 const pag = [{ arquivo: 'a', formato: 'jpg', indice: 0, rotacao: 0, envolvida: false, somenteImagem: true }];
-const com = (e, id, tipo, campos = {}, conf = 0.9) => P.aplicarLeitura(P.adicionarDocumento(e, { id, nome: id + '.jpg', paginas: pag, qualidade: [] }), id, { tipo, confianca: conf, campos }, HOJE);
+const com = (e, id, tipo, campos = {}, conf = 0.9) => P.aceitarSugestao(P.aplicarLeitura(P.adicionarDocumento(e, { id, nome: id + '.jpg', paginas: pag, qualidade: [] }), id, { tipo, confianca: conf, campos }, HOJE), id);
 const item = (e, k) => R.listarItens(e.config).find(i => i.chave === k);
 const st = (e, k) => P.estadoItem(e, item(e, k), HOJE).estado;
 
@@ -274,4 +274,76 @@ test('definirTipo nao conta o proprio documento no item do FGTS', () => {
   assert.equal(e.documentos[0].itemId, '0:fgts');
   e = P.definirTipo(e, 'a', 'ir', HOJE);
   assert.equal(e.documentos[0].itemId, '0:fgts');
+});
+
+// ---------- lugar definido pelo corretor e sugestoes ----------
+const no = (e, id, itemId, tipo, campos = {}, conf = 0.9) => P.aplicarLeitura(P.adicionarDocumento(e, { id, nome: id + '.jpg', paginas: pag, qualidade: [], itemId }), id, { tipo, confianca: conf, campos }, HOJE);
+const doc = (e, id) => e.documentos.find(d => d.id === id);
+const ASSOC_FGTS = { modalidade: 'assoc', compradores: [{ perfil: 'assal', civil: 'solt', fgts: true }] };
+
+test('item de um tipo so: sem leitura nenhuma fica no lugar certo', () => {
+  const e = no(P.novaPasta(DOIS), 'd', '1:civil', null, {}, 0);
+  assert.equal(doc(e, 'd').itemId, '1:civil'); assert.equal(doc(e, 'd').leitura.tipo, 'cert_casamento'); assert.equal(P.aClassificar(e).length, 0);
+});
+test('item do comprador 2 nao cai no comprador 1', () => assert.deepEqual(doc(no(P.novaPasta(DOIS), 'd', '1:id', 'cnh', { cpf: '529.982.247-25' }), 'd').compradores, [1]));
+test('item de varios tipos sem leitura segura pergunta o tipo', () => { const e = no(P.novaPasta(CFG), 'd', '0:id', 'rg', {}, 0.4); assert.equal(P.oQueFalta(e, 'd'), 'tipo'); assert.equal(st(e, 'id'), 'duvida'); });
+test('divergencia avisa, nao move e nao preenche', () => {
+  const e = no(P.novaPasta(CFG), 'd', '0:resid', 'cnh', { nome: 'MARINA EXEMPLO' });
+  assert.equal(doc(e, 'd').itemId, '0:resid'); assert.equal(doc(e, 'd').divergencia, 'cnh');
+  assert.equal(e.compradores[0].dados.nome, undefined); assert.equal(st(e, 'resid'), 'duvida');
+  assert.equal(doc(P.resolverDivergencia(e, 'd', 'mover', HOJE), 'd').itemId, '0:id');
+  const m = P.resolverDivergencia(e, 'd', 'manter', HOJE); assert.equal(doc(m, 'd').divergencia, null); assert.equal(doc(m, 'd').itemId, '0:resid'); assert.equal(P.oQueFalta(m, 'd'), 'tipo');
+});
+test('tipo definido nao dispensa o conteudo', () => {
+  let e = no(P.novaPasta(CFG), 'a', '0:ren1', null, {}, 0);
+  assert.equal(P.oQueFalta(e, 'a'), 'mes'); assert.equal(st(e, 'ren1'), 'duvida');
+  e = P.informar(e, 'a', { competencias: ['2026-10'] }); e = P.informar(no(e, 'b', '0:ren1', null, {}, 0), 'b', { competencias: ['2026-09'] });
+  assert.equal(st(e, 'ren1'), 'conferido');
+});
+test('residencia pelo item sem data pergunta a data', () => { const e = no(P.novaPasta(CFG), 'd', '0:resid', 'resid', {}); assert.equal(P.oQueFalta(e, 'd'), 'data'); assert.equal(st(P.informar(e, 'd', { dataEmissao: '2026-10-10' }), 'resid'), 'conferido'); });
+test('solto fica em duvida ate aceitar', () => {
+  let e = no(P.novaPasta(CFG), 'd', undefined, 'cnh', { cpf: '529.982.247-25' });
+  assert.equal(st(e, 'id'), 'duvida'); assert.equal(P.sugestoes(e, HOJE)[0].segura, true); assert.ok(P.pendencias(e, HOJE).some(p => p.itemId === '0:id'));
+  e = P.aceitarSugestao(e, 'd'); assert.equal(st(e, 'id'), 'conferido'); assert.equal(P.sugestoes(e, HOJE).length, 0);
+});
+test('confirmar todas aceita so as seguras', () => {
+  let e = no(P.novaPasta(CFG), 'a', undefined, 'cnh', { cpf: '529.982.247-25' }); e = no(e, 'b', undefined, 'holerite', {}, 0.4);
+  assert.deepEqual(P.sugestoes(P.aceitarSeguras(e, HOJE), HOJE).map(s => s.doc.id), ['b']);
+});
+test('IR anexado uma vez conta no item dele e no do FGTS', () => {
+  const e = no(P.novaPasta(ASSOC_FGTS), 'd', '0:ren3', 'ir', {}); assert.equal(st(e, 'ren3'), 'conferido');
+  assert.equal(/Imposto de Renda/.test(P.estadoItem(e, item(e, 'fgts'), HOJE).motivo), false);
+});
+test('tipo escolhido no item de varios tipos mantem o item', () => {
+  const C = { modalidade: 'direta', compradores: [{ perfil: 'assal', civil: 'solt', fgts: true }] };
+  const e = P.definirTipo(no(P.novaPasta(C), 'd', '0:ren2', null, {}, 0), 'd', 'ctps', HOJE);
+  assert.equal(doc(e, 'd').itemId, '0:ren2'); assert.equal(doc(e, 'd').lugar, 'aceito'); assert.equal(P.oQueFalta(e, 'd'), null);
+});
+test('documento posto no item do FGTS conta no outro item, mas CTPS nao vira identificacao', () => {
+  const C = { modalidade: 'direta', compradores: [{ perfil: 'assal', civil: 'solt', fgts: true }] };
+  const e = no(P.novaPasta(C), 'd', '0:fgts', 'ctps', {});
+  assert.equal(st(e, 'ren2'), 'conferido'); assert.equal(st(e, 'id'), 'falta');
+});
+test('manter aproveita so os campos do tipo que ficou', () => {
+  const e = P.resolverDivergencia(no(P.novaPasta(CFG), 'd', '0:ren1', 'cnh', { nome: 'MARINA EXEMPLO', rg: '12.345.678-9' }), 'd', 'manter', HOJE);
+  assert.equal(e.compradores[0].dados.nome, 'MARINA EXEMPLO'); assert.equal(e.compradores[0].dados.rg, undefined);
+});
+test('mover pela divergencia preenche com o que foi lido', () => {
+  const e = P.resolverDivergencia(no(P.novaPasta(CFG), 'd', '0:resid', 'cnh', { nome: 'MARINA EXEMPLO' }), 'd', 'mover', HOJE);
+  assert.equal(e.compradores[0].dados.nome, 'MARINA EXEMPLO'); assert.equal(doc(e, 'd').divergencia, null);
+});
+test('certidao de casamento anexada no item vale para os dois', () => assert.deepEqual(doc(no(P.novaPasta(DOIS), 'd', '1:civil', 'cert_casamento'), 'd').compradores, [0, 1]));
+test('um holerite pedido, sem mes, fica em duvida', () => {
+  const S = { modalidade: 'direta', compradores: [{ perfil: 'serv', civil: 'solt' }] };
+  const e = no(P.novaPasta(S), 'd', '0:ren1', 'holerite', {}); assert.equal(st(e, 'ren1'), 'duvida');
+  assert.equal(st(P.informar(e, 'd', { competencias: ['2026-10'] }), 'ren1'), 'conferido');
+});
+test('extrato sem meses pergunta o periodo', () => {
+  const e = no(P.novaPasta(AUT), 'd', '0:ren2', null, {}, 0); assert.equal(P.oQueFalta(e, 'd'), 'periodo');
+  assert.equal(st(P.informar(e, 'd', { competencias: MESES6 }), 'ren2'), 'conferido');
+});
+test('as funcoes de lugar nao mutam o estado e ele segue JSON puro', () => {
+  const e = no(no(P.novaPasta(CFG), 'd', '0:resid', 'cnh', {}), 's', undefined, 'cnh', {}), antes = JSON.stringify(e);
+  P.resolverDivergencia(e, 'd', 'mover', HOJE); P.aceitarSugestao(e, 's'); P.aceitarSeguras(e, HOJE); P.informar(e, 'd', { dataEmissao: '2026-10-10' });
+  assert.equal(JSON.stringify(e), antes); assert.deepEqual(JSON.parse(antes), e);
 });

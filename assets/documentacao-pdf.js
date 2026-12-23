@@ -253,7 +253,7 @@
       }),
       documentos: estado.documentos.filter(function (d) { return !d.processando; }).map(function (d) {
         var l = d.leitura;
-        return {
+        var m = {
           id: d.id, nome: nomeSemDigitos(d.nome),
           paginas: (d.paginas || []).map(function (p) {
             return { formato: p.formato, indice: p.indice, rotacao: p.rotacao || 0, envolvida: !!p.envolvida, somenteImagem: !!p.somenteImagem };
@@ -269,6 +269,13 @@
           qualidade: copiaJson(d.qualidade || []),
           processando: !!d.processando
         };
+        // ausentes em pasta de versao anterior: seguem ausentes
+        if (d.lugar) {
+          m.lugar = String(d.lugar);
+          m.tipoDefinido = !!d.tipoDefinido;
+          m.divergencia = d.divergencia == null ? null : String(d.divergencia);
+        }
+        return m;
       })
     };
   }
