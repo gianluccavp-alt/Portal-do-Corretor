@@ -127,6 +127,7 @@
 
 <script src="assets/config.js"></script>
 <script src="assets/data.js"></script>
+<script src="assets/empreendimento-efeitos.js"></script>
 <script>
 (function () {
   function qs(name) {
@@ -1027,6 +1028,13 @@
     tabbar.appendChild(b);
   });
   document.body.appendChild(tabbar);
+
+  /* bolinha de vidro liquido nos dois menus e fade no fim da tela */
+  if (window.ResizeObserver) {
+    EmpEfeitos.menuLiquido(document.querySelector('.segnav-in'));
+    EmpEfeitos.menuLiquido(tabbar);
+    EmpEfeitos.fadeRolagem(app.querySelector('.ev'));
+  }
   window.onTabChange = function (id) {
     voltaParaAncora();
     Array.prototype.forEach.call(tabbar.querySelectorAll('.mtab'), function (b) { b.classList.toggle('on', b.getAttribute('data-tab') === id); });

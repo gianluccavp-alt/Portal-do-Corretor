@@ -126,6 +126,30 @@ img{display:block;max-width:100%}
 .seg.on{background:rgba(255,255,255,.96);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.06),0 6px 16px -4px color-mix(in srgb,var(--brand) 22%,transparent)}
 .seg-n{font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent-ink)}
 
+/* menu em vidro liquido (assets/empreendimento-efeitos.js): a lente passa por cima dos rotulos */
+.ml{overflow:visible;user-select:none;-webkit-user-select:none;touch-action:none}
+.ml-base{position:relative;display:flex;gap:2px}
+.ml .seg,.ml .mtab{touch-action:none;-webkit-tap-highlight-color:transparent}
+.ml .seg.on,.ml .mtab.on{background:none;box-shadow:none}
+.ml>.ml-lente{position:absolute;border-radius:999px;overflow:hidden;pointer-events:none;background-color:rgba(255,255,255,.97);box-shadow:0 1px 2px rgba(0,0,0,.06),0 8px 20px -4px color-mix(in srgb,var(--brand) 32%,transparent)}
+.ml-copia{position:absolute}
+.ml-brilho{position:absolute;inset:0;border-radius:inherit;opacity:0;box-shadow:inset 0 1.5px 1px #fff,inset 0 -1.5px 1px rgba(255,255,255,.85),inset 7px 0 10px -6px rgba(120,200,255,.75),inset -7px 0 10px -6px rgba(255,150,170,.75),inset 0 0 12px rgba(255,255,255,.55)}
+.seg-copia,.mtab-copia{position:absolute;top:0;height:100%;display:flex;align-items:center;justify-content:center;font-weight:600;white-space:nowrap}
+.seg-copia{gap:8px;font-size:15px;color:var(--ink)}
+.ml:has(.on:focus-visible)>.ml-lente{outline:2px solid var(--accent);outline-offset:2px}
+
+/* fim da tela se dissolvendo enquanto houver conteudo abaixo */
+.ev-fade{position:fixed;left:0;right:0;bottom:0;height:125px;pointer-events:none;z-index:50}
+.ev-fade i,.ev-fade b{position:absolute;inset:0}
+.ev-fade i{-webkit-backdrop-filter:blur(var(--b));backdrop-filter:blur(var(--b));-webkit-mask-image:var(--m);mask-image:var(--m)}
+.ev-fade i:nth-child(1){--b:1px;--m:linear-gradient(180deg,transparent 0%,#000 30%)}
+.ev-fade i:nth-child(2){--b:3px;--m:linear-gradient(180deg,transparent 22%,#000 52%)}
+.ev-fade i:nth-child(3){--b:7px;--m:linear-gradient(180deg,transparent 45%,#000 76%)}
+.ev-fade i:nth-child(4){--b:14px;--m:linear-gradient(180deg,transparent 68%,#000 100%)}
+.ev-fade b{--f:color-mix(in srgb,var(--brand) 9%,#E8E6E3);background:linear-gradient(180deg,transparent 0%,color-mix(in srgb,var(--f) 28%,transparent) 38%,color-mix(in srgb,var(--f) 74%,transparent) 72%,color-mix(in srgb,var(--f) 96%,transparent) 100%)}
+/* painel de filtro aberto perto do fim da tela: o fade sai da frente */
+.ev:has(.fdd:hover,.fdd.open) .ev-fade{display:none}
+
 /* =====================================================================
    SECOES
    ===================================================================== */
@@ -529,6 +553,7 @@ img{display:block;max-width:100%}
   .about-maq svg{width:20px;height:20px;margin-right:6px}
 
   .segnav{display:none}
+  .ev-fade{height:165px}
   .sec{padding:14px 12px 120px}
   .sec-head{margin:10px 8px 14px;gap:4px}
   .eyebrow{font-size:11px}
@@ -639,8 +664,11 @@ img{display:block;max-width:100%}
   /* tab bar flutuante */
   .mtabbar{display:grid;position:fixed;left:12px;right:12px;bottom:max(14px,env(safe-area-inset-bottom));z-index:250;height:66px;border-radius:999px;padding:5px;gap:2px}
   .mtab{border-radius:999px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:10px;font-weight:600;color:var(--ink-2);min-width:0}
-  .mtab svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-  .mtab span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+  .mtabbar.ml{display:block}
+  .mtabbar .ml-base{display:grid;grid-template-columns:inherit;height:100%}
+  .mtab-copia{flex-direction:column;gap:3px;font-size:10px;color:var(--accent-ink)}
+  :is(.mtab,.mtab-copia) svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  :is(.mtab,.mtab-copia) span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
   .mtab.on{background:var(--accent-soft);color:var(--accent-ink)}
 
 }
