@@ -18,11 +18,10 @@ test('a mola chega na aba e para', () => {
   for (let i = 0; i < 500; i++) E.mola(s, 300, 150, 20, 0.004);
   assert.ok(Math.abs(s.x - 300) < 0.5 && Math.abs(s.v) < 1);
 });
-test('fade some no fim da pagina e aparece com conteudo abaixo', () => {
-  assert.equal(E.opacidadeFade(3000, 900, 0), 1);
-  assert.equal(E.opacidadeFade(3000, 900, 2055), 0.5);
-  assert.equal(E.opacidadeFade(3000, 900, 2100), 0);
-  assert.equal(E.opacidadeFade(800, 900, 0), 0);
+test('fade das linhas, plantas e fotos e ligado ao scroll no CSS, sem JS por quadro', () => {
+  const css = ler('assets/empreendimento.css');
+  assert.match(css, /:is\(\.urow,\.ucard,\.pl-card,\.gal-i\)[^}]*animation-timeline:view\(\)/);
+  assert.doesNotMatch(ler('assets/empreendimento-efeitos.js'), /addEventListener\('scroll'/);
 });
 test('a pagina carrega os efeitos antes de usar', () => {
   const h = ler('empreendimento.html');

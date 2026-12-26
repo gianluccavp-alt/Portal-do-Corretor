@@ -138,22 +138,21 @@ img{display:block;max-width:100%}
 .seg-copia{gap:8px;font-size:15px;color:var(--ink)}
 .ml:has(.on:focus-visible)>.ml-lente{outline:2px solid var(--accent);outline-offset:2px}
 
-/* fim da tela se dissolvendo enquanto houver conteudo abaixo */
-.ev-fade{position:fixed;left:0;right:0;bottom:0;height:125px;pointer-events:none;z-index:50}
-.ev-fade i,.ev-fade b{position:absolute;inset:0}
-.ev-fade i{-webkit-backdrop-filter:blur(var(--b));backdrop-filter:blur(var(--b));-webkit-mask-image:var(--m);mask-image:var(--m)}
-.ev-fade i:nth-child(1){--b:1px;--m:linear-gradient(180deg,transparent 0%,#000 30%)}
-.ev-fade i:nth-child(2){--b:3px;--m:linear-gradient(180deg,transparent 22%,#000 52%)}
-.ev-fade i:nth-child(3){--b:7px;--m:linear-gradient(180deg,transparent 45%,#000 76%)}
-.ev-fade i:nth-child(4){--b:14px;--m:linear-gradient(180deg,transparent 68%,#000 100%)}
-.ev-fade b{--f:color-mix(in srgb,var(--brand) 9%,#E8E6E3);background:linear-gradient(180deg,transparent 0%,color-mix(in srgb,var(--f) 28%,transparent) 38%,color-mix(in srgb,var(--f) 74%,transparent) 72%,color-mix(in srgb,var(--f) 96%,transparent) 100%)}
-/* painel de filtro aberto perto do fim da tela: o fade sai da frente */
-.ev:has(.fdd:hover,.fdd.open) .ev-fade{display:none}
+/* fade ligado ao scroll: cada linha, planta e foto surge conforme entra pelo fim da tela.
+   Quem anima e o navegador (animation-timeline), junto com a rolagem e sem JS: o que ainda nao
+   entrou na tela ja esta invisivel, entao rolar rapido nao pisca. */
+@keyframes surge{from{opacity:0;translate:0 18px;scale:.98}to{opacity:1;translate:0 0;scale:1}}
+@supports (animation-timeline:view()){
+  .ev :is(.urow,.ucard,.pl-card,.gal-i):not(.u-alvo){animation:surge cubic-bezier(.35,.1,.65,1) both;animation-timeline:view();animation-range:cover var(--surge-de,0px) cover var(--surge-ate,290px)}
+}
+/* navegador sem animation-timeline: o JS marca o que ainda esta abaixo e a transicao faz o fade */
+.ev [data-abaixo]{opacity:0;translate:0 26px}
+.ev .surge-js{transition:opacity .45s ease-out,translate .45s ease-out,transform .25s var(--ease),box-shadow .25s}
 
 /* =====================================================================
    SECOES
    ===================================================================== */
-.sec{display:none;position:relative;z-index:1;max-width:1400px;margin:0 auto;padding:36px 32px 96px}
+.sec{display:none;position:relative;z-index:1;max-width:1400px;margin:0 auto;padding:36px 32px 150px}
 .sec.on{display:block;min-height:100vh}
 .sec-head{display:flex;flex-direction:column;gap:6px;margin:12px 0 22px}
 .eyebrow{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--accent-ink)}
@@ -381,6 +380,7 @@ img{display:block;max-width:100%}
    PLANTAS
    ===================================================================== */
 .pl-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px}
+.pl-card.lg{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(255,255,255,.74)}
 .pl-card{grid-column:span 2;margin:0;border-radius:28px;padding:10px;display:flex;flex-direction:column;gap:10px}
 .pl-grid.n4 .pl-card,.pl-grid .pl-card.w3{grid-column:span 3}
 .pl-img{position:relative;display:block;width:100%;border-radius:20px;overflow:hidden;background:#fff;cursor:zoom-in}
@@ -553,7 +553,7 @@ img{display:block;max-width:100%}
   .about-maq svg{width:20px;height:20px;margin-right:6px}
 
   .segnav{display:none}
-  .ev-fade{height:165px}
+  .ev{--surge-de:50px;--surge-ate:260px}   /* comeca acima do menu flutuante */
   .sec{padding:14px 12px 120px}
   .sec-head{margin:10px 8px 14px;gap:4px}
   .eyebrow{font-size:11px}
