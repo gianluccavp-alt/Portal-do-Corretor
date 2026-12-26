@@ -333,7 +333,6 @@ img{display:block;max-width:100%}
 .acard{position:relative;padding:18px 20px;border-radius:22px;background:linear-gradient(160deg,color-mix(in srgb,var(--assoc) 92%,#fff),var(--assoc-deep));border:1px solid color-mix(in srgb,var(--assoc) 40%,#fff);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 14px 30px -14px color-mix(in srgb,var(--assoc-deep) 80%,transparent);color:#fff}
 .acard-k{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--assoc-on)}
 .acard-v{margin-top:4px;font-size:32px;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums;white-space:nowrap}
-.acard-d{margin-top:2px;font-size:13px;color:rgba(255,255,255,.82)}
 .tline{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:4px 6px}
 .tline span{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .tline strong{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -345,8 +344,6 @@ img{display:block;max-width:100%}
 .comp-t{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:0 6px 4px}
 .comp-h{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 4px;padding-bottom:4px}
 .comp-h .comp-t{padding:0 0 0 6px;white-space:nowrap}
-.psel-row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:-6px}
-.psel-row .comp-t{padding:0 0 0 6px}
 .psel{display:inline-flex;gap:0;padding:2px;border-radius:999px;background:var(--tint);flex:none}
 .psel button{height:24px;padding:0 6px;border-radius:999px;font-size:11px;font-weight:600;color:var(--muted);white-space:nowrap;transition:background .15s,color .15s}
 .psel button:hover{color:var(--ink)}
@@ -621,7 +618,7 @@ img{display:block;max-width:100%}
   .umo-top{display:none}
   .umo-head-row{order:1}
   .umo-col.c-planta .pfig{order:2}
-  .psel-row,.acard{order:3}
+  .acard{order:3}
   .tline{order:4}
   .dlist{order:5}
   .comp-wrap{order:6}

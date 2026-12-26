@@ -20,6 +20,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/empreendimento.css">
+<link rel="stylesheet" href="assets/tela-dividida.css">
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 </head>
@@ -128,6 +129,8 @@
 <script src="assets/config.js"></script>
 <script src="assets/data.js"></script>
 <script src="assets/empreendimento-efeitos.js"></script>
+<script src="assets/tela-dividida-regras.js"></script>
+<script src="assets/tela-dividida.js"></script>
 <script>
 (function () {
   function qs(name) {
@@ -192,6 +195,7 @@
     cal: svg('<rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line>'),
     pin: svg('<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle>'),
     list: svg('<line x1="4" y1="6" x2="20" y2="6"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="18" x2="20" y2="18"></line>'),
+    lado: svg('<rect x="3" y="4" width="18" height="16" rx="3"></rect><path d="M10 4v16M13.5 9h4M13.5 13h4"></path>'),
     grid: svg('<rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect>'),
     expand: svg('<polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line>', ' stroke-width="2.2"'),
     plus: svg('<line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line>', ' stroke-width="2.4"'),
@@ -532,20 +536,23 @@
           statusDropdownHtml() + vagaDropdownHtml() + promoDropdownHtml() + sortDropdownHtml() + maisFiltrosHtml() +
         '</div>' +
         '<div class="fcount"><strong id="count-label">0</strong> unidades</div>' +
+        (emp.telaDividida ? '<div id="td-fim"></div>' : '') +
       '</div>' +
       '<div class="acts">' +
         (SIM_PDF ? '<button type="button" class="gbtn lg" onclick="window.abrirModalSimulador()">' + IC.chart + 'Simular fluxo</button>' : '') +
-        (emp.book ? '<a class="gbtn lg act-book" href="' + esc(emp.book) + '" download title="Baixar o book de mesa deste empreendimento">' + IC.download + 'Book</a>' : '') +
+        (emp.book ? '<a class="gbtn lg act-book' + (emp.telaDividida ? ' tipw" aria-label="Baixar o book de mesa"' : '" title="Baixar o book de mesa deste empreendimento"') + ' href="' + esc(emp.book) + '" download>' + IC.download + 'Book' + (emp.telaDividida ? '<span class="tip nw td-tip" role="tooltip">Baixar book de mesa</span>' : '') + '</a>' : '') +
         '<span class="acts-sp"></span>' +
         (SIM_PDF ? '<span class="tipw"><button type="button" class="gbtn lg icon" id="view-btn-pdf" aria-label="Baixar tabela em PDF ou Excel" onclick="abrirModalPdf()">' + IC.download + '</button>' +
               '<span class="tip nw" role="tooltip">Baixar tabela (PDF ou Excel)</span></span>' : '') +
         '<div class="vt lg" role="group" aria-label="Modo de visualização">' +
-          '<button type="button" class="view-btn on" id="view-btn-list" aria-label="Ver em lista" aria-pressed="true" onclick="setView(\'list\',this)">' + IC.list + '</button>' +
+          (emp.telaDividida ? '<button type="button" class="view-btn tipw" id="view-btn-lado" aria-label="Lado a lado" aria-pressed="false" onclick="setView(\'lado\',this)">' + IC.lado + '<span class="tip nw td-tip" role="tooltip">Lado a lado</span></button>' : '') +
+          '<button type="button" class="view-btn on' + (emp.telaDividida ? ' tipw' : '') + '" id="view-btn-list" aria-label="Ver em lista" aria-pressed="true" onclick="setView(\'list\',this)">' + IC.list + (emp.telaDividida ? '<span class="tip nw td-tip" role="tooltip">Lista</span>' : '') + '</button>' +
           '<button type="button" class="view-btn" id="view-btn-cards" aria-label="Ver em cards" aria-pressed="false" onclick="setView(\'cards\',this)">' + IC.grid + '</button>' +
         '</div>' +
         '<span class="acts-count"><strong id="count-label-m">0</strong> unidades</span>' +
       '</div>' +
-      '<div class="ulist' + (emp.hideSol ? ' no-sol' : '') + '" id="units-grid"><div class="uload">Carregando unidades&hellip;</div></div>' +
+      '<div id="td-grade"><div id="td-lista"><div class="ulist' + (emp.hideSol ? ' no-sol' : '') + '" id="units-grid"><div class="uload">Carregando unidades&hellip;</div></div></div>' +
+        (emp.telaDividida ? '<div id="td-dir"></div>' : '') + '</div>' +
     '</section>' +
 
     '<section class="sec" id="tab-plantas" aria-label="Plantas">' +
@@ -789,6 +796,7 @@
   window.abrirUnidadeModal = function (idx) {
     var u = (window.CURRENT_UNITS_LIST || [])[idx];
     if (!u) return;
+    if (emp.telaDividida && TelaDividida.pega(u)) return;   // lado a lado: escolhe a unidade, sem popup
     modalU = u;
     modalPremio = activePremio;
     renderUnidadeModal();
@@ -807,7 +815,6 @@
     var d = unitDisplayData(u);
     activePremio = globalPremio;
     var pl = plantaDoTipo(u.tipo);
-    var desc = descontoTxt(d);
     var closeBtn = function (cls) { return '<button type="button" class="umo-close ' + cls + '" data-close aria-label="Fechar">' + IC.close + '</button>'; };
 
     var colData = '<div class="umo-col c-data">' +
@@ -819,10 +826,8 @@
             '<span class="pchip tipo">' + esc(u.tipoLabel) + '</span></span>' +
         '</div>' + closeBtn(pl ? 'm-only' : '') +
       '</div>' +
-      // sem a coluna de composicao (Campinas), o seletor de Premio fica logo acima do card
-      (!RP && temPremioUnidade(u) ? '<div class="psel-row"><span class="comp-t">Prêmio</span>' + premioSegHtml() + '</div>' : '') +
       '<div class="acard"><div class="acard-k">Associativo / Investidor</div><div class="acard-v">' + fmt(d.vAssoc) + '</div>' +
-        (desc ? '<div class="acard-d">' + desc + '</div>' : '') + '</div>' +
+        '</div>' +
       '<div class="tline"><span>Tabela direta</span><strong>' + fmt(d.vTabela) + '</strong></div>' +
       '<dl class="dlist">' +
         '<div><dt>Valor de avaliação</dt><dd>' + avaliacaoTxt(u) + '</dd></div>' +
@@ -831,22 +836,20 @@
       '</dl>' +
     '</div>';
 
-    var colComp = '';
-    if (RP) {
-      colComp = '<div class="umo-col c-comp">' +
+    // composicao em todas as cidades; os atalhos dos simuladores continuam so em Ribeirao Preto
+    var colComp = '<div class="umo-col c-comp">' +
         '<div class="comp-wrap"><div class="comp-h"><div class="comp-t">Composição do valor</div>' +
           (temPremioUnidade(u) ? premioSegHtml() : '') + '</div><dl class="comp">' +
           UNIT_FIELDS.map(function (f) {
             var v = u[f[1]] || 0;
-            return '<div><dt>' + f[0] + '</dt><dd' + (v ? '' : ' class="zero"') + '>' + fmt(v) + '</dd></div>';
+            return '<div><dt>' + f[0] + '</dt><dd' + (v ? '' : ' class="zero"') + '>' + (f[1] === 'avaliacao' ? avaliacaoTxt(u) : fmt(v)) + '</dd></div>';
           }).join('') +
         '</dl></div>' +
-        '<div class="sim-wrap" style="display:flex;flex-direction:column;gap:8px"><div class="comp-t">Simular fluxo desta unidade</div><div class="simgrid">' +
+        (RP ? '<div class="sim-wrap" style="display:flex;flex-direction:column;gap:8px"><div class="comp-t">Simular fluxo desta unidade</div><div class="simgrid">' +
           '<a class="simbtn lg" href="' + simUrl('simulador-associativo.html', u) + '" target="_blank" rel="noopener"><span class="simbtn-ic">' + IC.house + '</span><span class="simbtn-t">Associativo</span></a>' +
           (emp.semTabelaDireta ? '' : '<a class="simbtn lg" href="' + simUrl('simulador-tabela-direta.html', u) + '" target="_blank" rel="noopener"><span class="simbtn-ic">' + IC.chart + '</span><span class="simbtn-t">Tabela Direta</span></a>') +
-        '</div></div>' +
+        '</div></div>' : '') +
       '</div>';
-    }
 
     var colPlanta = '';
     if (pl) {
@@ -1110,6 +1113,21 @@
     else if (simOverlay.classList.contains('open')) fecharModalSimulador();
     else if (pdfOverlay.classList.contains('open')) fecharModalPdf();
     else closeAllFdd();
+  });
+
+  /* ---------- tela dividida: so nos empreendimentos marcados em config.js ---------- */
+  if (emp.telaDividida) TelaDividida.iniciar({
+    emp: emp, esc: esc, ancora: ancoraAbas, planta: plantaDoTipo, temPremio: temPremioUnidade, promo: isPromo, mirror: isMirror,
+    premioFiltro: function () { return activePremio; },
+    todas: function () { return units; },
+    alvo: function (lista) { return lista.filter(ehUnidadeAlvo)[0]; },
+    dados: function (u, premio) {
+      var antes = activePremio;
+      activePremio = premio;
+      var d = unitDisplayData(u);
+      activePremio = antes;
+      return d;
+    }
   });
 })();
 </script>

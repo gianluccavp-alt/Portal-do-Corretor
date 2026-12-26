@@ -435,6 +435,7 @@ function rowsToUnits(rows, empSheetName, opts) {
     // O matcher casa "Valor Comercial Minimo" e nao "VCM considerando Desconto Campanha".
     var isRibeiraoPreto = !!(window.CURRENT_EMP && window.CURRENT_EMP._cityId === 'ribeirao-preto');
     var vcm = 0, identificador = '';
+    var codigo = findFirst(r, [['identificador']]);   // codigo completo em todas as cidades (tela dividida e PDF)
     if (isRibeiraoPreto) {
       vcm           = parseBR(findFirst(r, [['valor', 'comercial', 'minimo']]));
       identificador = findFirst(r, [['identificador']]);
@@ -465,7 +466,7 @@ function rowsToUnits(rows, empSheetName, opts) {
     var vagas = (vagasRaw === '' || vagasRaw == null) ? null : Math.round(parseBR(vagasRaw));
 
     result.push({
-      ap: apStr, num: apNum, bl: bl, f: final, andar: andar,
+      ap: apStr, num: apNum, codigo: codigo, bl: bl, f: final, andar: andar,
       status: statusRaw || '',
       tipo: tipo, tipoLabel: tipoLabelFor(window.CURRENT_EMP, tipo),
       area: areaPriv > 0 ? areaPriv : (AREA_MAP[tipo] || 48),
@@ -699,7 +700,7 @@ function renderUnits() {
 
   var phone = isPhoneView() && !!window.CURRENT_EMP;
   var hideSol = !!(window.CURRENT_EMP && window.CURRENT_EMP.hideSol);
-  grid.className = (phone || viewMode === 'list' ? 'ulist' : 'ugrid') + (hideSol ? ' no-sol' : '');
+  grid.className = (phone || viewMode !== 'cards' ? 'ulist' : 'ugrid') + (hideSol ? ' no-sol' : '');
   window.CURRENT_UNITS_LIST = list;
 
   if (!list.length) {
@@ -709,7 +710,8 @@ function renderUnits() {
     return;
   }
 
-  var buildUnit = phone ? unitMobileHtml : (viewMode === 'list' ? unitRowHtml : unitCardHtml);
+  var lado = viewMode === 'lado' && window.unitLadoHtml;   // tela dividida (assets/tela-dividida.js)
+  var buildUnit = phone ? unitMobileHtml : lado ? lado : (viewMode === 'list' ? unitRowHtml : unitCardHtml);
   var html = '';
   for (var j = 0; j < list.length; j++) html += buildUnit(list[j], j);
   grid.innerHTML = html;
