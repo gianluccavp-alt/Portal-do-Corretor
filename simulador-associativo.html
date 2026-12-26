@@ -2529,7 +2529,7 @@ $('b-pdf').addEventListener('click', function(){
       ['Cliente', S.cliente||'-', 'Corretor', S.corretor||'-'],
       ['Renda', S.renda>0?brl(S.renda):'-', 'Fluxo escolhido', S.fluxoTipo==='escalonado'?'Escalonado':'Linear'],
       ['Valor do imóvel', brl(S.valor), 'Financiado', brl(S.financiado)],
-      ['Subsídio / FGTS', brl(S.subsidio)+' / '+brl(S.fgts), 'Descontos', brl(S.bonusAdim+S.bonusCamp)],
+      ['Subsídio / FGTS', brl(S.subsidio)+' / '+brl(S.fgts), 'Descontos', brl(S.descontosInfo != null ? S.descontosInfo : S.bonusAdim+S.bonusCamp)],
       ['Data da proposta', fmtData(c.venda), '1º vencimento', fmtData(c.venc1)],
       [jaEntregue(c) ? 'Obra entregue em' : 'Entrega da obra', rotuloMes(parseData(c.e.entrega)), 'Parcela do financiamento', S.parcFin>0?brl(S.parcFin):'-']
     ],

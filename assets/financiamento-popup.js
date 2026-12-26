@@ -11,7 +11,7 @@ window.FinanciamentoPopup = (function () {
   'use strict';
 
   var F = window.Financiamento, UI = window.FinanciamentoUI;
-  var ICONE = function (n, t, alt) {
+  var ICONE3D = function (n, t, alt) {
     return '<img class="fz-ico" src="assets/img/icones-3d/' + n + '.svg" width="' + t + '" height="' + t + '" alt="' + (alt || '') + '">';
   };
   var SETA = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>';
@@ -20,6 +20,17 @@ window.FinanciamentoPopup = (function () {
   var BAIXAR = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"></path></svg>';
   var COPIAR = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="3"></rect><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"></path></svg>';
   var X = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>';
+  /* icones de linha do visual da tela dividida (opts.visual = 'dividida', assets/financiamento-dividida.css) */
+  var TRACO = {
+    calculadora: '<rect x="4" y="2" width="16" height="20" rx="2"></rect><path d="M8 6h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 18h4"></path>',
+    maleta: '<rect x="2" y="7" width="20" height="14" rx="2"></rect><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2M2 13h20"></path>',
+    chave: '<path d="M3 11l9-8 9 8M5 10v10h14V10"></path>',
+    pessoas: '<circle cx="9" cy="8" r="4"></circle><path d="M2 21a7 7 0 0 1 14 0M16 4.2a4 4 0 0 1 0 7.6M18.5 15a7 7 0 0 1 3.5 6"></path>',
+    presente: '<rect x="3" y="8" width="18" height="4" rx="1"></rect><path d="M12 8v13M5 12v9h14v-9M12 8S11 3 8 3a2.5 2.5 0 0 0 0 5zM12 8s1-5 4-5a2.5 2.5 0 0 1 0 5z"></path>',
+    escudo: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10zM9 12l2 2 4-4"></path>',
+    alvo: '<path d="M12 3.8 2.8 19.6h18.4L12 3.8ZM12 10v4.2M12 17h.01"></path>'
+  };
+  function traco(n) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + TRACO[n] + '</svg>'; }
   var CIDADES = ['Ribeirão Preto', 'Campinas', 'Sorocaba'];
   var TITULOS = { 1: 'Passo 1 de 3 · Cliente', 2: 'Passo 2 de 3 · Perfil', 3: 'Passo 3 de 3 · Condições', resultado: 'Resultado' };
   var ORDEM = [1, 2, 3, 'resultado'];
@@ -54,13 +65,15 @@ window.FinanciamentoPopup = (function () {
   function abrir(opts) {
     if (aberto) aberto.fechar();
     var ctx = opts.contexto || {};
+    var dividida = opts.visual === 'dividida';
+    var ICONE = function (n, t, alt) { return dividida ? '<span class="fz-ic">' + traco(n) + '</span>' : ICONE3D(n, t, alt); };
     var hoje = new Date();
     var temAvaliacao = ctx.avaliacao > 0;
     var st = {
       etapa: opts.etapa === 'resultado' ? 'resultado' : 1,
       resp: Object.assign({}, F.RESP_PADRAO, opts.respostas || {}),
       imovel: {
-        cidade: CIDADES.indexOf(ctx.cidade) >= 0 ? ctx.cidade : '', avaliacao: temAvaliacao ? ctx.avaliacao : 0,
+        cidade: CIDADES.indexOf(ctx.cidade) >= 0 ? ctx.cidade : '', avaliacao: opts.avaliacao > 0 ? opts.avaliacao : temAvaliacao ? ctx.avaliacao : 0,   /* opts.avaliacao = a que o corretor digitou na simulacao anterior */
         venda: ctx.venda > 0 ? ctx.venda : 0, ato: ctx.ato > 0 ? ctx.ato : 0,
         empId: ctx.empId || null, empNome: ctx.empNome || '', unidade: ctx.unidade || '', unidadeRotulo: ctx.unidadeRotulo || ''
       },
@@ -73,7 +86,7 @@ window.FinanciamentoPopup = (function () {
     var origem = document.activeElement;
 
     var veu = document.createElement('div');
-    veu.className = 'fz-veu';
+    veu.className = 'fz-veu' + (dividida ? ' fz-dividida' : '');
     veu.setAttribute('data-fz-tema', temaFz(opts.tema));
     veu.innerHTML =
       '<div class="fz-pop' + (celular() ? ' fz-folha' : '') + '" role="dialog" aria-modal="true" aria-labelledby="fz-tit">' +
@@ -81,15 +94,17 @@ window.FinanciamentoPopup = (function () {
         '<header class="fz-cab"><div class="fz-cab-l">' + ICONE('calculadora', 46) +
           '<div class="fz-cab-t"><h2 id="fz-tit">Simular financiamento</h2><p class="fz-cab-s"></p></div>' +
           '<button type="button" class="fz-x" data-acao="fechar" aria-label="Fechar">' + X + '</button></div>' +
-          '<div class="fz-prog"><div class="fz-prog-b"></div><span class="fz-prog-t"></span></div></header>' +
+          (dividida ? '<ol class="fz-linha" aria-label="Etapas do financiamento"></ol>' : '<div class="fz-prog"><div class="fz-prog-b"></div><span class="fz-prog-t"></span></div>') + '</header>' +
         '<div class="fz-corpo"></div><footer class="fz-rod"></footer></div>';
     document.body.appendChild(veu);
     var pop = veu.querySelector('.fz-pop'), corpo = veu.querySelector('.fz-corpo'), rod = veu.querySelector('.fz-rod');
+    if (dividida) corpo.tabIndex = -1;
     var overflowAntes = document.documentElement.style.overflow;
     document.documentElement.style.overflow = 'hidden';
 
     function subtitulo() {
       var im = st.imovel;
+      if (dividida && im.avaliacao > 0) return [im.unidadeRotulo, ctx.unidadeTipo, 'avaliação ' + F.brl(im.avaliacao)].filter(Boolean).join(' · ');
       if (im.empNome && im.avaliacao > 0) return [im.empNome, im.unidadeRotulo, 'avaliação ' + inteiro(im.avaliacao)].filter(Boolean).join(' · ');
       if (im.empNome) return [im.empNome, im.unidadeRotulo].filter(Boolean).join(' · ');
       return 'Informe o imóvel no primeiro passo';
@@ -111,11 +126,20 @@ window.FinanciamentoPopup = (function () {
         '<span class="fz-pil">' + pct(s.r.jurosNominal) + ' a.a.</span><span class="fz-pil">Prazo de ' + s.r.prazo + ' meses</span>' +
         '<span class="fz-pil">Parcela de até ' + inteiro(s.parcelaMax) + '</span></div>';
     }
+    /* de onde veio a avaliacao; editada, mostra a da unidade e o caminho de volta */
+    function origemAval() {
+      return st.imovel.avaliacao === ctx.avaliacao ? 'Preenchida pela unidade. Edite se precisar.'
+        : 'Na unidade: ' + F.brl(ctx.avaliacao) + '<button type="button" data-acao="aval-un" data-foco="aval-un">Voltar ao valor da unidade</button>';
+    }
     function passo1() {
       var h = '';
-      if (temAvaliacao) h += '<div class="fz-nota">' + SETA + '<span>Já trouxemos do simulador o imóvel, o valor de avaliação e a renda. Confira e complete.</span></div>';
+      if (temAvaliacao && dividida) h += '';
+      else if (temAvaliacao) h += '<div class="fz-nota">' + SETA + '<span>Já trouxemos do simulador o imóvel, o valor de avaliação e a renda. Confira e complete.</span></div>';
       else h += '<div class="fz-nota">' + SETA + '<span>' + (st.imovel.empNome ? 'Essa unidade está sem valor de avaliação na planilha. ' : 'Nenhuma unidade escolhida no simulador. ') + 'Informe a cidade e o valor de avaliação.</span></div>';
-      h += '<h3 class="fz-h3">Renda e idade do cliente</h3><div class="fz-grade">';
+      h += '<h3 class="fz-h3">Renda e idade do cliente</h3>';
+      if (temAvaliacao && dividida) h += '<div class="fz-aval"><div class="fz-aval-l"><label for="fz-valor">Avaliação bancária da ' + esc(st.imovel.unidadeRotulo) + '</label><div class="fz-aval-o">' + origemAval() + '</div></div>' +
+        '<div class="fz-campo"><div class="fz-input' + (st.erros.valor ? ' fz-input-erro' : '') + '"><span class="fz-pre">R$</span><input id="fz-valor" data-campo="valor" data-moeda inputmode="numeric" autocomplete="off" value="' + (st.imovel.avaliacao > 0 ? semRs(st.imovel.avaliacao) : '') + '" placeholder="0,00"' + (st.erros.valor ? ' aria-invalid="true" aria-describedby="fz-e-valor"' : '') + '></div>' + erroDe('valor') + '</div></div>';
+      h += '<div class="fz-grade">';
       if (!temAvaliacao) {
         h += '<div class="fz-campo fz-campo-largo"><span class="fz-lab" id="fz-l-cidade">Cidade do imóvel</span><div class="fz-pills" role="radiogroup" aria-labelledby="fz-l-cidade">' +
           CIDADES.map(function (c) { var on = st.imovel.cidade === c; return '<button type="button" role="radio" aria-checked="' + on + '" class="fz-pill' + (on ? ' fz-pill-on' : '') + '" data-acao="cidade" data-v="' + esc(c) + '" data-foco="cidade-' + esc(c) + '">' + esc(c) + '</button>'; }).join('') +
@@ -140,7 +164,7 @@ window.FinanciamentoPopup = (function () {
         tiles.push(['fatorSocial', 'pessoas', 'Mais de um comprador ou dependente', 'Sem isso, 30% do subsídio']);
         tiles.push(['subsidioAnterior', 'presente', 'Já recebeu subsídio', 'Do FGTS ou da União']);
       }
-      return '<h3 class="fz-h3">O que vale para o cliente?</h3><p class="fz-p">Muda o programa, os juros e o subsídio. Toque para ligar ou desligar.</p>' +
+      return '<h3 class="fz-h3">O que vale para o cliente?</h3><p class="fz-p">Muda o programa, os juros e o subsídio.' + (dividida ? '' : ' Toque para ligar ou desligar.') + '</p>' +
         '<div class="fz-tiles">' + tiles.map(function (t) {
           var on = st.resp[t[0]] === true || (t[0] === 'fgts' && st.resp.fgts !== false);
           return '<button type="button" role="switch" aria-checked="' + on + '" class="fz-tile' + (on ? ' fz-tile-on' : '') + '" data-acao="tog" data-v="' + t[0] + '" data-foco="tog-' + t[0] + '">' +
@@ -193,15 +217,16 @@ window.FinanciamentoPopup = (function () {
           '<div class="fz-hero-s">' + esc(resumoDe(s)) + '</div>' +
           (s.limitado ? '<div class="fz-hero-s">A CAIXA aprova até ' + F.brl(s.capacidade) + ' para esta renda; o valor do imóvel não pede mais que isso.</div>' : '') +
           '<div class="fz-barra"><span class="fz-b-fin" style="width:' + pf.toFixed(2) + '%"></span>' + (r.subsidio > 0 ? '<span class="fz-b-sub" style="width:' + ps.toFixed(2) + '%"></span>' : '') + '<span class="fz-b-ent"></span></div>' +
+          (dividida ? '<div class="fz-linhas"><span>1ª parcela <b>' + F.brl(segObj.primeira) + '</b></span>' + (r.subsidio > 0 ? '<span>Subsídio <b>' + F.brl(r.subsidio) + '</b></span>' : '') + '<span>Entrada <b>' + F.brl(s.entrada) + '</b></span></div></div>' :
           '<div class="fz-mini"><div><span class="fz-k"><i class="fz-dot fz-dot-fin"></i>1ª parcela</span><b>' + F.brl(segObj.primeira) + '</b></div>' +
           '<div><span class="fz-k"><i class="fz-dot fz-dot-sub"></i>Subsídio</span><b class="fz-verde">' + (r.subsidio > 0 ? inteiro(r.subsidio) : '—') + '</b></div>' +
-          '<div><span class="fz-k"><i class="fz-dot fz-dot-ent"></i>Entrada</span><b>' + inteiro(s.entrada) + '</b></div></div></div>' +
-          '<div class="fz-segs"><div class="fz-segs-t">' + ICONE('escudo', 28) + '<b>Seguradora</b><span>· 1ª parcela</span></div><div role="radiogroup" aria-label="Seguradora">' +
+          '<div><span class="fz-k"><i class="fz-dot fz-dot-ent"></i>Entrada</span><b>' + inteiro(s.entrada) + '</b></div></div></div>') +
+          '<div class="fz-segs"><div class="fz-segs-t">' + (dividida ? traco('escudo') : ICONE('escudo', 28)) + '<b>Seguradora</b><span>· 1ª parcela</span></div><div role="radiogroup" aria-label="Seguradora">' +
           F.seguradorasOrdenadas(r.seguradoras).map(function (x) {
             var on = x.codigo === seg, nome = x.nome.toLowerCase().replace(/(^|\s)\S/g, function (c) { return c.toUpperCase(); }).replace('Habitacional ', '');
             return '<button type="button" role="radio" aria-checked="' + on + '" class="fz-row' + (on ? ' fz-row-on' : '') + '" data-acao="seg" data-v="' + x.codigo + '" data-foco="seg-' + x.codigo + '"><span class="fz-radio">' + CHECK + '</span><span class="fz-row-n">' + esc(nome) + '</span><b>' + F.brl(x.primeira) + '</b></button>';
           }).join('') + '</div></div></div>' +
-        '<div class="fz-res-b"><b class="fz-vai-t">Vai para o simulador</b><span class="fz-vai-s">Passo 2 · Cliente</span>' +
+        '<div class="fz-res-b"><b class="fz-vai-t">Vai para o simulador</b><span class="fz-vai-s">' + (dividida ? 'Preenche as etapas Cliente e Financiamento' : 'Passo 2 · Cliente') + '</span>' +
           [['Renda do cliente', F.brl(v.renda), ''], ['Valor do financiamento', F.brl(v.financiado), (st.imovel.venda > 0 ? (v.financiado / st.imovel.venda * 100).toFixed(2).replace('.', ',') + '% do imóvel' : '')],
            ['Subsídio', F.brl(v.subsidio), ''], ['Parcela do financiamento', F.brl(v.parcFin), segObj.nome.toLowerCase().replace(/(^|\s)\S/g, function (c) { return c.toUpperCase(); })]]
             .map(function (l) { return '<div class="fz-vai"><span>' + l[0] + '</span><span><b>' + l[1] + '</b>' + (l[2] ? '<small>' + esc(l[2]) + '</small>' : '') + '</span></div>'; }).join('') +
@@ -213,8 +238,15 @@ window.FinanciamentoPopup = (function () {
       var foco = document.activeElement && pop.contains(document.activeElement) ? document.activeElement.getAttribute('data-foco') || document.activeElement.id : null;
       var idx = ORDEM.indexOf(st.etapa);
       veu.querySelector('.fz-cab-s').textContent = subtitulo();
-      UI.morph(veu.querySelector('.fz-prog-b'), ORDEM.map(function (k, i) { return '<span class="' + (i <= idx ? 'fz-on' : '') + '"></span>'; }).join(''));
-      veu.querySelector('.fz-prog-t').textContent = TITULOS[st.etapa];
+      if (dividida) {
+        UI.morph(veu.querySelector('.fz-linha'), ['Cliente', 'Perfil', 'Condições', 'Resultado'].map(function (nome, i) {
+          var feito = i < idx || idx === 3, atual = i === idx;
+          return '<li class="' + (feito ? 'feito' : atual ? 'atual' : '') + (i <= idx ? ' trilho' : '') + '"' + (atual ? ' aria-current="step"' : '') + '><i>' + (feito ? CHECK : i + 1) + '</i>' + nome + '</li>';
+        }).join(''));
+      } else {
+        UI.morph(veu.querySelector('.fz-prog-b'), ORDEM.map(function (k, i) { return '<span class="' + (i <= idx ? 'fz-on' : '') + '"></span>'; }).join(''));
+        veu.querySelector('.fz-prog-t').textContent = TITULOS[st.etapa];
+      }
       var html = st.etapa === 1 ? passo1() : st.etapa === 2 ? passo2() : st.etapa === 3 ? passo3() : resultado();
       /* mesmo passo: atualiza no lugar, sem piscar */
       if (desenhada === st.etapa) UI.morph(corpo, html, { suave: true }); else corpo.innerHTML = html;
@@ -224,7 +256,7 @@ window.FinanciamentoPopup = (function () {
         var folha = pop.classList.contains('fz-folha');
         UI.morph(rod, '<button type="button" class="fz-ghost' + (folha ? ' fz-so-ico' : '') + '" data-acao="voltar" aria-label="Voltar e editar as respostas">' + VOLTA + (folha ? '' : 'Voltar') + '</button>' +
           '<span class="fz-rod-dir"><button type="button" class="fz-sec" data-acao="pdf"' + (erro ? ' disabled' : '') + '>' + BAIXAR + (folha ? 'PDF' : 'Baixar PDF') + '</button>' +
-          '<button type="button" class="fz-pri" data-acao="copiar"' + (erro ? ' disabled' : '') + '>' + COPIAR + (folha ? 'Copiar' : 'Copiar para o simulador') + '</button></span>');
+          '<button type="button" class="fz-pri" data-acao="copiar"' + (erro ? ' disabled' : '') + '>' + (dividida ? CHECK : COPIAR) + (dividida ? 'Usar no simulador' : folha ? 'Copiar' : 'Copiar para o simulador') + '</button></span>');
       } else {
         UI.morph(rod, '<button type="button" class="fz-ghost" data-acao="voltar">' + VOLTA + (idx === 0 ? 'Cancelar' : 'Voltar') + '</button>' +
           '<button type="button" class="fz-pri" data-acao="avancar">' + (st.etapa === 3 ? 'Ver resultado' : 'Continuar') + SETA + '</button>');
@@ -258,6 +290,8 @@ window.FinanciamentoPopup = (function () {
       st.etapa = ORDEM[Math.min(ORDEM.length - 1, i + 1)];
       render();
       corpo.scrollTop = 0;
+      /* sem marcar uma opcao que ninguem escolheu: o foco vai para o conteudo da etapa */
+      if (dividida) { corpo.focus({ preventScroll: true }); return; }
       var f = focaveis(corpo)[0] || pop.querySelector('[data-acao="avancar"],[data-acao="copiar"]');
       if (f) f.focus();
     }
@@ -299,6 +333,7 @@ window.FinanciamentoPopup = (function () {
       else if (a === 'avancar') avancar();
       else if (a === 'editar') { st.etapa = 1; render(); }
       else if (a === 'cidade') { st.imovel.cidade = v; delete st.erros.cidade; render(); }
+      else if (a === 'aval-un') { st.imovel.avaliacao = ctx.avaliacao; delete st.erros.valor; render(); var cv = document.getElementById('fz-valor'); cv.value = semRs(ctx.avaliacao); cv.focus(); }
       else if (a === 'tog') { st.resp[v] = v === 'fgts' ? st.resp.fgts === false : st.resp[v] !== true; render(); }
       else if (a === 'sis') { st.resp.sistema = v; render(); }
       else if (a === 'prazo') { st.resp.prazo = v ? +v : null; render(); }
@@ -312,7 +347,11 @@ window.FinanciamentoPopup = (function () {
       var c = ev.target.getAttribute('data-campo');
       if (!c) return;
       if (c === 'renda') st.resp.renda = num(ev.target.value);
-      else if (c === 'valor') st.imovel.avaliacao = num(ev.target.value);
+      else if (c === 'valor') {
+        st.imovel.avaliacao = num(ev.target.value);
+        var og = pop.querySelector('.fz-aval-o');
+        if (og) { og.innerHTML = origemAval(); veu.querySelector('.fz-cab-s').textContent = subtitulo(); }
+      }
       else if (c === 'nascimento') {
         var d = ev.target.value.replace(/\D/g, '').slice(0, 8);
         var t = d.length > 4 ? d.slice(0, 2) + '/' + d.slice(2, 4) + '/' + d.slice(4) : d.length > 2 ? d.slice(0, 2) + '/' + d.slice(2) : d;
@@ -345,7 +384,7 @@ window.FinanciamentoPopup = (function () {
     document.addEventListener('keydown', teclas, true);
 
     render();
-    var inicial = st.etapa === 1 ? (document.getElementById(!(st.resp.renda > 0) ? 'fz-renda' : !temAvaliacao ? 'fz-valor' : 'fz-nasc')) : pop.querySelector('[data-acao="copiar"]');
+    var inicial = st.etapa === 1 ? (document.getElementById(!(st.resp.renda > 0) ? 'fz-renda' : !temAvaliacao ? 'fz-valor' : 'fz-nasc')) : dividida ? corpo : pop.querySelector('[data-acao="copiar"]');
     if (inicial) inicial.focus();
 
     aberto = { fechar: fechar };
@@ -421,7 +460,7 @@ window.FinanciamentoPopup = (function () {
     }
 
     function desenhaBotao() {
-      slot.innerHTML = '<div class="fz-cta"><span class="fz-cta-ico">' + ICONE('calculadora', 54) + '</span>' +
+      slot.innerHTML = '<div class="fz-cta"><span class="fz-cta-ico">' + ICONE3D('calculadora', 54) + '</span>' +
         '<span class="fz-cta-txt"><b>Ainda sem a simulação da CAIXA?</b><span>Calcule financiamento, subsídio e parcela aqui e preencha estes campos com um clique.</span></span>' +
         '<button type="button" class="fz-cta-btn" data-fz="abrir">' + CALC + 'Simular financiamento</button></div>';
     }

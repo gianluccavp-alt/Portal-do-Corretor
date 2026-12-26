@@ -48,6 +48,10 @@ window.PROMO_SENHA = '3815Comercial!';
      >>> AJUSTE se estiver escrito diferente na planilha. <<<
    - hero/pills/legenda/plantas/galeria: conteudo da pagina.
      imagens ficam null ate voce enviar; ai aparece placeholder. */
+/* telaDividida: unidades de um lado, dados + resultado + simulador do outro (so de 1280px para cima).
+   simId = id em assets/simuladores.js | tabela = true: o produto existe no simulador de Tabela Direta;
+   'breve': o botao aparece travado (Campinas, ate definir as politicas).
+   Fora: Seleto (100% vendido) e Universo (em breve), que nao tem unidades. */
 window.CITIES = [
   {
     id: 'campinas',
@@ -57,6 +61,7 @@ window.CITIES = [
     empreendimentos: [
       {
         id: 'alta-vista-mangara',
+        telaDividida: { simId: 'alta-vista', cidade: 'Campinas', tabela: 'breve' },
         sheetName: 'Alta Vista Mangará',
         nome: 'Alta Vista Mangará',
         cidade: 'Campinas, SP',
@@ -152,6 +157,7 @@ window.CITIES = [
       },
       {
         id: 'cores-da-mata-mangara',
+        telaDividida: { simId: 'cores-da-mata', cidade: 'Campinas', tabela: 'breve' },
         sheetName: 'Cores da Mata Mangará',
         sheetNamesExtra: ['Compra e Venda de Bens Imóveis III - SP'],
         // blocos informados manualmente para as unidades agregadas (por final+andar)
@@ -200,6 +206,7 @@ window.CITIES = [
       },
       {
         id: 'casa-prado-residencial-riva',
+        telaDividida: { simId: 'casa-prado', cidade: 'Campinas', tabela: 'breve' },
         sheetName: 'Casa Prado Residencial Riva',
         nome: 'Casa Prado Residencial Riva',
         cidade: 'Campinas, SP',
@@ -354,6 +361,7 @@ window.CITIES = [
     empreendimentos: [
       {
         id: 'village-park',
+        telaDividida: { simId: 'park', cidade: 'Ribeirão Preto', tabela: true },
         sheetName: 'Village Park',
         // unidades Mirror escondidas do site ate serem ajustadas; para liberar, tire o codigo da lista.
         unidadesOcultas: ['BL03-0206', 'BL02-0801', 'BL02-0702', 'BL02-0908'],
@@ -469,6 +477,7 @@ window.CITIES = [
       },
       {
         id: 'village-gaia',
+        telaDividida: { simId: 'gaia', cidade: 'Ribeirão Preto', tabela: true },
         sheetName: 'Village Gaia',
         nome: 'Village Gaia',
         cidade: 'Ribeirão Preto, SP',
@@ -581,6 +590,7 @@ window.CITIES = [
       },
       {
         id: 'reserva-direcional-jardim-botanico',
+        telaDividida: { simId: 'botanico', cidade: 'Ribeirão Preto', tabela: true },
         sheetName: 'Reserva Direcional Jardim Botânico',
         // unidades escondidas do site (ex.: valor em revisao no Salesforce).
         // Coloque o codigo da unidade (ex.: 'BL02-0107') para esconder; lista vazia = mostra todas.
@@ -671,6 +681,7 @@ window.CITIES = [
       },
       {
         id: 'direcional-conquista-clube-ipiranga',
+        telaDividida: { simId: 'ipiranga', cidade: 'Ribeirão Preto', tabela: true },
         sheetName: 'Direcional Conquista Clube Ipiranga',
         nome: 'Direcional Conquista Clube Ipiranga',
         cardNome: 'Conquista Clube Ipiranga',
@@ -771,6 +782,7 @@ window.CITIES = [
       },
       {
         id: 'conquista-horizonte',
+        telaDividida: { simId: 'conquista-horizonte', cidade: 'Ribeirão Preto' },
         book: 'https://github.com/gianluccavp-alt/Portal-do-Corretor/releases/download/books-v1/conquista-horizonte.pdf',
         sheetName: 'Conquista Horizonte',
         abaGid: 449002, // aba "Conquista Horizonte" da planilha: unidades proprias + retomadas do BNDU
@@ -831,6 +843,7 @@ window.CITIES = [
       },
       {
         id: 'conquista-macauba',
+        telaDividida: { simId: 'conquista-macauba', cidade: 'Ribeirão Preto' },
         book: 'https://github.com/gianluccavp-alt/Portal-do-Corretor/releases/download/books-v1/conquista-macauba.pdf',
         sheetName: 'Conquista Macaúba',
         abaGid: 449001, // aba "Conquista Macaúba" da planilha: unidades proprias + retomadas do BNDU
@@ -896,6 +909,7 @@ window.CITIES = [
     empreendimentos: [
       {
         id: 'conquista-vila-da-mata',
+        telaDividida: { simId: 'vila-da-mata', cidade: 'Sorocaba' },
         sheetName: 'Conquista Vila da Mata',
         nome: 'Conquista Vila da Mata',
         cidade: 'Sorocaba, SP',
