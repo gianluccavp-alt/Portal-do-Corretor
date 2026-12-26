@@ -782,7 +782,7 @@ window.CITIES = [
       },
       {
         id: 'conquista-horizonte',
-        telaDividida: { simId: 'conquista-horizonte', cidade: 'Ribeirão Preto' },
+        telaDividida: { simId: 'conquista-horizonte', cidade: 'Ribeirão Preto', semFinanciamento: true },
         book: 'https://github.com/gianluccavp-alt/Portal-do-Corretor/releases/download/books-v1/conquista-horizonte.pdf',
         sheetName: 'Conquista Horizonte',
         abaGid: 449002, // aba "Conquista Horizonte" da planilha: unidades proprias + retomadas do BNDU
@@ -843,7 +843,7 @@ window.CITIES = [
       },
       {
         id: 'conquista-macauba',
-        telaDividida: { simId: 'conquista-macauba', cidade: 'Ribeirão Preto' },
+        telaDividida: { simId: 'conquista-macauba', cidade: 'Ribeirão Preto', semFinanciamento: true },
         book: 'https://github.com/gianluccavp-alt/Portal-do-Corretor/releases/download/books-v1/conquista-macauba.pdf',
         sheetName: 'Conquista Macaúba',
         abaGid: 449001, // aba "Conquista Macaúba" da planilha: unidades proprias + retomadas do BNDU

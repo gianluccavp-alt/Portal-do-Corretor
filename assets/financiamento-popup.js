@@ -497,6 +497,15 @@ window.FinanciamentoPopup = (function () {
       st.registro = null; st.anteriores = null; st.velha = false;
       desenhaBotao();
     }
+    /* trocou para um empreendimento sem simulacao: os valores ainda marcados eram do outro imovel; a renda e do cliente e fica */
+    function descarta() {
+      var v = cfg.ler(), antes = st.anteriores || {};
+      Object.keys(cfg.campos).forEach(function (c) { if (c !== 'renda' && st.marcados[c]) v[c] = antes[c] || 0; });
+      tiraToast(); marcaTodos(false);
+      st.registro = null; st.anteriores = null; st.velha = false;
+      desenhaBotao();
+      cfg.aplicar(v);
+    }
     function abrirPopup(extra) {
       abrir(Object.assign({ tema: tema, contexto: cfg.contexto(), aoCopiar: aoCopiar }, extra || {}));
     }
@@ -536,8 +545,10 @@ window.FinanciamentoPopup = (function () {
     var controle = {
       /* chamado no fim do render() do associativo */
       atualizar: function () {
-        if (!st.registro) return;
         var ctx = cfg.contexto();
+        slot.hidden = !!ctx.semFinanciamento;
+        if (ctx.semFinanciamento && st.registro) { descarta(); return; }
+        if (!st.registro) return;
         if (!st.registro.resumo && ctx.avaliacao > 0) {
           var s = F.simular(st.registro.resp, imovelDe(ctx), new Date());
           if (!s.erro) { st.registro.resumo = resumoDe(s); if (!st.velha) desenhaFaixa(); }

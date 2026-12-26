@@ -329,6 +329,7 @@ window.TelaDividida = (function () {
     }).join('') + '</div>';
   }
   function faixaSimulacao() {
+    if (emp.telaDividida.semFinanciamento) return '';   /* imovel usado: motor CAIXA ainda nao calibrado */
     if (!simu) return '<div class="td-cta"><span>Ainda sem a simulação da CAIXA?</span><button type="button" class="td-ghost p" data-a="fz">' + sv('calc', 15) + 'Simular financiamento</button></div>';
     if (simu.chave !== chave(U)) return '<div class="td-cta velha"><span>A simulação da CAIXA usou a avaliação da ' + esc(simu.unidade) + '.</span><button type="button" class="td-ghost p" data-a="fz-refaz">' + sv('calc', 15) + 'Refazer simulação</button></div>';
     return '<div class="td-cta feita" role="status"><i>' + sv('check', 14) + '</i><span class="td-cta-t"><strong>Financiamento simulado</strong><small>' + esc(simu.registro.resumo) + '</small></span><button type="button" class="td-ghost p" data-a="fz-ver">Ver simulação</button><button type="button" class="td-lnk" data-a="fz-desfaz">Desfazer</button></div>';
