@@ -44,13 +44,15 @@ window.SIM_EMPS = [
      Salesforce em 21/12/2026 (CondicaoDePagamentoMatriz__c 449VB, 449V e CVBI5) e em propostas reais
      (tests/simulador-horizonte-macauba.test.js). As retomadas do BNDU seguem a mesma regra: a entrega de
      2036 do cadastro delas não vale para o carnê, por isso a entrega daqui é a do próprio prédio.
-     abaGid = aba própria da planilha; soAssociativo = fora do Match e do Simulador de Financiamento. */
+     abaGid = aba própria da planilha; soAssociativo = fora do Match e do Simulador de Financiamento.
+     semFinanciamento = sem o botão "Simular financiamento": são imóveis usados e o motor CAIXA só foi calibrado
+     para imóvel novo. Depois de calibrar, apagar aqui e em assets/config.js (telaDividida). */
   { id:'conquista-horizonte', cod:'449VB', nome:'Conquista Horizonte', cidade:'Ribeirão Preto',
     inicioObra:'2022-03-01', entrega:'2024-04-30', pctPS:0.15, prazoPadrao:52, parcMin:150,
-    sheetName:'Conquista Horizonte', abaGid:449002, soAssociativo:true },
+    sheetName:'Conquista Horizonte', abaGid:449002, soAssociativo:true, semFinanciamento:true },
   { id:'conquista-macauba', cod:'449V', nome:'Conquista Macaúba', cidade:'Ribeirão Preto',
     inicioObra:'2020-10-01', entrega:'2022-12-31', pctPS:0.15, prazoPadrao:52, parcMin:150,
-    sheetName:'Conquista Macaúba', abaGid:449001, soAssociativo:true },
+    sheetName:'Conquista Macaúba', abaGid:449001, soAssociativo:true, semFinanciamento:true },
 
   /* ---------- Campinas ---------- */
   { id:'alta-vista', cod:'782V', nome:'Alta Vista Mangará', cidade:'Campinas',

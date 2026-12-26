@@ -2621,7 +2621,7 @@ function contextoFz(){
   var e = EMPS.filter(function(x){ return x.id===S.empId; })[0] || null;
   var d = (unidadesEmp.detalhes||{})[S.unidade] || null;
   return {
-    cidade: e ? e.cidade : '', empId: e ? e.id : null, empNome: e ? e.nome : '',
+    cidade: e ? e.cidade : '', empId: e ? e.id : null, empNome: e ? e.nome : '', semFinanciamento: !!(e && e.semFinanciamento),
     unidade: S.unidade || '', unidadeRotulo: S.unidade || '',
     avaliacao: d && d.avaliacao>0 ? d.avaliacao : 0,
     venda: S.valor>0 ? S.valor : (d && d.associativoSemPremio>0 ? d.associativoSemPremio : 0),

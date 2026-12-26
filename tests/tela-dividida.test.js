@@ -46,6 +46,8 @@ test('todos os empreendimentos com unidades, com os motores dos simuladores atua
     const s = c.SIM_EMPS.find((x) => x.id === e.telaDividida.simId);
     assert.deepEqual([s.sheetName, s.cidade], [e.sheetName, cid.name], e.id);
     assert.equal(e.telaDividida.cidade, cid.name);
+    assert.equal(!!e.telaDividida.semFinanciamento, !!s.semFinanciamento, e.id);
+    assert.equal(!!s.semFinanciamento, /^conquista-(horizonte|macauba)$/.test(e.id), e.id);
     assert.equal(e.telaDividida.tabela === true, new RegExp("id:'" + s.id + "'").test(tabela), e.id);
   }));
   const js = ler('assets/tela-dividida.js');
