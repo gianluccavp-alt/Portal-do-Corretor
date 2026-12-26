@@ -28,7 +28,7 @@
 #td-fim .tipw:focus-within:not(:hover):not(:has(:focus-visible)):not(:focus-visible)>.tip{opacity:0;visibility:hidden}
 
 /* ---------- moldura: a secao ocupa a tela abaixo do menu ---------- */
-.td-on .sec#tab-unidades.on{display:flex;flex-direction:column;gap:12px;box-sizing:border-box;height:calc(100vh - var(--td-topo,74px));min-height:560px;padding:10px 20px 22px}
+.td-on .sec#tab-unidades.on{display:flex;flex-direction:column;gap:12px;box-sizing:border-box;height:calc(100vh - var(--td-topo,74px));min-height:460px;padding:10px 20px 22px}
 .td-on .fbar{position:relative;top:auto;flex:none}
 .td-on .acts{display:none}
 .td-on #td-grade{flex:1 1 0;min-height:0;display:grid;grid-template-columns:minmax(0,40fr) minmax(0,60fr);gap:14px}
