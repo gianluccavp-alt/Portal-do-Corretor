@@ -1,6 +1,6 @@
 /* Efeitos da pagina de empreendimento:
    - menuLiquido(barra): a bolinha da aba ativa vira vidro, estica e desliza ate a aba nova (clique ou arraste);
-   - fadeRolagem(el): o fim da tela se dissolve enquanto houver conteudo abaixo.
+   - surgirSemSuporte(el): reserva do fade ligado ao scroll, que e feito no CSS (keyframes surge).
    A aba ativa continua sendo a que tem a classe "on": aqui so se desenha por cima. */
 (function () {
   var reduz = window.matchMedia('(prefers-reduced-motion:reduce)');
@@ -164,26 +164,23 @@
     refazer();
   }
 
-  function opacidadeFade(alturaTotal, alturaTela, rolado) {
-    return Math.max(0, Math.min(1, (alturaTotal - alturaTela - rolado) / 90));
-  }
-  function fadeRolagem(pai) {
-    var el = document.createElement('div');
-    el.className = 'ev-fade';
-    el.setAttribute('aria-hidden', 'true');
-    el.innerHTML = '<i></i><i></i><i></i><i></i><b></b>';
-    pai.appendChild(el);
-    function pintar() {
-      var d = document.documentElement;
-      var o = opacidadeFade(d.scrollHeight, window.innerHeight, window.scrollY);
-      el.style.opacity = o;
-      el.style.visibility = o ? '' : 'hidden';
+  /* So para navegador sem animation-timeline: esconde o que esta abaixo da tela e revela ao entrar. */
+  function surgirSemSuporte(pai) {
+    if (window.CSS && CSS.supports('animation-timeline:view()')) return;
+    if (!window.IntersectionObserver || reduz.matches) return;
+    var io = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { e.target.toggleAttribute('data-abaixo', !e.isIntersecting); });
+    }, { rootMargin: '1000000px 0px -70px 0px' });   // tudo que ja passou para cima conta como visto
+    function observar() {
+      [].forEach.call(pai.querySelectorAll('.urow,.ucard,.pl-card,.gal-i'), function (el) {
+        if (el.classList.contains('surge-js')) return;
+        el.classList.add('surge-js');
+        io.observe(el);
+      });
     }
-    window.addEventListener('scroll', pintar, { passive: true });
-    window.addEventListener('resize', pintar);
-    new ResizeObserver(pintar).observe(pai);
-    pintar();
+    new MutationObserver(observar).observe(pai, { subtree: true, childList: true });
+    observar();
   }
 
-  window.EmpEfeitos = { menuLiquido: menuLiquido, fadeRolagem: fadeRolagem, abaEm: abaEm, mola: mola, opacidadeFade: opacidadeFade };
+  window.EmpEfeitos = { menuLiquido: menuLiquido, surgirSemSuporte: surgirSemSuporte, abaEm: abaEm, mola: mola };
 })();

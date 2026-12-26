@@ -1029,11 +1029,11 @@
   });
   document.body.appendChild(tabbar);
 
-  /* bolinha de vidro liquido nos dois menus e fade no fim da tela */
+  /* bolinha de vidro liquido nos dois menus; o fade das linhas, plantas e fotos e no CSS */
   if (window.ResizeObserver) {
     EmpEfeitos.menuLiquido(document.querySelector('.segnav-in'));
     EmpEfeitos.menuLiquido(tabbar);
-    EmpEfeitos.fadeRolagem(app.querySelector('.ev'));
+    EmpEfeitos.surgirSemSuporte(app.querySelector('.ev'));
   }
   window.onTabChange = function (id) {
     voltaParaAncora();
