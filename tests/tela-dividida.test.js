@@ -115,3 +115,6 @@ test('avaliacao bancaria editavel no popup e lembrada ao reabrir', () => {
   assert.match(pop, /data-acao="aval-un"/);
   assert.match(js, /if \(simu\.chave === chave\(U\)\) o\.avaliacao = simu\.registro\.imovel\.avaliacao/);
 });
+test('Entrada da tabela direta em branco nao nasce em vermelho', () => {
+  assert.match(ler('assets/tela-dividida.js'), /emBranco = F\.sim === 'tabela' && F\.visto\.tabela <= 4 && [\s\S]{0,300}!\(emBranco && x\.et === 4\)/);
+});

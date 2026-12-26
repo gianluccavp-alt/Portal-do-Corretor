@@ -410,7 +410,9 @@ window.TelaDividida = (function () {
   function marcaCampos() {
     var r = calculado, visto = Math.max(F.visto[F.sim], F.etapa);
     /* o campo acusa o erro na hora em que o valor passa do limite; os "abaixo do minimo" esperam terminar de digitar */
-    var av = ((r && r.avisos) || []).concat(((r && r.erros) || []).filter(function (x) { return x.et <= visto && (x.campo !== F.dig || /^(am\d|extras|recursos)$/.test(x.id)); }));
+    /* Entrada da tabela direta ainda em branco: so acusa depois que o corretor passou da etapa */
+    var emBranco = F.sim === 'tabela' && F.visto.tabela <= 4 && !(V.tato || V.ts1 || V.ts2 || V.ts3);
+    var av = ((r && r.avisos) || []).concat(((r && r.erros) || []).filter(function (x) { return !(emBranco && x.et === 4) && x.et <= visto && (x.campo !== F.dig || /^(am\d|extras|recursos)$/.test(x.id)); }));
     Array.prototype.forEach.call(el.form.querySelectorAll('.td-c'), function (n) {
       var k = n.getAttribute('data-c'), inp = n.querySelector('input'), tag = n.querySelector('.td-tag'), dk = CAMPOS[k][3];
       var sim = simu && simu.chave === chave(U) && F.sim === 'assoc' && CAMPOS_SIM.indexOf(k) >= 0 && simu.valores[k] === V[k] && V[k] > 0, un = daUn[k];
