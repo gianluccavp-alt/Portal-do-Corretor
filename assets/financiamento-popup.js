@@ -372,7 +372,12 @@ window.FinanciamentoPopup = (function () {
 
     function teclas(ev) {
       if (ev.key === 'Escape') { ev.preventDefault(); fechar(); return; }
-      if (ev.key === 'Enter' && st.etapa !== 'resultado' && !ev.repeat && UI.enterAvanca(ev.target)) { ev.preventDefault(); avancar(); return; }
+      if (ev.key === 'Enter' && !ev.repeat && UI.enterAvanca(ev.target)) {
+        ev.preventDefault();
+        /* no resultado, Enter leva os dados para o simulador */
+        if (st.etapa === 'resultado') copiar(); else avancar();
+        return;
+      }
       if (ev.key === 'Tab') {
         var f = focaveis(pop);
         if (!f.length) return;
