@@ -363,8 +363,8 @@ window.CITIES = [
         id: 'village-park',
         telaDividida: { simId: 'park', cidade: 'Ribeirão Preto', tabela: true },
         sheetName: 'Village Park',
-        // unidades Mirror escondidas do site ate serem ajustadas; para liberar, tire o codigo da lista.
-        unidadesOcultas: ['BL03-0206', 'BL02-0801', 'BL02-0702', 'BL02-0908'],
+        // unidades escondidas do site; coloque o codigo (ex.: 'BL02-0107') para esconder. Lista vazia = mostra todas.
+        unidadesOcultas: [],
         nome: 'Village Park',
         cidade: 'Ribeirão Preto, SP',
         eyebrow: 'Village Park · Ribeirão Preto, SP',
