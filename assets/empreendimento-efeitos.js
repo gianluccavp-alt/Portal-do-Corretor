@@ -122,12 +122,13 @@
       arrasto = { x0: x, x: x, ativo: false };
       andar();
     });
-    window.addEventListener('pointermove', function (e) {
+    function mover(e) {
       if (!arrasto || !e.isPrimary) return;
       arrasto.x = local(e);
       if (Math.abs(arrasto.x - arrasto.x0) > 5) arrasto.ativo = true;
       andar();
-    });
+    }
+    window.addEventListener('pointermove', mover);
     function soltar(e) {
       if (!arrasto || !e.isPrimary) return;
       var d = arrasto; arrasto = null;
@@ -154,14 +155,22 @@
       medida = nova;
       if (H) { copiar(); assentar(); }
     }
-    new ResizeObserver(refazer).observe(base);
+    var tamanho = new ResizeObserver(refazer); tamanho.observe(base);
     /* aba trocada por qualquer caminho, ou rotulo novo */
-    new MutationObserver(function (ms) {
+    var trocas = new MutationObserver(function (ms) {
       medir();
       if (H && ms.some(function (m) { return m.type !== 'attributes'; })) copiar();
       andar();
-    }).observe(base, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'] });
+    });
+    trocas.observe(base, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'] });
     refazer();
+    /* para barras que saem da pagina (popup): desliga tudo que ficou ligado fora delas */
+    return function () {
+      cancelAnimationFrame(raf); tamanho.disconnect(); trocas.disconnect();
+      window.removeEventListener('pointermove', mover);
+      window.removeEventListener('pointerup', soltar);
+      window.removeEventListener('pointercancel', soltar);
+    };
   }
 
   /* So para navegador sem animation-timeline: esconde o que esta abaixo da tela e revela ao entrar. */

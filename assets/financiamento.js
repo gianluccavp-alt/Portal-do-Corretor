@@ -301,7 +301,7 @@
     destinos: destinos, urlAssociativo: urlAssociativo,
     simular: simular, comparar: comparar, seguradoraPadrao: seguradoraPadrao, seguradorasOrdenadas: seguradorasOrdenadas, mascaraMoeda: mascaraMoeda, valoresCopia: valoresCopia,
     mostraPerguntasSubsidio: mostraPerguntasSubsidio, mensagemErro: mensagemErro,
-    lerData: lerData, validar: validar, serieAnual: serieAnual, brl: brl, idadeAnos: idadeAnos
+    lerData: lerData, validar: validar, serieAnual: serieAnual, brl: brl, idadeAnos: idadeAnos, seguradoraDe: seguradoraDe
   };
   if (noNode) module.exports = api;
   else raiz.Financiamento = api;

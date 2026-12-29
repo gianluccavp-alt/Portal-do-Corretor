@@ -20,6 +20,7 @@ window.TelaDividida = (function () {
     sol: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
     lua: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
     calc: '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 18h4"/>',
+    doc: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5"/>',
     lista: '<path d="M4 6h16M4 12h16M4 18h16"/>', down: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/>',
     alerta: '<path d="M12 3.8 2.8 19.6h18.4L12 3.8ZM12 10v4.2M12 17h.01"/>', agenda: '<rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/>',
     book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>',
@@ -176,13 +177,14 @@ window.TelaDividida = (function () {
     var b = function (v, t) { return '<button type="button" data-premio="' + v + '" aria-pressed="' + (sel === v) + '">' + t + '</button>'; };
     return '<div class="td-seg" role="group" aria-label="Prêmio">' + b('com', 'Com prêmio') + b('sem', 'Sem prêmio') + '</div>';
   }
+  var COMP = [['Avaliação bancária', 'avaliacao'], ['Valor de tabela', 'valorFinal'], ['Bônus adimplência', 'ba'], ['Desconto volta ao caixa', 'folgaVoltaCx'], ['Desconto associativo', 'folgaTabela'], ['Desconto campanha G', 'folgaCampG']];
+  function composicao(u) { return COMP.map(function (l) { var v = u[l[1]] || 0; return [l[0], vu(v || l[1] !== 'avaliacao' ? v : '–'), v]; }); }
   function corpoUnidade(u, d) {
     var pl = api.planta(u.tipo), nasc = d.sol === 'Nascente', dado = function (k, v) { return '<span><small>' + k + '</small><strong>' + v + '</strong></span>'; };
-    var comp = [['Avaliação bancária', 'avaliacao'], ['Valor de tabela', 'valorFinal'], ['Bônus adimplência', 'ba'], ['Desconto volta ao caixa', 'folgaVoltaCx'], ['Desconto associativo', 'folgaTabela'], ['Desconto campanha G', 'folgaCampG']];
     return '<div class="td-un' + (pl ? '' : ' sem-pl') + '"><div class="td-un-v"><div class="td-as"><div class="td-k">Associativo / Investidor</div><div class="td-as-v">' + vu(d.vAssoc) + '</div>' + '</div>' +
       '<div class="td-tb"><span>Tabela direta</span><strong>' + vu(d.vTabela) + '</strong></div>' +
       '<div class="td-info">' + dado('Área', esc(u.area) + ' m²') + (d.hideSol ? '' : dado('Sol', (nasc ? sv('sol', 14, '#B9770E') : sv('lua', 14, '#2F5597')) + d.sol)) + (emp.hideVagas || u.vagas == null ? '' : dado('Vaga', u.vagas)) + '</div></div>' +
-      '<div class="td-comp"><div class="td-k">Composição do valor</div><dl>' + comp.map(function (l) { var v = u[l[1]] || 0; return '<div><dt>' + l[0] + '</dt><dd' + (v ? '' : ' class="z"') + '>' + vu(v || l[1] !== 'avaliacao' ? v : '–') + '</dd></div>'; }).join('') + '</dl></div>' +
+      '<div class="td-comp"><div class="td-k">Composição do valor</div><dl>' + composicao(u).map(function (l) { return '<div><dt>' + l[0] + '</dt><dd' + (l[2] ? '' : ' class="z"') + '>' + l[1] + '</dd></div>'; }).join('') + '</dl></div>' +
       (pl ? '<button type="button" class="td-pl" data-lbx="plantas" data-i="' + pl.i + '" aria-label="Ampliar planta"><img src="' + esc(pl.p.img) + '" alt="Planta ' + esc(pl.p.title) + '"><span class="td-pl-t">' + esc(u.tipoLabel) + '</span><span class="td-pl-z">' + sv('exp', 14) + '</span></button>' : '') + '</div>';
   }
   function desenhaDetalhes() {
@@ -332,7 +334,7 @@ window.TelaDividida = (function () {
     if (emp.telaDividida.semFinanciamento) return '';   /* imovel usado: motor CAIXA ainda nao calibrado */
     if (!simu) return '<div class="td-cta"><span>Ainda sem a simulação da CAIXA?</span><button type="button" class="td-ghost p" data-a="fz">' + sv('calc', 15) + 'Simular financiamento</button></div>';
     if (simu.chave !== chave(U)) return '<div class="td-cta velha"><span>A simulação da CAIXA usou a avaliação da ' + esc(simu.unidade) + '.</span><button type="button" class="td-ghost p" data-a="fz-refaz">' + sv('calc', 15) + 'Refazer simulação</button></div>';
-    return '<div class="td-cta feita" role="status"><i>' + sv('check', 14) + '</i><span class="td-cta-t"><strong>Financiamento simulado</strong><small>' + esc(simu.registro.resumo) + '</small></span><button type="button" class="td-ghost p" data-a="fz-ver">Ver simulação</button><button type="button" class="td-lnk" data-a="fz-desfaz">Desfazer</button></div>';
+    return '<div class="td-cta feita" role="status"><i>' + sv('check', 14) + '</i><span class="td-cta-t"><strong>Financiamento simulado</strong><small>' + esc(simu.registro.resumo) + '</small></span><button type="button" class="td-ghost p" data-a="fz-ver">Ver financiamento</button><button type="button" class="td-lnk" data-a="fz-desfaz">Desfazer</button></div>';
   }
   function divisaoHtml() {
     var at = V.pctObra === null ? (mT.w ? estadoTabela().emp().pctObra : 30) : V.pctObra;
@@ -397,7 +399,7 @@ window.TelaDividida = (function () {
       return '<li class="' + (feito ? 'feito' : at ? 'atual' : '') + (n <= visto ? ' trilho' : '') + '"><button type="button" data-a="etapa" data-v="' + n + '"' + (n === e ? ' aria-current="step"' : '') + '><i>' + (feito ? sv('check', 15) : n) + '</i><span>' + nome + '</span></button></li>';
     }).join('') + '</ol><div class="td-corpo" tabindex="-1">' + (ks.length ? '<div class="td-campos" style="--n:' + Math.max(3, ks.length) + '">' + ks.map(function (k, i) { return campoHtml(k, i, ks.length); }).join('') + '</div>' : '') + extraHtml() + (ultimo ? concluirHtml() : '') + '</div>' +
       '<div class="td-rod"><button type="button" class="td-lnk" data-a="limpar">' + sv('limpar', 15) + 'Limpar</button><span></span>' + (e > 1 ? '<button type="button" class="td-ghost" data-a="volta">Voltar</button>' : '') +
-      (ultimo ? '<button type="button" class="td-ghost" data-a="parcelas">' + sv('lista') + 'Ver parcelas</button><button type="button" class="td-prim" data-a="pdf">' + sv('down') + 'Baixar PDF</button>' : '<button type="button" class="td-prim" data-a="avanca">Avançar' + sv('next') + '</button>') + '</div>';
+      (ultimo ? '<button type="button" class="td-ghost" data-a="pdf">' + sv('down') + 'Baixar PDF</button><button type="button" class="td-prim" data-a="simulacao">' + sv('doc') + 'Ver simulação</button>' : '<button type="button" class="td-prim" data-a="avanca">Avançar' + sv('next') + '</button>') + '</div>';
     if (ultimo) ligaEditor();
     /* foco: 'corpo' so guarda o lugar do teclado; 'campo' (Enter) vai ao primeiro campo vazio. Nada preenchido e selecionado sozinho */
     if (foco) {
@@ -405,7 +407,12 @@ window.TelaDividida = (function () {
       (vago || el.form.querySelector('.td-corpo')).focus({ preventScroll: true });
     }
     else if (tinha) (Array.prototype.filter.call(el.form.querySelectorAll('[data-a]'), function (n) { return n.getAttribute('data-a') === qual[0] && n.getAttribute('data-v') === qual[1]; })[0] || el.form.querySelector('.td-corpo')).focus({ preventScroll: true });
-    marcaCampos();
+    marcaCampos(); marcaSimulacao(calculado);
+  }
+  /* sem resultado nao ha o que mostrar: o botao diz o que falta */
+  function marcaSimulacao(r) {
+    var b = el.form.querySelector('[data-a="simulacao"]'), falta = !r || r.erro || !r.c || r.falta || !r.veredito;
+    if (b) { b.setAttribute('aria-disabled', !!falta); b.title = falta ? (r && r.falta) || 'Aguarde o cálculo' : ''; }
   }
 
   function marcaCampos() {
@@ -475,7 +482,7 @@ window.TelaDividida = (function () {
   function atualiza() {
     if (!U || !lado) return;
     var r = calcula(); r.avisos = montaAvisos(r); r.erros = errosDe(r); calculado = r;
-    desenhaResultado(r); marcaCampos(); desenhaAvisos();
+    desenhaResultado(r); marcaCampos(); marcaSimulacao(r); desenhaAvisos();
   }
 
   /* =================================================================
@@ -504,34 +511,77 @@ window.TelaDividida = (function () {
     var antes = {}; CAMPOS_SIM.forEach(function (k) { antes[k] = V[k]; });
     var val = { renda: v.renda, financiado: R.r2(v.financiado), subsidio: R.r2(v.subsidio), parcFin: R.r2(v.parcFin) };
     CAMPOS_SIM.forEach(function (k) { V[k] = val[k]; });
-    simu = { chave: chave(U), unidade: codigo(), registro: registro, valores: val, antes: simu ? simu.antes : antes };
+    simu = { em: new Date(), chave: chave(U), unidade: codigo(), registro: registro, valores: val, antes: simu ? simu.antes : antes };
     vaiPara(1); F.visto.assoc = Math.max(2, F.visto.assoc); desenhaForm(); atualiza();
   }
 
-  /* ---------- parcelas ---------- */
-  function abreParcelas() {
-    var r = calculado, linhas, cab, tot;
-    if (!r || !r.c || r.falta) { return; }
-    if (F.sim === 'assoc') {
-      var esca = V.fluxoTipo === 'escalonado';
-      cab = ['#', 'Vencimento', 'Parcela', 'Fase', esca ? 'Escalonado' : 'Linear'];
-      linhas = r.c.fluxo.map(function (p) { return [p.n || '–', r.w.fmtData(p.data), p.tipo, p.fase === '-' ? '–' : p.fase, brl((esca ? p.psEsc : p.psLin) + p.extra)]; });
-      tot = ['Total do carnê Pro Soluto', brl(esca ? r.c.escalonado.total : r.c.linear.total)];
-    } else {
-      cab = ['#', 'Vencimento', 'Parcela', '% do valor', 'Valor'];
-      linhas = r.w.linhas(r.c).map(function (p, i) { return [i + 1, r.w.fmtData(r.w.dataDoIndice(p.k)), p.tipo, pct(p.valor / r.c.valor * 100), brl(p.valor)]; });
-      if (r.c.saldoPos > 0) linhas.push([linhas.length + 1, 'a partir de ' + r.w.rotuloMes(r.w.totalMeses() + 1), 'Saldo pós-obra (' + r.w.labelParcelaPos(r.c) + ')', pct(r.c.pPos), brl(r.c.saldoPos)]);
-      tot = ['Total da unidade', brl(r.c.valor)];
-    }
-    el.volta = document.activeElement;
-    el.parc = document.createElement('div'); el.parc.className = 'td-veu';
-    el.parc.innerHTML = '<div class="td-dlg" role="dialog" aria-modal="true" aria-label="Parcelas"><div class="td-det-h"><div class="td-det-t"><h2>Parcelas</h2><span class="td-mini">' + codigo() + '</span></div><button type="button" class="umo-close" data-a="fecha-parc" aria-label="Fechar">' + sv('x', 18) + '</button></div><div class="td-dlg-c" tabindex="0"><table><thead><tr>' +
-      cab.map(function (c) { return '<th scope="col">' + c + '</th>'; }).join('') + '</tr></thead><tbody>' + linhas.map(function (l) { return '<tr><td>' + l.join('</td><td>') + '</td></tr>'; }).join('') + '</tbody></table></div><div class="td-dlg-f"><span>' + tot[0] + '</span><strong>' + tot[1] + '</strong></div></div>';
-    document.body.appendChild(el.parc);
-    el.parc.addEventListener('click', function (ev) { if (ev.target === el.parc || ev.target.closest('[data-a="fecha-parc"]')) fechaParcelas(); });
-    el.parc.querySelector('.umo-close').focus();
+  /* ---------- popup "Ver simulação" (HTML em assets/tela-dividida-simulacao.js) ---------- */
+  /* o registro guarda respostas e seguradora: juros, prazo e programa saem do mesmo motor da CAIXA */
+  function detalheCaixa() {
+    var Fz = window.Financiamento, g = simu && simu.registro;
+    if (!g || !Fz) return null;
+    var s = Fz.simular(g.resp, g.imovel, simu.em);
+    if (s.erro) return null;
+    var seg = Fz.seguradoraDe(s, g.seg), n = g.resp.nascimento;
+    return { sim: s, seg: seg, programa: Fz.programa(s.r), segNome: seg.nome.toLowerCase().replace(/(^|\s)\S/g, function (c) { return c.toUpperCase(); }).replace(/^Caixa/, 'CAIXA'), nascimento: R.dataBr(R.iso(n)) + ' (' + Fz.idadeAnos(n, simu.em) + ' anos)' };
   }
-  function fechaParcelas() { if (!el.parc) return; el.parc.remove(); el.parc = null; if (el.volta && el.volta.isConnected) el.volta.focus({ preventScroll: true }); }
+  function desenhaSimulacao() {
+    var r = calculado, as = F.sim === 'assoc', cx = el.sim.firstChild, rola = cx.querySelector('.vs-rola'), topo = rola ? rola.scrollTop : 0;
+    var Sm = window.TelaDivididaSimulacao, x = { as: as, V: V, U: U, UD: UD, r: r, selo: R.seloFinal(r.falta, r.veredito.final, as ? r.c.pol.nome : '', r.erros), simu: simu, fz: detalheCaixa(), chave: chave(U), aba: el.sim.aba,
+      emp: emp, codigo: codigo(), venc1: venc1(), planta: api.planta(U.tipo), selos: selosUnidade(U), compor: composicao, vu: vu, sv: sv, esc: esc };
+    if (!cx.firstChild) cx.innerHTML = Sm.cabecalho(x) + '<div class="vs-corpo"></div>';
+    else {
+      cx.querySelector('.vs-cab .td-selo').outerHTML = Sm.seloHtml(x);
+      Array.prototype.forEach.call(cx.querySelectorAll('.vs-abas [data-a="aba"]'), function (b) { var on = b.getAttribute('data-v') === x.aba; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+    }
+    cx.lastChild.innerHTML = Sm.corpo(x);
+    ajustaSimulacao();
+    rola = cx.querySelector('.vs-rola'); if (rola) rola.scrollTop = topo;
+  }
+  /* tudo a vista, sem rolagem: se nao couber na altura da janela, aperta os espacos (.ap) e so depois
+     reduz a escala, no maximo ate 75%. A aba Parcelas mantem o aperto, para o popup nao mudar de tamanho */
+  function ajustaSimulacao() {
+    var n = el.sim, rola = n && n.isConnected && n.querySelector('.vs-rola');
+    if (!rola) return;
+    var passa = function () { return rola.scrollHeight > rola.clientHeight; };
+    n.classList.remove('ap'); rola.style.zoom = '';
+    if (!passa()) return;
+    n.classList.add('ap');
+    for (var z = 100; passa() && z > 75;) rola.style.zoom = (z -= 1) / 100;
+  }
+  function abreSimulacao() {
+    var r = calculado;
+    if (el.sim || !r || !r.c || r.falta || !r.veredito) return;
+    var volta = document.activeElement, n = el.sim = document.createElement('div');
+    n.aba = 'sim'; n.volta = volta;
+    n.className = 'td-veu' + (oculto ? ' td-oculto' : '');
+    n.innerHTML = '<div class="td-dlg vs" role="dialog" aria-modal="true" aria-label="Simulação completa"></div>';
+    desenhaSimulacao();
+    document.body.appendChild(n);
+    ajustaSimulacao();
+    if (window.ResizeObserver) n.solta = window.EmpEfeitos.menuLiquido(n.querySelector('.vs-abas'));   /* mesma bolinha do menu da pagina */
+    n.addEventListener('click', function (ev) {
+      var b = ev.target.closest('[data-a]'), a = b && b.getAttribute('data-a'), v = b && b.getAttribute('data-v');
+      if (ev.target === n || a === 'fecha-sim') { fechaSimulacao(); return; }
+      if (a === 'pdf') baixaPdf();
+      else if (a === 'fz' || a === 'fz-refaz') { fechaSimulacao(); ACOES[a](); }
+      else if (a === 'aba' || a === 'carne') {
+        if (a === 'aba') n.aba = v; else ACOES.carne(v);
+        desenhaSimulacao();
+        n.querySelector('[data-a="' + a + '"][data-v="' + v + '"]').focus({ preventScroll: true });
+      }
+    });
+    n.querySelector('.umo-close').focus();
+  }
+  function fechaSimulacao() { var n = el.sim; if (!n) return; el.sim = null; if (n.solta) n.solta(); n.remove(); if (n.volta && n.volta.isConnected) n.volta.focus({ preventScroll: true }); }
+  /* na fase de captura: com a planta ampliada por cima, Esc e Tab sao dela */
+  function teclaSimulacao(ev) {
+    if (!el.sim || document.querySelector('.lbx.open')) return;
+    if (ev.key === 'Escape') { ev.stopPropagation(); fechaSimulacao(); return; }
+    if (ev.key !== 'Tab') return;
+    var f = el.sim.querySelectorAll('button,[tabindex="0"],a[href]'), a = document.activeElement, fora = !el.sim.contains(a);
+    if (ev.shiftKey ? fora || a === f[0] : fora || a === f[f.length - 1]) { ev.preventDefault(); f[ev.shiftKey ? f.length - 1 : 0].focus(); }
+  }
 
   function baixaPdf(b) {
     var m = motor(), r = calculado;
@@ -590,7 +640,7 @@ window.TelaDividida = (function () {
     fz: function () { abreFinanciamento(); }, 'fz-ver': function () { abreFinanciamento('ver'); }, 'fz-refaz': function () { abreFinanciamento('refaz'); },
     'fz-desfaz': function () { CAMPOS_SIM.forEach(function (k) { V[k] = simu.antes[k]; }); simu = null; desenhaForm(); atualiza(); },
     limpar: function () { var s = F.sim, rec = F.recolhido; V = zeraValores(); F = zeraForm(); F.sim = s; F.recolhido = rec; simu = null; avisosFechados = []; preencheUnidade(); desenhaForm(); atualiza(); },
-    parcelas: abreParcelas, pdf: baixaPdf,
+    simulacao: abreSimulacao, pdf: baixaPdf,
     corrige: function (v, b) { var c = b.getAttribute('data-campo'), anu = !!b.getAttribute('data-anu'); vaiPara(+v); F.anuais = anu; F.prova = true; desenhaForm(); atualiza(); var i = c && document.getElementById('td-' + c); if (i) i.focus({ preventScroll: true }); },
     fecha: function (v) { avisosFechados.push(v); desenhaAvisos(); }, tudo: function () { F.tudo = true; desenhaAvisos(); }
   };
@@ -648,6 +698,7 @@ window.TelaDividida = (function () {
   }
   function aplicaVista(modo) {
     lado = modo === 'lado';
+    if (!lado) fechaSimulacao();
     el.ev.classList.toggle('td-on', lado); el.ev.classList.toggle('td-oculto', oculto);
     window.unitLadoHtml = linhaUnidade;
     if (lado) { mA.liga(); if (F.sim === 'tabela') mT.liga(); setTimeout(function () { carregaFinanciamento().catch(function () {}); }, 1500); }
@@ -680,10 +731,14 @@ window.TelaDividida = (function () {
     el.form.addEventListener('change', function (ev) { var i = ev.target.getAttribute('data-int'); if (i !== null) { V.interm[+i].mes = +ev.target.value; atualiza(); } });
     /* Enter avanca; numa politica ou divisao ainda nao marcada, o primeiro Enter so marca */
     el.form.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && ev.target.matches('[data-k],[data-intv],.td-corpo,.td-pols [aria-pressed="true"],.td-div [aria-pressed="true"]') && !ev.repeat && F.etapa < PASSOS[F.sim].length) { ev.preventDefault(); anda(F.etapa + 1, 'campo'); } });
+    /* na ultima etapa o Enter abre a simulacao completa; dentro das observacoes ele continua pulando linha */
+    el.form.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && !ev.repeat && !ev.defaultPrevented && ev.target.matches('.td-corpo') && F.etapa === PASSOS[F.sim].length) { ev.preventDefault(); abreSimulacao(); } });
+    document.addEventListener('keydown', teclaSimulacao, true);
     document.addEventListener('mousedown', function (ev) { if (F.cal && !ev.target.closest('.td-cal,[data-a="cal"]')) { F.cal = null; var c = el.form.querySelector('.td-cal'); if (c) c.remove(); marcaCampos(); } });
-    document.addEventListener('keydown', function (ev) { if (ev.key !== 'Escape') return; if (el.parc) fechaParcelas(); else if (F.cal) { var k = F.cal.k; F.cal = null; desenhaForm(); var b = el.form.querySelector('[data-a="cal"][data-v="' + k + '"]'); if (b) b.focus({ preventScroll: true }); } });
+    document.addEventListener('keydown', function (ev) { if (ev.key !== 'Escape') return; if (F.cal) { var k = F.cal.k; F.cal = null; desenhaForm(); var b = el.form.querySelector('[data-a="cal"][data-v="' + k + '"]'); if (b) b.focus({ preventScroll: true }); } });
     window.addEventListener('scroll', ancorado, { passive: true });
     window.addEventListener('resize', medeTopo);
+    window.addEventListener('resize', ajustaSimulacao);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(medeTopo);
     troca();
   }
